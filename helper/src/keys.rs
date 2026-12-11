@@ -2,7 +2,7 @@
 //! and in memory as a [`PrivateKey`]; Go receives copied scalar bytes only.
 //! Only the public half is a file (`public_key.pem`): it is not secret.
 use p256::{
-    elliptic_curve::sec1::ToEncodedPoint,
+    elliptic_curve::{sec1::ToSec1Point, Generate},
     pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey, LineEnding},
     PublicKey, SecretKey,
 };
@@ -17,7 +17,7 @@ pub(crate) struct PrivateKey(Arc<SecretKey>);
 
 impl PrivateKey {
     pub(crate) fn generate() -> Self {
-        Self(Arc::new(SecretKey::random(&mut rand_core::OsRng)))
+        Self(Arc::new(SecretKey::generate()))
     }
 
     /// Parses a SEC1 or PKCS#8 PEM private key.
@@ -46,11 +46,7 @@ impl PrivateKey {
 
     /// The uncompressed SEC1 public point.
     pub(crate) fn public_point(&self) -> Vec<u8> {
-        self.0
-            .public_key()
-            .to_encoded_point(false)
-            .as_bytes()
-            .to_vec()
+        self.0.public_key().to_sec1_point(false).as_bytes().to_vec()
     }
 
     pub(crate) fn scalar(&self) -> zeroize::Zeroizing<[u8; 32]> {
@@ -119,11 +115,11 @@ pub(crate) fn write_legacy_files(private: &Path, public: &Path) -> PrivateKey {
 pub(crate) fn public_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let data = std::fs::read(path).map_err(|error| error.to_string())?;
     if let Ok(key) = PublicKey::from_sec1_bytes(&data) {
-        return Ok(key.to_encoded_point(false).as_bytes().to_vec());
+        return Ok(key.to_sec1_point(false).as_bytes().to_vec());
     }
     let text = std::str::from_utf8(&data).map_err(|error| error.to_string())?;
     if let Ok(key) = PublicKey::from_public_key_pem(text) {
-        return Ok(key.to_encoded_point(false).as_bytes().to_vec());
+        return Ok(key.to_sec1_point(false).as_bytes().to_vec());
     }
     let text = text.trim();
     if text.len() == 130 && text.is_ascii() {
@@ -133,7 +129,7 @@ pub(crate) fn public_bytes(path: &Path) -> Result<Vec<u8>, String> {
             .collect();
         if let Ok(bytes) = bytes {
             if let Ok(key) = PublicKey::from_sec1_bytes(&bytes) {
-                return Ok(key.to_encoded_point(false).as_bytes().to_vec());
+                return Ok(key.to_sec1_point(false).as_bytes().to_vec());
             }
         }
     }

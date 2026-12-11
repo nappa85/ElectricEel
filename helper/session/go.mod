@@ -5,7 +5,7 @@ go 1.26.5
 require (
 	github.com/godbus/dbus v0.0.0-20190726142602-4481cbc300e2
 	github.com/teslamotors/vehicle-command v0.4.1
-	google.golang.org/protobuf v1.34.2
+	google.golang.org/protobuf v1.36.12
 )
 
 // Local patch of vehicle-command v0.4.1 with upstream PR #443
@@ -29,5 +29,5 @@ require (
 	github.com/raff/goble v0.0.0-20190909174656-72afc67d6a99 // indirect
 	github.com/sirupsen/logrus v1.5.0 // indirect
 	github.com/stretchr/testify v1.8.1 // indirect
-	golang.org/x/sys v0.8.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )

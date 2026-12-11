@@ -737,8 +737,7 @@ fn run_ble(
                 error: result
                     .as_ref()
                     .err()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
+                    .map_or_else(String::new, ToString::to_string),
             });
             phone.started(result, &sink);
         }

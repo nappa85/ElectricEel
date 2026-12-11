@@ -1038,7 +1038,7 @@ pub(crate) mod fake {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    use p256::elliptic_curve::sec1::ToSec1Point;
 
     #[test]
     fn missing_library_is_an_explicit_error() {
@@ -1075,7 +1075,7 @@ mod tests {
                 p256::SecretKey::from_slice(&original)
                     .unwrap()
                     .public_key()
-                    .to_encoded_point(false)
+                    .to_sec1_point(false)
                     .as_bytes()
             );
             let result = session

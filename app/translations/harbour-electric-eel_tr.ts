@@ -548,7 +548,7 @@
     </message>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="271" />
+      <location filename="../qml/pages/SettingsPage.qml" line="292" />
       <source>Refresh</source>
       <translation>Yenile</translation>
     </message>
@@ -737,213 +737,253 @@
       <translation>Yapılandırma yükleniyor...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>Key on file</source>
       <translation>Anahtar mevcut</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Henüz anahtar yok - ana menüde Aracı eşleştir'i kullanın</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Saved</source>
       <translation>Kaydedildi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Save failed: %1</source>
       <translation>Kaydetme başarısız: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="133" />
+      <location filename="../qml/pages/SettingsPage.qml" line="153" />
       <source>Done</source>
       <translation>Tamam</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="143" />
+      <location filename="../qml/pages/SettingsPage.qml" line="163" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>%1 konumuna dışa aktarıldı. Automagic'te States → Import ile bu klasörü seçin, ardından Reload Daemon seçeneğini kullanın.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="144" />
+      <location filename="../qml/pages/SettingsPage.qml" line="164" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic dışa aktarma başarısız: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="164" />
+      <location filename="../qml/pages/SettingsPage.qml" line="185" />
       <source>Settings</source>
       <translation>Ayarlar</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="209" />
       <source>Vehicle VIN</source>
       <translation>Araç VIN'i</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="193" />
+      <location filename="../qml/pages/SettingsPage.qml" line="214" />
       <source>17-character VIN</source>
       <translation>17 karakterli VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="213" />
+      <location filename="../qml/pages/SettingsPage.qml" line="234" />
       <source>Front-page car model</source>
       <translation>Ana sayfadaki araç modeli</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="214" />
+      <location filename="../qml/pages/SettingsPage.qml" line="235" />
       <source>Auto selects the model from the VIN</source>
       <translation>Otomatik, modeli VIN'den seçer</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="230" />
+      <location filename="../qml/pages/SettingsPage.qml" line="251" />
       <source>Key name</source>
       <translation>Anahtar adı</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="231" />
+      <location filename="../qml/pages/SettingsPage.qml" line="252" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="241" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Connect timeout</source>
       <translation>Bağlantı zaman aşımı</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="248" />
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="269" />
+      <location filename="../qml/pages/SettingsPage.qml" line="283" />
       <source>%1 s</source>
       <translation>%1 sn</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <location filename="../qml/pages/SettingsPage.qml" line="279" />
       <source>Command timeout</source>
       <translation>Komut zaman aşımı</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
       <source>Cover actions</source>
       <translation>Kapak eylemleri</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="284" />
+      <location filename="../qml/pages/SettingsPage.qml" line="305" />
       <source>Left action</source>
       <translation>Sol eylem</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="302" />
+      <location filename="../qml/pages/SettingsPage.qml" line="323" />
       <source>Right action</source>
       <translation>Sağ eylem</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="317" />
+      <location filename="../qml/pages/SettingsPage.qml" line="338" />
       <source>Car name</source>
       <translation>Araç adı</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="322" />
+      <location filename="../qml/pages/SettingsPage.qml" line="343" />
       <source>Name shown in the car</source>
       <translation>Araçta görünen ad</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="344" />
       <source>Not read from the car yet</source>
       <translation>Henüz araçtan okunmadı</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="335" />
+      <location filename="../qml/pages/SettingsPage.qml" line="356" />
       <source>Read from car</source>
       <translation>Araçtan oku</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="339" />
+      <location filename="../qml/pages/SettingsPage.qml" line="360" />
       <source>Reading name...</source>
       <translation>Ad okunuyor...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="343" />
+      <location filename="../qml/pages/SettingsPage.qml" line="364" />
       <source>Rename car</source>
       <translation>Aracı yeniden adlandır</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="372" />
       <source>Renaming car...</source>
       <translation>Araç yeniden adlandırılıyor...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="364" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Araç uyanıkken Bluetooth üzerinden okunur. Yeniden adlandırma, adı araçta ve Tesla uygulamasında değiştirir.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="367" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <source>Phone key</source>
+      <translation>Telefon anahtarı</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="393" />
+      <source>Keep phone awake</source>
+      <translation>Telefonu uyanık tut</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="397" />
+      <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
+      <translation>Telefon anahtarı açıkken telefon hiç uykuya geçmez. Kolu çektiğiniz anda araç kilidi açılır, ancak pil tüketimi en yüksektir.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
+      <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
+      <translation>Araç menzil dışındayken telefon uyur ve aracı her 30 saniyede bir arar. Araca yürürken kilidin açılması yarım dakikaya kadar sürebilir; araç menzildeyken kilit hemen açılır.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
+      <translation>Telefon normal şekilde uyur. Telefonun bir sonraki uyanışına bağlı olarak aracın kilidinin açılması bir dakika veya daha uzun sürebilir.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="403" />
+      <source>Always</source>
+      <translation>Her zaman</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <source>Battery saver</source>
+      <translation>Pil tasarrufu</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <source>Never</source>
+      <translation>Asla</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Status notification</source>
       <translation>Durum bildirimi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="371" />
+      <location filename="../qml/pages/SettingsPage.qml" line="413" />
       <source>Show status notification</source>
       <translation>Durum bildirimini göster</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="372" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Olaylar görünümünde bağlantı, batarya ve şarj durumunu ve hızlı eylemleri gösteren sessiz bir bildirim. ElectricEel çalışırken kullanılabilir.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="382" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Quick action %1</source>
       <translation>Hızlı eylem %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="387" />
+      <location filename="../qml/pages/SettingsPage.qml" line="429" />
       <source>None</source>
       <translation>Yok</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="396" />
+      <location filename="../qml/pages/SettingsPage.qml" line="438" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="447" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Erişim noktası akışlarını Belgeler'e aktarın, ardından Automagic'e içe aktarın. Automagic, presence_inside ile erişim noktasını açar ve presence_away_confirmed ile kapatır. ElectricEel, presence_inside daha önce gelmezse ikinci olayı presence_far olayından 3 dakika sonra gönderir; yinelenen presence_far olayları zamanlayıcıyı yeniden başlatmaz. ElectricEel çalışmaya devam etmelidir.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="410" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>Export Automagic flows</source>
       <translation>Automagic akışlarını dışa aktar</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="413" />
+      <location filename="../qml/pages/SettingsPage.qml" line="455" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic akışları dışa aktarılıyor...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="467" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Önceki bir sürümde Automagic akışları ekle seçeneğini kullandıysanız, bu ön ayarı içe aktarmadan önce eski erişim noktası akışlarını devre dışı bırakın. Automagic, içe aktarma sırasında aynı kimliklerden kaynaklanan çakışmaları çözmenizi sağlar. Uygulama başlatma gibi kendi akışlarınız için ek tetikleyiciler de dahildir.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="430" />
+      <location filename="../qml/pages/SettingsPage.qml" line="472" />
       <source>Save</source>
       <translation>Kaydet</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="486" />
       <source>Pairing &amp; Keys</source>
       <translation>Eşleştirme ve anahtarlar</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="448" />
+      <location filename="../qml/pages/SettingsPage.qml" line="490" />
       <source>About</source>
       <translation>Hakkında</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="457" />
+      <location filename="../qml/pages/SettingsPage.qml" line="499" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Uygulama: ElectricEel %1   |   çekirdek: %2</translation>
     </message>

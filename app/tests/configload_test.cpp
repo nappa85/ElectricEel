@@ -69,7 +69,10 @@ int main(int argc, char **argv)
     QObject::connect(&client, &TeslaClient::vehicleNameChanged, [&] { ++vehicleNameChanges; });
     QObject::connect(&client, &TeslaClient::notificationSettingsChanged,
                      [&] { ++notificationChanges; });
-    const QByteArray notification = R"({"type":"config_loaded","cover_left_action":"flash-lights","cover_right_action":"honk","vehicle_name":"Eel","notification_enabled":true,"notification_actions":["honk","lock"]})";
+    int keepAliveChanges = 0;
+    QObject::connect(&client, &TeslaClient::cpuKeepAliveChanged, [&] { ++keepAliveChanges; });
+    assert(client.cpuKeepAlive() == "always");
+    const QByteArray notification = R"({"type":"config_loaded","cover_left_action":"flash-lights","cover_right_action":"honk","vehicle_name":"Eel","notification_enabled":true,"notification_actions":["honk","lock"],"cpu_keepalive":"battery_saver"})";
     const bool delivered = QMetaObject::invokeMethod(&client, "deliverNotification",
         Qt::DirectConnection, Q_ARG(QByteArray, notification));
     assert(delivered);
@@ -84,6 +87,7 @@ int main(int argc, char **argv)
     assert(client.vehicleName() == "Eel" && vehicleNameChanges == 1);
     assert(client.notificationEnabled() && notificationChanges == 1);
     assert(client.notificationActions() == QStringList({"honk", "lock"}));
+    assert(client.cpuKeepAlive() == "battery_saver" && keepAliveChanges == 1);
 
     int vinChanges = 0, keyChanges = 0, pemChanges = 0;
     QObject::connect(&client, &TeslaClient::vinChanged, [&] { ++vinChanges; });

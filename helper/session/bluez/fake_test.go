@@ -50,7 +50,7 @@ type fakeBluez struct {
 	// printed options, so tests can check what the process subscribes to.
 	rules            map[string]int
 	discoveringReads int
-	log          Logger
+	log              Logger
 }
 
 func (f *fakeBluez) logf(format string, args ...interface{}) { f.log.logf(format, args...) }

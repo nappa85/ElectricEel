@@ -548,7 +548,7 @@
     </message>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="271" />
+      <location filename="../qml/pages/SettingsPage.qml" line="292" />
       <source>Refresh</source>
       <translation>Päivitä</translation>
     </message>
@@ -737,213 +737,253 @@
       <translation>Ladataan asetuksia...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>Key on file</source>
       <translation>Avain olemassa</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Ei avainta vielä - käytä Parita ajoneuvo päävalikossa</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Saved</source>
       <translation>Tallennettu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Save failed: %1</source>
       <translation>Tallennus epäonnistui: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="133" />
+      <location filename="../qml/pages/SettingsPage.qml" line="153" />
       <source>Done</source>
       <translation>Valmis</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="143" />
+      <location filename="../qml/pages/SettingsPage.qml" line="163" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Viety kohteeseen %1. Valitse tämä kansio Automagicissa kohdasta States → Import ja valitse sitten Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="144" />
+      <location filename="../qml/pages/SettingsPage.qml" line="164" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic-vienti epäonnistui: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="164" />
+      <location filename="../qml/pages/SettingsPage.qml" line="185" />
       <source>Settings</source>
       <translation>Asetukset</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="209" />
       <source>Vehicle VIN</source>
       <translation>Ajoneuvon VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="193" />
+      <location filename="../qml/pages/SettingsPage.qml" line="214" />
       <source>17-character VIN</source>
       <translation>17-merkkinen VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="213" />
+      <location filename="../qml/pages/SettingsPage.qml" line="234" />
       <source>Front-page car model</source>
       <translation>Automalli etusivulla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="214" />
+      <location filename="../qml/pages/SettingsPage.qml" line="235" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto valitsee mallin VIN-numerosta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="230" />
+      <location filename="../qml/pages/SettingsPage.qml" line="251" />
       <source>Key name</source>
       <translation>Avaimen nimi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="231" />
+      <location filename="../qml/pages/SettingsPage.qml" line="252" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="241" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Connect timeout</source>
       <translation>Yhteyden aikakatkaisu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="248" />
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="269" />
+      <location filename="../qml/pages/SettingsPage.qml" line="283" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <location filename="../qml/pages/SettingsPage.qml" line="279" />
       <source>Command timeout</source>
       <translation>Komennon aikakatkaisu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
       <source>Cover actions</source>
       <translation>Kansitoiminnot</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="284" />
+      <location filename="../qml/pages/SettingsPage.qml" line="305" />
       <source>Left action</source>
       <translation>Vasen toiminto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="302" />
+      <location filename="../qml/pages/SettingsPage.qml" line="323" />
       <source>Right action</source>
       <translation>Oikea toiminto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="317" />
+      <location filename="../qml/pages/SettingsPage.qml" line="338" />
       <source>Car name</source>
       <translation>Auton nimi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="322" />
+      <location filename="../qml/pages/SettingsPage.qml" line="343" />
       <source>Name shown in the car</source>
       <translation>Autossa näkyvä nimi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="344" />
       <source>Not read from the car yet</source>
       <translation>Ei vielä luettu autosta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="335" />
+      <location filename="../qml/pages/SettingsPage.qml" line="356" />
       <source>Read from car</source>
       <translation>Lue autosta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="339" />
+      <location filename="../qml/pages/SettingsPage.qml" line="360" />
       <source>Reading name...</source>
       <translation>Luetaan nimeä...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="343" />
+      <location filename="../qml/pages/SettingsPage.qml" line="364" />
       <source>Rename car</source>
       <translation>Nimeä auto uudelleen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="372" />
       <source>Renaming car...</source>
       <translation>Nimetään autoa uudelleen...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="364" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Luetaan Bluetoothin kautta, kun auto on hereillä. Uudelleennimeäminen muuttaa nimen autossa ja Tesla-sovelluksessa.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="367" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <source>Phone key</source>
+      <translation>Puhelinavain</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="393" />
+      <source>Keep phone awake</source>
+      <translation>Pidä puhelin hereillä</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="397" />
+      <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
+      <translation>Puhelin ei koskaan mene lepotilaan, kun puhelinavain on päällä. Auto avautuu heti, kun vedät kahvasta, mutta akkua kuluu eniten.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
+      <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
+      <translation>Puhelin nukkuu, kun auto on kantaman ulkopuolella, ja etsii sitä 30 sekunnin välein. Autolle kävellessä avautuminen voi kestää jopa puoli minuuttia; kun auto on kantamalla, se avautuu heti.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
+      <translation>Puhelin nukkuu normaalisti. Auton avautuminen voi kestää minuutin tai kauemmin sen mukaan, milloin puhelin seuraavan kerran herää.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="403" />
+      <source>Always</source>
+      <translation>Aina</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <source>Battery saver</source>
+      <translation>Virransäästö</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <source>Never</source>
+      <translation>Ei koskaan</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Status notification</source>
       <translation>Tilailmoitus</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="371" />
+      <location filename="../qml/pages/SettingsPage.qml" line="413" />
       <source>Show status notification</source>
       <translation>Näytä tilailmoitus</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="372" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Äänetön ilmoitus Tapahtumat-näkymässä, jossa näkyvät yhteyden, akun ja latauksen tila sekä pikatoiminnot. Käytettävissä, kun ElectricEel on käynnissä.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="382" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Quick action %1</source>
       <translation>Pikatoiminto %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="387" />
+      <location filename="../qml/pages/SettingsPage.qml" line="429" />
       <source>None</source>
       <translation>Ei mitään</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="396" />
+      <location filename="../qml/pages/SettingsPage.qml" line="438" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="447" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Vie yhteyspisteen työnkulut Asiakirjoihin ja tuo ne sitten Automagiciin. Automagic kytkee yhteyspisteen päälle tapahtumasta presence_inside ja pois tapahtumasta presence_away_confirmed. ElectricEel lähettää jälkimmäisen 3 minuuttia presence_far-tapahtuman jälkeen, ellei presence_inside saavu ensin; toistuvat presence_far-tapahtumat eivät käynnistä ajastinta uudelleen. ElectricEelin on pysyttävä käynnissä.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="410" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>Export Automagic flows</source>
       <translation>Vie Automagic-työnkulut</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="413" />
+      <location filename="../qml/pages/SettingsPage.qml" line="455" />
       <source>Exporting Automagic flows...</source>
       <translation>Viedään Automagic-työnkulkuja...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="467" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Jos käytit aiemmassa versiossa Lisää Automagic-työnkulut -toimintoa, poista vanhat yhteyspisteen työnkulut käytöstä ennen tämän esiasetuksen tuontia. Automagicissa voit ratkaista samojen tunnisteiden ristiriidat tuonnin aikana. Mukana on lisälaukaisimia omille työnkuluillesi, esimerkiksi sovelluksen käynnistämiseen.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="430" />
+      <location filename="../qml/pages/SettingsPage.qml" line="472" />
       <source>Save</source>
       <translation>Tallenna</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="486" />
       <source>Pairing &amp; Keys</source>
       <translation>Paritus &amp; avaimet</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="448" />
+      <location filename="../qml/pages/SettingsPage.qml" line="490" />
       <source>About</source>
       <translation>Tietoa</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="457" />
+      <location filename="../qml/pages/SettingsPage.qml" line="499" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Sovellus: ElectricEel %1   |   ydin: %2</translation>
     </message>

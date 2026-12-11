@@ -548,7 +548,7 @@
     </message>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="271" />
+      <location filename="../qml/pages/SettingsPage.qml" line="292" />
       <source>Refresh</source>
       <translation>Ανανέωση</translation>
     </message>
@@ -737,213 +737,253 @@
       <translation>Φόρτωση διαμόρφωσης...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>Key on file</source>
       <translation>Το κλειδί υπάρχει</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="99" />
+      <location filename="../qml/pages/SettingsPage.qml" line="118" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Ακόμα χωρίς κλειδί - χρησιμοποιήστε Σύζευξη οχήματος από το κύριο μενού</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Saved</source>
       <translation>Αποθηκεύτηκε</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="107" />
+      <location filename="../qml/pages/SettingsPage.qml" line="126" />
       <source>Save failed: %1</source>
       <translation>Η αποθήκευση απέτυχε: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="133" />
+      <location filename="../qml/pages/SettingsPage.qml" line="153" />
       <source>Done</source>
       <translation>Ολοκληρώθηκε</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="143" />
+      <location filename="../qml/pages/SettingsPage.qml" line="163" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Έγινε εξαγωγή στο %1. Στο Automagic, χρησιμοποιήστε States → Import για να επιλέξετε αυτόν τον φάκελο και μετά Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="144" />
+      <location filename="../qml/pages/SettingsPage.qml" line="164" />
       <source>Automagic export failed: %1</source>
       <translation>Αποτυχία εξαγωγής Automagic: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="164" />
+      <location filename="../qml/pages/SettingsPage.qml" line="185" />
       <source>Settings</source>
       <translation>Ρυθμίσεις</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="209" />
       <source>Vehicle VIN</source>
       <translation>VIN οχήματος</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="193" />
+      <location filename="../qml/pages/SettingsPage.qml" line="214" />
       <source>17-character VIN</source>
       <translation>VIN 17 χαρακτήρων</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="213" />
+      <location filename="../qml/pages/SettingsPage.qml" line="234" />
       <source>Front-page car model</source>
       <translation>Μοντέλο αυτοκινήτου στην αρχική σελίδα</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="214" />
+      <location filename="../qml/pages/SettingsPage.qml" line="235" />
       <source>Auto selects the model from the VIN</source>
       <translation>Αυτόματη επιλογή μοντέλου από το VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="230" />
+      <location filename="../qml/pages/SettingsPage.qml" line="251" />
       <source>Key name</source>
       <translation>Όνομα κλειδιού</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="231" />
+      <location filename="../qml/pages/SettingsPage.qml" line="252" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="241" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Connect timeout</source>
       <translation>Χρονικό όριο σύνδεσης</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="248" />
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="269" />
+      <location filename="../qml/pages/SettingsPage.qml" line="283" />
       <source>%1 s</source>
       <translation>%1 δευτ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <location filename="../qml/pages/SettingsPage.qml" line="279" />
       <source>Command timeout</source>
       <translation>Χρονικό όριο εντολής</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
       <source>Cover actions</source>
       <translation>Ενέργειες εξωφύλλου</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="284" />
+      <location filename="../qml/pages/SettingsPage.qml" line="305" />
       <source>Left action</source>
       <translation>Αριστερή ενέργεια</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="302" />
+      <location filename="../qml/pages/SettingsPage.qml" line="323" />
       <source>Right action</source>
       <translation>Δεξιά ενέργεια</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="317" />
+      <location filename="../qml/pages/SettingsPage.qml" line="338" />
       <source>Car name</source>
       <translation>Όνομα αυτοκινήτου</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="322" />
+      <location filename="../qml/pages/SettingsPage.qml" line="343" />
       <source>Name shown in the car</source>
       <translation>Όνομα που εμφανίζεται στο αυτοκίνητο</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="344" />
       <source>Not read from the car yet</source>
       <translation>Δεν έχει διαβαστεί ακόμη από το αυτοκίνητο</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="335" />
+      <location filename="../qml/pages/SettingsPage.qml" line="356" />
       <source>Read from car</source>
       <translation>Ανάγνωση από το αυτοκίνητο</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="339" />
+      <location filename="../qml/pages/SettingsPage.qml" line="360" />
       <source>Reading name...</source>
       <translation>Ανάγνωση ονόματος...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="343" />
+      <location filename="../qml/pages/SettingsPage.qml" line="364" />
       <source>Rename car</source>
       <translation>Μετονομασία αυτοκινήτου</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="372" />
       <source>Renaming car...</source>
       <translation>Μετονομασία αυτοκινήτου...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="364" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Διαβάζεται μέσω Bluetooth όσο το αυτοκίνητο είναι ενεργό. Η μετονομασία αλλάζει το όνομα στο αυτοκίνητο και στην εφαρμογή Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="367" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <source>Phone key</source>
+      <translation>Κλειδί τηλεφώνου</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="393" />
+      <source>Keep phone awake</source>
+      <translation>Το τηλέφωνο να μένει ξύπνιο</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="397" />
+      <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
+      <translation>Το τηλέφωνο δεν μπαίνει ποτέ σε αναστολή όσο το κλειδί τηλεφώνου είναι ενεργό. Το αυτοκίνητο ξεκλειδώνει μόλις τραβήξετε τη χειρολαβή, με τη μεγαλύτερη κατανάλωση μπαταρίας.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
+      <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
+      <translation>Το τηλέφωνο μπαίνει σε αναστολή όσο το αυτοκίνητο είναι εκτός εμβέλειας και το αναζητά κάθε 30 δευτερόλεπτα. Πλησιάζοντας, το ξεκλείδωμα μπορεί να πάρει έως μισό λεπτό· όταν το αυτοκίνητο είναι εντός εμβέλειας, ξεκλειδώνει αμέσως.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
+      <translation>Το τηλέφωνο μπαίνει κανονικά σε αναστολή. Το ξεκλείδωμα μπορεί να πάρει ένα λεπτό ή και περισσότερο, ανάλογα με το πότε θα ξυπνήσει το τηλέφωνο.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="403" />
+      <source>Always</source>
+      <translation>Πάντα</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <source>Battery saver</source>
+      <translation>Εξοικονόμηση μπαταρίας</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <source>Never</source>
+      <translation>Ποτέ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Status notification</source>
       <translation>Ειδοποίηση κατάστασης</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="371" />
+      <location filename="../qml/pages/SettingsPage.qml" line="413" />
       <source>Show status notification</source>
       <translation>Εμφάνιση ειδοποίησης κατάστασης</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="372" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Μια αθόρυβη ειδοποίηση στην προβολή Συμβάντων με την κατάσταση σύνδεσης, μπαταρίας και φόρτισης, καθώς και γρήγορες ενέργειες. Διαθέσιμη όσο εκτελείται το ElectricEel.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="382" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Quick action %1</source>
       <translation>Γρήγορη ενέργεια %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="387" />
+      <location filename="../qml/pages/SettingsPage.qml" line="429" />
       <source>None</source>
       <translation>Καμία</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="396" />
+      <location filename="../qml/pages/SettingsPage.qml" line="438" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="447" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Εξαγάγετε τις ροές του σημείου πρόσβασης στα Έγγραφα και μετά εισαγάγετέ τες στο Automagic. Το Automagic ενεργοποιεί το σημείο πρόσβασης με το presence_inside και το απενεργοποιεί με το presence_away_confirmed. Το ElectricEel εκπέμπει το δεύτερο συμβάν 3 λεπτά μετά το presence_far, εκτός αν φτάσει πρώτα το presence_inside· τα επαναλαμβανόμενα συμβάντα presence_far δεν επανεκκινούν το χρονόμετρο. Το ElectricEel πρέπει να παραμένει σε λειτουργία.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="410" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>Export Automagic flows</source>
       <translation>Εξαγωγή ροών Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="413" />
+      <location filename="../qml/pages/SettingsPage.qml" line="455" />
       <source>Exporting Automagic flows...</source>
       <translation>Εξαγωγή ροών Automagic...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="467" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Αν χρησιμοποιήσατε την Προσθήκη ροών Automagic σε παλαιότερη έκδοση, απενεργοποιήστε τις παλιές ροές του σημείου πρόσβασης πριν εισαγάγετε αυτήν την προρύθμιση. Το Automagic επιτρέπει την επίλυση διενέξεων ίδιων αναγνωριστικών κατά την εισαγωγή. Περιλαμβάνονται επιπλέον εναύσματα για τις δικές σας ροές, όπως η εκκίνηση μιας εφαρμογής.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="430" />
+      <location filename="../qml/pages/SettingsPage.qml" line="472" />
       <source>Save</source>
       <translation>Αποθήκευση</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="486" />
       <source>Pairing &amp; Keys</source>
       <translation>Σύζευξη &amp; κλειδιά</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="448" />
+      <location filename="../qml/pages/SettingsPage.qml" line="490" />
       <source>About</source>
       <translation>Πληροφορίες</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="457" />
+      <location filename="../qml/pages/SettingsPage.qml" line="499" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Εφαρμογή: ElectricEel %1   |   πυρήνας: %2</translation>
     </message>

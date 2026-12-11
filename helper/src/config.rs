@@ -189,6 +189,43 @@ pub(crate) enum VinState {
     Paired,
 }
 
+/// Whether the phone key keeps the CPU awake through MCE. Bluetooth traffic
+/// does not wake a suspended phone (measured on a `MediaTek` device), so a
+/// sleeping phone answers the car only when something else wakes it.
+/// - `Always` keeps the phone awake while the phone key is on: instant
+///   passive entry, highest battery use.
+/// - `BatterySaver` lets the phone sleep while the car is out of range, waking
+///   it every 30 seconds (the UI's background job) to listen for the car, and
+///   keeps it awake from the first advertisement until the car is gone.
+/// - `Never` lets the phone sleep: passive entry waits for a wakeup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CpuKeepAlive {
+    #[default]
+    Always,
+    BatterySaver,
+    Never,
+}
+
+impl CpuKeepAlive {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "always" => Ok(Self::Always),
+            "battery_saver" => Ok(Self::BatterySaver),
+            "never" => Ok(Self::Never),
+            other => Err(format!("unknown CPU keepalive mode {other:?}")),
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::BatterySaver => "battery_saver",
+            Self::Never => "never",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Config {
     /// Schema version of this file. `Core::new` migrates older files up to
@@ -225,6 +262,8 @@ pub(crate) struct Config {
     /// Quick actions offered on the status notification, in order.
     #[serde(default)]
     pub notification_actions: Vec<CoverAction>,
+    #[serde(default)]
+    pub cpu_keepalive: CpuKeepAlive,
 }
 
 impl Default for Config {
@@ -242,6 +281,7 @@ impl Default for Config {
             vehicle_name: String::new(),
             notification_enabled: false,
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
+            cpu_keepalive: CpuKeepAlive::Always,
         }
     }
 }
@@ -300,6 +340,8 @@ impl<'de> Deserialize<'de> for Config {
             notification_enabled: bool,
             #[serde(default, deserialize_with = "cover_action::deserialize_list")]
             notification_actions: Option<Vec<CoverAction>>,
+            #[serde(default)]
+            cpu_keepalive: CpuKeepAlive,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -334,6 +376,7 @@ impl<'de> Deserialize<'de> for Config {
                 || DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
                 |actions| normalize_notification_actions(&actions),
             ),
+            cpu_keepalive: raw.cpu_keepalive,
         })
     }
 }
@@ -872,6 +915,16 @@ mod tests {
     }
 
     #[test]
+    fn cpu_keepalive_defaults_to_always_and_reads_never() {
+        let base = r#"{"vin":"","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
+        let absent: Config = serde_json::from_str(&format!("{base}}}")).unwrap();
+        assert_eq!(absent.cpu_keepalive, CpuKeepAlive::Always);
+        let never: Config =
+            serde_json::from_str(&format!(r#"{base},"cpu_keepalive":"never"}}"#)).unwrap();
+        assert_eq!(never.cpu_keepalive, CpuKeepAlive::Never);
+    }
+
+    #[test]
     fn test_save_config_atomic() {
         let dir = std::env::temp_dir().join(format!("electric-eel-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -890,6 +943,7 @@ mod tests {
             vehicle_name: "Eel".to_string(),
             notification_enabled: true,
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
+            cpu_keepalive: CpuKeepAlive::Never,
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();
@@ -898,6 +952,7 @@ mod tests {
         assert_eq!(restored.vehicle_name, "Eel");
         assert!(restored.notification_enabled);
         assert_eq!(restored.notification_actions, cfg.notification_actions);
+        assert_eq!(restored.cpu_keepalive, CpuKeepAlive::Never);
 
         let data = fs::read_to_string(&path).expect("config file not written");
         assert!(!data.is_empty(), "config file is empty");

@@ -233,7 +233,28 @@ retry after one second. Renewal needs neither a GUI timer nor a Qt event loop.
 Sailjail's base permission already permits MCE access.
 
 Display blanking remains enabled. This trades increased screen-off power use
-for prompt passive entry. Daily phone-key logs record the granted period, first
+for prompt passive entry by default. Settings → Phone key → Keep phone awake
+(`cpu_keepalive` in `config.json`) chooses the trade-off:
+
+- `always` (default): the lease is held whenever the phone key is on.
+- `battery_saver`: the lease is held only while the car is in radio range
+  (connected, near, or any advertisement in the last 60 s:
+  `Proximity::close`). Otherwise the phone may suspend; a QML
+  `BackgroundJob` (Nemo.KeepAlive, 30-second slot) wakes it and stays awake
+  for 8 s, during which the Bluetooth chip delivers what it heard and the
+  lease thread, polling every second while awake, takes the lease once the
+  car is in range. Walk-up unlock can wait up to about 30 s; a parked car
+  within range keeps the lease held.
+- `never`: no lease; the phone suspends normally.
+
+A field test on a MediaTek phone (Bluetooth through `bluebinder`) showed why a
+wakeup source is needed: with the lease released the GATT link survived
+suspend, but neither the car's authentication request nor its advertisements
+woke the phone (the driver's `btevent_eint` wakeup source never fired), so a
+handle pull waited up to a minute for an unrelated wakeup. After every resume
+the phone-key log gets a `suspend` line with the time asleep and the Bluetooth
+driver's wakeup-source event counts (`suspendlog.rs`); the suspend count and
+wakeup IRQ read `?` inside Sailjail. Daily phone-key logs record the granted period, first
 successful hold, every D-Bus failure, and display status (`0` unknown, `1` off,
 `2` dimmed, `3` on), separately from Qt app lifecycle. Periodic wakeups cannot
 preserve an authenticated GATT session and are not used.

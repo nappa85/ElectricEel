@@ -264,6 +264,18 @@ impl ProtocolClient {
             .as_ref()
             .is_some_and(|(_, _, session)| !session.stopped() && !session.faulted())
     }
+    /// Whether presence runs and the car is in radio range (see
+    /// [`Proximity::close`]).
+    pub fn car_close(&self) -> bool {
+        self.is_presence_active()
+            && (self.inner.connected.load(Ordering::SeqCst)
+                || self
+                    .inner
+                    .proximity
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .close(Instant::now()))
+    }
     pub fn is_presence_active(&self) -> bool {
         self.inner.mode.load(Ordering::SeqCst) && self.is_alive()
     }

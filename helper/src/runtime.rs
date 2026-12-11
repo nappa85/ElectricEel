@@ -127,6 +127,11 @@ pub(crate) enum Request {
         enabled: bool,
         actions: Vec<crate::cover_action::CoverAction>,
     },
+    /// Sets whether the phone key keeps the phone awake: `always`,
+    /// `battery_saver` or `never`. Takes effect immediately.
+    SetCpuKeepalive {
+        mode: String,
+    },
     GetConfig,
     ExportAutomagic {
         documents_dir: String,
@@ -854,6 +859,18 @@ fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut Pho
             // Success or not, show what is actually saved.
             dispatch(core, Request::GetConfig, sink, phone);
         }
+        Request::SetCpuKeepalive { mode } => {
+            let result = crate::config::CpuKeepAlive::parse(&mode)
+                .and_then(|mode| core.set_cpu_keepalive(mode).map_err(|e| e.to_string()));
+            match result {
+                Ok(()) => crate::keylog::log("core", &format!("cpu_keepalive set to {mode}")),
+                Err(error) => {
+                    crate::keylog::log("core", &format!("cpu_keepalive not saved: {error}"));
+                }
+            }
+            // Success or not, show what is actually saved.
+            dispatch(core, Request::GetConfig, sink, phone);
+        }
         Request::GetConfig => {
             let (vin, model, key_name, connect_timeout_sec, command_timeout_sec, has_key, pem) =
                 core.get_config();
@@ -872,6 +889,7 @@ fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut Pho
                 vehicle_name: core.vehicle_name(),
                 notification_enabled,
                 notification_actions,
+                cpu_keepalive: core.cpu_keepalive().as_str(),
             });
         }
         Request::PreviewDestination { request_id, text } => {
@@ -954,6 +972,27 @@ mod tests {
             assert!(Instant::now() < deadline, "condition not reached");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn set_cpu_keepalive_accepts_the_qt_client_payload_and_persists() {
+        // Exactly what TeslaClient::setCpuKeepAlive submits.
+        let request: Request =
+            serde_json::from_str(r#"{"op":"set_cpu_keepalive","mode":"battery_saver"}"#).unwrap();
+        let Request::SetCpuKeepalive { mode } = request else {
+            panic!("set_cpu_keepalive")
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new(dir.path(), None).unwrap();
+        assert_eq!(core.cpu_keepalive(), crate::config::CpuKeepAlive::Always);
+        core.set_cpu_keepalive(crate::config::CpuKeepAlive::parse(&mode).unwrap())
+            .unwrap();
+        let reloaded = Core::new(dir.path(), None).unwrap();
+        assert_eq!(
+            reloaded.cpu_keepalive(),
+            crate::config::CpuKeepAlive::BatterySaver
+        );
+        assert!(crate::config::CpuKeepAlive::parse("sometimes").is_err());
     }
 
     #[test]

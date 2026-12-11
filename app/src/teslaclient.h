@@ -35,6 +35,9 @@ class TeslaClient : public QObject
     Q_PROPERTY(QString vehicleName READ vehicleName NOTIFY vehicleNameChanged)
     Q_PROPERTY(bool notificationEnabled READ notificationEnabled NOTIFY notificationSettingsChanged)
     Q_PROPERTY(QStringList notificationActions READ notificationActions NOTIFY notificationSettingsChanged)
+    // Whether the phone key keeps the phone awake: "always", "battery_saver"
+    // or "never".
+    Q_PROPERTY(QString cpuKeepAlive READ cpuKeepAlive NOTIFY cpuKeepAliveChanged)
     Q_PROPERTY(QString phoneKeyStatus READ phoneKeyStatus NOTIFY phoneKeyStatusChanged)
     Q_PROPERTY(bool phoneKeyActive READ phoneKeyActive NOTIFY phoneKeyActiveChanged)
     Q_PROPERTY(QString phoneKeyLink READ phoneKeyLink NOTIFY phoneKeyLinkChanged)
@@ -57,6 +60,7 @@ public:
     QString vehicleName() const { return m_vehicleName; }
     bool notificationEnabled() const { return m_notificationEnabled; }
     QStringList notificationActions() const { return m_notificationActions; }
+    QString cpuKeepAlive() const { return m_cpuKeepAlive; }
     QString phoneKeyStatus() const;
     bool phoneKeyActive() const { return m_phoneKeyActive; }
     QString phoneKeyLink() const { return m_phoneKeyLink; }
@@ -77,6 +81,8 @@ public slots:
                    const QString &coverLeftAction, const QString &coverRightAction);
     // Applies the status-notification settings immediately and on their own.
     void setNotificationSettings(bool enabled, const QStringList &actions);
+    // Applies the keep-awake mode immediately and on its own.
+    void setCpuKeepAlive(const QString &mode);
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -102,6 +108,7 @@ signals:
     void coverActionsChanged();
     void vehicleNameChanged();
     void notificationSettingsChanged();
+    void cpuKeepAliveChanged();
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();
@@ -139,6 +146,7 @@ private:
     QString m_vehicleName;
     bool m_notificationEnabled = false;
     QStringList m_notificationActions = {QStringLiteral("lock"), QStringLiteral("unlock")};
+    QString m_cpuKeepAlive = QStringLiteral("always");
     // Detects system suspend between application-state changes: the
     // monotonic clock stops during suspend while wall time keeps running.
     QElapsedTimer m_monotonic;

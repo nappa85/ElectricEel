@@ -32,6 +32,8 @@ mod cpukeepalive;
 mod notification;
 #[cfg(feature = "runtime")]
 pub mod runtime;
+#[cfg(feature = "runtime")]
+mod suspendlog;
 
 #[cfg(all(feature = "app-entry", not(test)))]
 mod app;

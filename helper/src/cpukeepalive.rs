@@ -4,11 +4,15 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::config::CpuKeepAlive as Mode;
 use crate::core::Core;
 
 const ID: &str = "harbour-electric-eel-phone-key";
 const RETRY: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
+/// How often battery saver checks for the car while the phone is awake and
+/// holds no lease.
+const BATTERY_SAVER_POLL: Duration = Duration::from_secs(1);
 
 pub(crate) struct CpuKeepAlive {
     quit: Arc<AtomicBool>,
@@ -96,7 +100,10 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
     let mut delay = RETRY;
     let mut backoff = RETRY;
     let mut next = Instant::now();
+    let mut suspends = crate::suspendlog::SuspendLog::new();
+    let mut released = false;
     loop {
+        suspends.check();
         let guard = core
             .keepalive_wakeup
             .0
@@ -111,7 +118,32 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
         // long deadline instead of waking 10x/sec; renewals use half the
         // granted period. Assigned fresh in every branch below.
         let mut sleep_for: Duration;
-        if core.phone_key_enabled() {
+        // Phone key on but the mode lets the phone sleep (never, or battery
+        // saver with the car out of range): no lease.
+        let wanted = core.cpu_lease_wanted();
+        let enabled = core.phone_key_enabled();
+        let mode = core.cpu_keepalive();
+        let sleeping_allowed = enabled && !wanted;
+        if sleeping_allowed != released {
+            released = sleeping_allowed;
+            let message = if released {
+                format!(
+                    "phone key on without CPU lease (cpu_keepalive={})",
+                    mode.as_str()
+                )
+            } else if enabled {
+                format!(
+                    "car in range: CPU lease wanted (cpu_keepalive={})",
+                    mode.as_str()
+                )
+            } else {
+                String::new()
+            };
+            if !message.is_empty() {
+                crate::keylog::log("keepalive", &message);
+            }
+        }
+        if wanted {
             if Instant::now() >= next {
                 if connection.is_none() {
                     let builder = address.map_or_else(
@@ -214,6 +246,20 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
             next = Instant::now();
             sleep_for = Duration::from_secs(30);
         }
+        if enabled && mode == Mode::BatterySaver {
+            // The car's range is not signalled here, so poll it while awake:
+            // a background-job wakeup lasts seconds, and the lease must be
+            // taken within it. Timers do not wake a suspended phone, so this
+            // costs nothing while asleep.
+            sleep_for = sleep_for.min(if released {
+                BATTERY_SAVER_POLL
+            } else {
+                Duration::from_secs(5)
+            });
+        } else if released {
+            // Only bounds how late after a resume the sleep is logged.
+            sleep_for = sleep_for.min(Duration::from_secs(5));
+        }
         let guard = core
             .keepalive_wakeup
             .0
@@ -307,19 +353,28 @@ mod tests {
         }
     }
 
-    fn exercise_lease(period: i32) {
+    /// A private bus serving a fake MCE; the connection keeps it registered.
+    fn mce(
+        period: i32,
+    ) -> (
+        Daemon,
+        String,
+        mpsc::Receiver<(String, String)>,
+        zbus::blocking::Connection,
+    ) {
         let child = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address=1"])
             .stdout(Stdio::piped())
             .spawn()
             .expect("dbus-daemon installed for integration test");
-        let mut daemon = Daemon(child);
+        let daemon = Daemon(child);
         let mut address = String::new();
+        let mut daemon = daemon;
         BufReader::new(daemon.0.stdout.take().unwrap())
             .read_line(&mut address)
             .unwrap();
         let (sender, receiver) = mpsc::channel();
-        let _server = zbus::blocking::connection::Builder::address(address.trim())
+        let server = zbus::blocking::connection::Builder::address(address.trim())
             .unwrap()
             .serve_at(
                 "/com/nokia/mce/request",
@@ -334,7 +389,58 @@ mod tests {
             .unwrap()
             .build()
             .unwrap();
+        (daemon, address.trim().to_string(), receiver, server)
+    }
 
+    #[test]
+    fn opting_out_of_the_keepalive_never_takes_a_lease() {
+        no_lease_without_the_car(Mode::Never, "5YJ3E1EA0PF499999");
+    }
+
+    #[test]
+    fn battery_saver_takes_no_lease_while_the_car_is_away() {
+        no_lease_without_the_car(Mode::BatterySaver, "5YJ3E1EA0PF499998");
+    }
+
+    fn no_lease_without_the_car(mode: Mode, vin: &str) {
+        let (_daemon, address, receiver, _server) = mce(60);
+        let dir = tempfile::tempdir().unwrap();
+        let vin = vin.to_string();
+        let cfg = crate::config::Config {
+            vin: vin.clone(),
+            vin_state: crate::config::VinState::Paired,
+            cpu_keepalive: mode,
+            ..crate::config::Config::default()
+        };
+        cfg.save(&dir.path().join("config.json")).unwrap();
+        crate::keys::write_legacy_files(
+            &dir.path().join("private_key.pem"),
+            &dir.path().join("public_key.pem"),
+        );
+        fake::script(
+            &vin,
+            fake::Script {
+                statuses: [(fake::WATCH_START, (fake::FAILED, "radio failure".into()))].into(),
+                ..fake::Script::default()
+            },
+        );
+        let client = crate::protocol_client::ProtocolClient::with_library(fake::library());
+        let core = Arc::new(Core::new(dir.path(), Some(client)).unwrap());
+        let _ = core.start_phone_key();
+        assert!(core.phone_key_enabled());
+        assert!(!core.cpu_lease_wanted());
+        let lease = CpuKeepAlive::at_address(Arc::clone(&core), Some(address));
+        assert!(
+            receiver.recv_timeout(Duration::from_millis(1500)).is_err(),
+            "MCE was asked for a lease although cpu_keepalive={}",
+            mode.as_str()
+        );
+        drop(lease);
+        core.stop_phone_key();
+    }
+
+    fn exercise_lease(period: i32) {
+        let (_daemon, address, receiver, _server) = mce(period);
         let dir = tempfile::tempdir().unwrap();
         let vin = format!("5YJ3E1EA0PF4{period:05}");
         let cfg = crate::config::Config {
@@ -360,7 +466,7 @@ mod tests {
         assert!(core.start_phone_key().is_err());
         assert!(core.phone_key_enabled());
         {
-            let lease = CpuKeepAlive::at_address(Arc::clone(&core), Some(address.trim().into()));
+            let lease = CpuKeepAlive::at_address(Arc::clone(&core), Some(address.clone()));
             wait_for(&receiver, "period");
             wait_for(&receiver, "start"); // Rejection.
             wait_for(&receiver, "start"); // Retry succeeds.

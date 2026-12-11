@@ -161,6 +161,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     QStringList notificationActions;
     for (const QJsonValue &action : event.value("notification_actions").toArray())
         notificationActions.append(action.toString());
+    const QString cpuKeepAlive = event.value("cpu_keepalive").toString(QStringLiteral("always"));
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -171,6 +172,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const bool vehicleNameChanged = m_vehicleName != vehicleName;
     const bool notificationChanged = m_notificationEnabled != notificationEnabled
         || m_notificationActions != notificationActions;
+    const bool cpuKeepAliveChanged = m_cpuKeepAlive != cpuKeepAlive;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -182,6 +184,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_vehicleName = vehicleName;
     m_notificationEnabled = notificationEnabled;
     m_notificationActions = notificationActions;
+    m_cpuKeepAlive = cpuKeepAlive;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -189,6 +192,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (coverChanged) emit coverActionsChanged();
     if (vehicleNameChanged) emit this->vehicleNameChanged();
     if (notificationChanged) emit notificationSettingsChanged();
+    if (cpuKeepAliveChanged) emit this->cpuKeepAliveChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -235,6 +239,11 @@ void TeslaClient::setNotificationSettings(bool enabled, const QStringList &actio
 {
     submit({{"op", "set_notification"}, {"enabled", enabled},
             {"actions", QJsonArray::fromStringList(actions)}});
+}
+
+void TeslaClient::setCpuKeepAlive(const QString &mode)
+{
+    submit({{"op", "set_cpu_keepalive"}, {"mode", mode}});
 }
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }

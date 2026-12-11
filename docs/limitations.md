@@ -37,5 +37,11 @@ historically (see `git log` for history).
   container lacks: the first-launch-after-boot prompt is untested until
   checked on a phone. The prompt must be answered within about 25 seconds
   (the D-Bus reply timeout of the Secrets C API).
+- Bluetooth traffic does not wake a suspended phone (measured on a MediaTek
+  device). With Keep phone awake set to Never, passive entry waits for an
+  unrelated wakeup, up to a minute or more; Battery saver bounds the
+  walk-up delay to its 30-second wakeup slot but keeps the phone awake
+  while the car is in range, e.g. parked near home. Battery saver's
+  wakeup cadence and range window are not yet field-tested.
 - The private key is read once per app start. After a reboot, the phone key
   works only once ElectricEel has been opened and the unlock prompt confirmed.

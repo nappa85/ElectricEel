@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::commands::Command;
-use crate::config::{Config, ConfigVersion, Model, VinState};
+use crate::config::{Config, ConfigVersion, CpuKeepAlive, Model, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
 use crate::keys::PrivateKey;
@@ -592,6 +592,42 @@ impl Core {
 
     pub(crate) fn phone_key_enabled(&self) -> bool {
         self.phone_key_enabled.load(Ordering::SeqCst)
+    }
+
+    /// Whether the MCE CPU lease is wanted now (see [`CpuKeepAlive`]).
+    pub(crate) fn cpu_lease_wanted(&self) -> bool {
+        if !self.phone_key_enabled() {
+            return false;
+        }
+        match self.cpu_keepalive() {
+            CpuKeepAlive::Always => true,
+            CpuKeepAlive::Never => false,
+            CpuKeepAlive::BatterySaver => {
+                self.session.as_ref().is_some_and(ProtocolClient::car_close)
+            }
+        }
+    }
+
+    pub(crate) fn cpu_keepalive(&self) -> CpuKeepAlive {
+        lock(&self.cfg).cpu_keepalive
+    }
+
+    /// Persists the CPU keepalive mode and wakes the lease thread so it
+    /// takes or drops the lease at once. Never touches the BLE session.
+    pub(crate) fn set_cpu_keepalive(&self, mode: CpuKeepAlive) -> Result<(), OperationError> {
+        {
+            let _gate = lock(&self.phone_key_gate);
+            let mut candidate = lock(&self.cfg).clone();
+            candidate.cpu_keepalive = mode;
+            candidate
+                .save(&self.config_path())
+                .map_err(OperationError::Persist)?;
+            *lock(&self.cfg) = candidate;
+        }
+        let mut generation = lock(&self.keepalive_wakeup.0);
+        *generation = generation.wrapping_add(1);
+        self.keepalive_wakeup.1.notify_all();
+        Ok(())
     }
 
     fn set_phone_key_enabled(&self, enabled: bool) {

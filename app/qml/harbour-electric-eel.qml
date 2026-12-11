@@ -34,6 +34,27 @@ ApplicationWindow
 
     PhoneKeyEvents { client: teslaClientInstance }
 
+    // Battery saver: Bluetooth traffic does not wake a suspended phone, so
+    // the system wakes it every 30 seconds to listen for the car. The job
+    // keeps the phone awake for a short scan window; the Bluetooth chip
+    // delivers the advertisements it heard meanwhile, and Rust takes the CPU
+    // lease once the car is in range. Rust owns the rest of the decision.
+    BackgroundJob {
+        id: carScan
+        enabled: teslaClientInstance.cpuKeepAlive === "battery_saver"
+                 && teslaClientInstance.phoneKeyActive
+        frequency: BackgroundJob.ThirtySeconds
+        onTriggered: scanWindow.restart()
+    }
+    Timer {
+        id: scanWindow
+        // Long enough for discovery to report the car (it advertises about
+        // every 5 seconds) and for Rust to take the lease (it checks every
+        // second while awake).
+        interval: 8000
+        onTriggered: carScan.finished()
+    }
+
     StatusNotification {
         client: teslaClientInstance
         vehicleStatus: appWindow.vehicleStatus

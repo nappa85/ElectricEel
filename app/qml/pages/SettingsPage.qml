@@ -57,6 +57,25 @@ Page {
         teslaClient.setNotificationSettings(notificationSwitch.checked, page.chosenNotificationActions())
     }
 
+    // Order of keepAwakeField's menu items.
+    readonly property var keepAwakeModes: ["always", "battery_saver", "never"]
+
+    function loadKeepAwake() {
+        var wasLoading = page.loadingConfig
+        page.loadingConfig = true
+        var index = page.keepAwakeModes.indexOf(teslaClient.cpuKeepAlive)
+        keepAwakeField.currentIndex = index < 0 ? 0 : index
+        page.loadingConfig = wasLoading
+    }
+
+    // Applies at once, like the notification settings; Rust echoes the saved
+    // mode back through cpuKeepAliveChanged.
+    function applyKeepAwake() {
+        if (page.loadingConfig)
+            return
+        teslaClient.setCpuKeepAlive(page.keepAwakeModes[keepAwakeField.currentIndex])
+    }
+
     function chosenNotificationActions() {
         var actions = []
         for (var i = 0; i < notificationActionFields.count; i++) {
@@ -126,6 +145,7 @@ Page {
             }
         }
         onNotificationSettingsChanged: page.loadNotificationSettings()
+        onCpuKeepAliveChanged: page.loadKeepAwake()
         onCommandFinished: {
             if (requestId !== page.nameRequestId)
                 return
@@ -148,6 +168,7 @@ Page {
     Component.onCompleted: {
         // TeslaClient already holds the last configuration: show it at once.
         page.loadNotificationSettings()
+        page.loadKeepAwake()
         vehicleNameField.text = teslaClient.vehicleName
         teslaClient.refreshConfig()
     }
@@ -362,6 +383,27 @@ Page {
                 font.pixelSize: Theme.fontSizeExtraSmall
                 text: page.nameStatus.length > 0 ? page.nameStatus
                       : qsTr("Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.")
+            }
+
+            SectionHeader { text: qsTr("Phone key") }
+
+            ComboBox {
+                id: keepAwakeField
+                width: parent.width
+                label: qsTr("Keep phone awake")
+                currentIndex: 0
+                enabled: page.configReady
+                description: [
+                    qsTr("The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost."),
+                    qsTr("The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once."),
+                    qsTr("The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.")
+                ][currentIndex]
+                onCurrentIndexChanged: page.applyKeepAwake()
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("Always") }
+                    MenuItem { text: qsTr("Battery saver") }
+                    MenuItem { text: qsTr("Never") }
+                }
             }
 
             SectionHeader { text: qsTr("Status notification") }

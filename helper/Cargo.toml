@@ -34,7 +34,13 @@ thiserror = "2"
 libc = "0.2"
 p256 = { version = "0.14", features = ["getrandom", "pem", "pkcs8"] }
 zeroize = "1"
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+# zbus 6 has no blocking API: cpukeepalive drives each call with zbus::block_on
+# on its own thread, which also runs the connection (default-rt).
+zbus = { version = "6", default-features = false, features = ["default-rt"], optional = true }
+
+[dev-dependencies]
+# The keepalive tests serve a fake MCE interface.
+zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
 
 [build-dependencies]
 cbindgen = "0.29"

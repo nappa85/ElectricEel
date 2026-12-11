@@ -63,19 +63,31 @@ fn interval(period: i32) -> Result<Duration, String> {
     Ok(Duration::from_millis((seconds * 500).clamp(100, 15_000)))
 }
 
-fn call(connection: &zbus::blocking::Connection, method: &str) -> Result<zbus::Message, String> {
-    connection
-        .call_method(
-            Some("com.nokia.mce"),
-            "/com/nokia/mce/request",
-            Some("com.nokia.mce.request"),
-            method,
-            &(ID,),
-        )
-        .map_err(|e| e.to_string())
+/// Connects to the system bus, or to `address` in tests. zbus runs the
+/// connection on the runtime of the thread that calls `zbus::block_on`, so
+/// the lease thread must make every call on it. Between calls nothing drives
+/// the connection, which a pure client does not need: its socket stays open,
+/// and with it MCE's lease.
+fn connect(address: Option<&str>) -> zbus::Result<zbus::Connection> {
+    let builder = address.map_or_else(
+        zbus::connection::Builder::system,
+        zbus::connection::Builder::address,
+    );
+    zbus::block_on(builder.method_timeout(RETRY).build())
 }
 
-fn hold(connection: &zbus::blocking::Connection, method: &str) -> Result<(), String> {
+fn call(connection: &zbus::Connection, method: &str) -> Result<zbus::Message, String> {
+    zbus::block_on(connection.call_method(
+        Some("com.nokia.mce"),
+        "/com/nokia/mce/request",
+        Some("com.nokia.mce.request"),
+        method,
+        &(ID,),
+    ))
+    .map_err(|e| e.to_string())
+}
+
+fn hold(connection: &zbus::Connection, method: &str) -> Result<(), String> {
     let accepted: bool = call(connection, method)?
         .body()
         .deserialize()
@@ -146,11 +158,7 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
         if wanted {
             if Instant::now() >= next {
                 if connection.is_none() {
-                    let builder = address.map_or_else(
-                        zbus::blocking::connection::Builder::system,
-                        zbus::blocking::connection::Builder::address,
-                    );
-                    match builder.and_then(|b| b.method_timeout(RETRY).build()) {
+                    match connect(address) {
                         Ok(bus) => {
                             connection = Some(bus);
                             backoff = RETRY;
@@ -353,15 +361,24 @@ mod tests {
         }
     }
 
-    /// A private bus serving a fake MCE; the connection keeps it registered.
-    fn mce(
-        period: i32,
-    ) -> (
-        Daemon,
-        String,
-        mpsc::Receiver<(String, String)>,
-        zbus::blocking::Connection,
-    ) {
+    /// Serves the fake MCE until dropped. A served connection only runs
+    /// while a thread is inside `zbus::block_on`, so it gets one of its own.
+    struct Server {
+        stop: async_channel::Sender<()>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.stop.try_send(());
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// A private bus serving a fake MCE.
+    fn mce(period: i32) -> (Daemon, String, mpsc::Receiver<(String, String)>, Server) {
         let child = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address=1"])
             .stdout(Stdio::piped())
@@ -373,23 +390,36 @@ mod tests {
         BufReader::new(daemon.0.stdout.take().unwrap())
             .read_line(&mut address)
             .unwrap();
+        let address = address.trim().to_string();
         let (sender, receiver) = mpsc::channel();
-        let server = zbus::blocking::connection::Builder::address(address.trim())
-            .unwrap()
-            .serve_at(
-                "/com/nokia/mce/request",
-                Mce {
-                    calls: sender,
-                    starts: 0,
-                    period,
-                },
-            )
-            .unwrap()
-            .name("com.nokia.mce")
-            .unwrap()
-            .build()
-            .unwrap();
-        (daemon, address.trim().to_string(), receiver, server)
+        let (stop, stopped) = async_channel::bounded(1);
+        let (ready, serving) = mpsc::channel();
+        let bus = address.clone();
+        let thread = thread::spawn(move || {
+            zbus::block_on(async move {
+                let _connection = zbus::connection::Builder::address(bus.as_str())
+                    .serve_at(
+                        "/com/nokia/mce/request",
+                        Mce {
+                            calls: sender,
+                            starts: 0,
+                            period,
+                        },
+                    )
+                    .name("com.nokia.mce")
+                    .build()
+                    .await
+                    .unwrap();
+                ready.send(()).unwrap();
+                let _ = stopped.recv().await;
+            });
+        });
+        serving.recv().expect("fake MCE started");
+        let server = Server {
+            stop,
+            thread: Some(thread),
+        };
+        (daemon, address, receiver, server)
     }
 
     #[test]

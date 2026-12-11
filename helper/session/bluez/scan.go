@@ -123,23 +123,38 @@ type Watcher struct {
 	bus         dbusBus
 	adapterPath dbus.ObjectPath
 	name        string
-	match       []dbus.MatchOption
-	ifaceMatch  []dbus.MatchOption
-	signalCh    chan *dbus.Signal
-	signalStop  chan struct{}
-	signalDone  chan struct{}
-	updates     chan struct{}
-	pending     *ScanResult
-	pendingAt   time.Time
-	paused      bool
-	stopOnce    sync.Once
-	discoveryMu sync.Mutex
-	signalMu    sync.Mutex
-	devicePath  dbus.ObjectPath
+	// adapterMatch and ifaceMatch stay registered for the watcher's life.
+	// deviceMatch follows the vehicle (see followDevice) and, like
+	// matchedPath and stopped, is guarded by discoveryMu.
+	adapterMatch []dbus.MatchOption
+	ifaceMatch   []dbus.MatchOption
+	deviceMatch  []dbus.MatchOption
+	matchedPath  dbus.ObjectPath
+	stopped      bool
+	signalCh     chan *dbus.Signal
+	signalStop   chan struct{}
+	signalDone   chan struct{}
+	updates      chan struct{}
+	pending      *ScanResult
+	pendingAt    time.Time
+	paused       bool
+	stopOnce     sync.Once
+	discoveryMu  sync.Mutex
+	signalMu     sync.Mutex
+	devicePath   dbus.ObjectPath
 	// rssiReading is set while an RSSI property read runs off the signal
 	// loop; a newer advertisement during that read needs no second read.
 	rssiReading atomic.Bool
+	// adapterChanged is set by adapter PropertiesChanged signals; with
+	// checkedAt (discoveryMu) it lets ensureDiscovering skip the D-Bus
+	// reads while nothing suggests discovery stopped.
+	adapterChanged atomic.Bool
+	checkedAt      time.Time
 }
+
+// discoveryRecheck bounds how long the watcher trusts that discovery is still
+// running without an adapter signal saying otherwise.
+const discoveryRecheck = 10 * time.Second
 
 // newWatcher starts discovery on adapterID (or the first available adapter)
 // and returns a Watcher ready for repeated Wait calls. Callers must call
@@ -154,22 +169,25 @@ func newWatcher(ctx context.Context, bus dbusBus, adapterID, vin string) (*Watch
 	}
 	_ = setDiscoveryFilter(ctx, bus, adapterPath)
 	w := &Watcher{bus: bus, adapterPath: adapterPath, name: vehicleBeaconName(vin), updates: make(chan struct{}, 1)}
-	w.match = []dbus.MatchOption{
-		dbus.WithMatchSender(bluezService),
-		dbus.WithMatchInterface(propsIface),
-		dbus.WithMatchMember("PropertiesChanged"),
-		dbus.WithMatchPathNamespace(adapterPath),
-	}
-	if err := bus.addMatch(w.match...); err != nil {
-		return nil, fmt.Errorf("bluez: subscribe to advertisements: %w", err)
+	w.adapterMatch = propertiesRule(dbus.WithMatchObjectPath(adapterPath))
+	if err := bus.addMatch(w.adapterMatch...); err != nil {
+		return nil, fmt.Errorf("bluez: subscribe to adapter state: %w", err)
 	}
 	w.ifaceMatch = []dbus.MatchOption{
 		dbus.WithMatchSender(bluezService), dbus.WithMatchInterface(objMgrIface),
 		dbus.WithMatchMember("InterfacesAdded"), dbus.WithMatchObjectPath("/"),
 	}
 	if err := bus.addMatch(w.ifaceMatch...); err != nil {
-		_ = bus.removeMatch(w.match...)
+		_ = bus.removeMatch(w.adapterMatch...)
 		return nil, fmt.Errorf("bluez: subscribe to discovered devices: %w", err)
+	}
+	// Until the vehicle is identified, every device's updates are needed to
+	// spot its name; followDevice narrows this rule once it is known.
+	w.deviceMatch = deviceRule(adapterPath, "")
+	if err := bus.addMatch(w.deviceMatch...); err != nil {
+		_ = bus.removeMatch(w.adapterMatch...)
+		_ = bus.removeMatch(w.ifaceMatch...)
+		return nil, fmt.Errorf("bluez: subscribe to advertisements: %w", err)
 	}
 	w.signalCh = make(chan *dbus.Signal, 128)
 	w.signalStop = make(chan struct{})
@@ -228,6 +246,7 @@ func (w *Watcher) observeRSSIUpdates() {
 			case propsIface + ".PropertiesChanged":
 				iface, _ := sig.Body[0].(string)
 				if iface == adapterIface && path == w.adapterPath {
+					w.adapterChanged.Store(true)
 					w.wake()
 					continue
 				}
@@ -243,13 +262,19 @@ func (w *Watcher) observeRSSIUpdates() {
 			}
 			name, named := advertisedName(changed, w.name)
 			w.signalMu.Lock()
+			previous := w.devicePath
 			if named && name == w.name {
 				w.devicePath = path
 			} else if named && name != w.name && path == w.devicePath {
 				w.devicePath = ""
 			}
+			moved := w.devicePath != previous
 			target := path == w.devicePath && !w.paused
 			w.signalMu.Unlock()
+			if moved {
+				// Wait moves the D-Bus subscription to the new identity.
+				w.wake()
+			}
 			if !target {
 				continue
 			}
@@ -340,6 +365,7 @@ func (w *Watcher) Wait(ctx context.Context) (*ScanResult, error) {
 		return nil, err
 	}
 	for {
+		w.followDevice()
 		if ctx.Err() != nil {
 			return nil, nil
 		}
@@ -366,6 +392,50 @@ func (w *Watcher) Wait(ctx context.Context) (*ScanResult, error) {
 	}
 }
 
+// propertiesRule matches BlueZ PropertiesChanged signals on the given path.
+func propertiesRule(path dbus.MatchOption) []dbus.MatchOption {
+	return []dbus.MatchOption{
+		dbus.WithMatchSender(bluezService),
+		dbus.WithMatchInterface(propsIface),
+		dbus.WithMatchMember("PropertiesChanged"),
+		path,
+	}
+}
+
+// deviceRule matches the vehicle's own Device1 updates, or every device's
+// while the vehicle is unknown.
+func deviceRule(adapterPath, device dbus.ObjectPath) []dbus.MatchOption {
+	if device == "" {
+		return propertiesRule(dbus.WithMatchPathNamespace(adapterPath))
+	}
+	return propertiesRule(dbus.WithMatchObjectPath(device))
+}
+
+// followDevice keeps the advertisement subscription on the vehicle's object.
+// With DuplicateData every advertisement of every nearby device is a D-Bus
+// signal; subscribing to all of them woke the process hundreds of times a
+// second in a crowded place. A vehicle that reappears under another address
+// is announced by InterfacesAdded, which stays subscribed, and the observer
+// then wakes Wait to move the rule. A failed move keeps the old rule.
+func (w *Watcher) followDevice() {
+	w.discoveryMu.Lock()
+	defer w.discoveryMu.Unlock()
+	w.signalMu.Lock()
+	target := w.devicePath
+	w.signalMu.Unlock()
+	if w.stopped || target == w.matchedPath {
+		return
+	}
+	rule := deviceRule(w.adapterPath, target)
+	if err := w.bus.addMatch(rule...); err != nil {
+		w.bus.logf("watcher subscription move failed device=%q: %s", target, dbusDetail(err))
+		return
+	}
+	_ = w.bus.removeMatch(w.deviceMatch...)
+	w.deviceMatch, w.matchedPath = rule, target
+	w.bus.logf("watcher subscribed device=%q", target)
+}
+
 // ensureDiscovering powers the adapter and starts LE discovery if BlueZ
 // is not already scanning. Safe to call on every Wait: a live discovery
 // session is a no-op.
@@ -378,19 +448,26 @@ func (w *Watcher) ensureDiscovering(ctx context.Context) error {
 	if paused {
 		return nil
 	}
+	if !w.adapterChanged.Swap(false) && !w.checkedAt.IsZero() && time.Since(w.checkedAt) < discoveryRecheck {
+		return nil
+	}
 	if err := ensurePowered(ctx, w.bus, w.adapterPath); err != nil {
+		w.adapterChanged.Store(true)
 		return err
 	}
 	discovering, err := adapterIsDiscovering(ctx, w.bus, w.adapterPath)
 	if err == nil && discovering {
+		w.checkedAt = time.Now()
 		return nil
 	}
 	w.bus.logf("watcher discovery lost adapter=%s readError=%v", w.adapterPath, err)
 	_ = setDiscoveryFilter(ctx, w.bus, w.adapterPath)
 	if err := startDiscovery(ctx, w.bus, w.adapterPath); err != nil {
+		w.adapterChanged.Store(true)
 		w.bus.logf("watcher discovery restart failed: %s", dbusDetail(err))
 		return err
 	}
+	w.checkedAt = time.Now()
 	return nil
 }
 
@@ -402,13 +479,15 @@ func (w *Watcher) Stop(ctx context.Context) {
 		w.pending = nil
 		w.signalMu.Unlock()
 		w.bus.logf("watcher stopping adapter=%s", w.adapterPath)
-		_ = w.bus.removeMatch(w.match...)
+		w.discoveryMu.Lock()
+		defer w.discoveryMu.Unlock()
+		w.stopped = true
+		_ = w.bus.removeMatch(w.deviceMatch...)
+		_ = w.bus.removeMatch(w.adapterMatch...)
 		_ = w.bus.removeMatch(w.ifaceMatch...)
 		w.bus.unsubscribeSignals(w.signalCh)
 		close(w.signalStop)
 		<-w.signalDone
-		w.discoveryMu.Lock()
-		defer w.discoveryMu.Unlock()
 		stopDiscovery(ctx, w.bus, w.adapterPath)
 	})
 }
@@ -426,6 +505,8 @@ func (w *Watcher) Pause(ctx context.Context) {
 	w.paused = true
 	w.pending = nil
 	w.signalMu.Unlock()
+	// Resume must restart discovery on the next Wait, not trust the cache.
+	w.checkedAt = time.Time{}
 	stopDiscovery(ctx, w.bus, w.adapterPath)
 }
 

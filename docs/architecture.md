@@ -68,7 +68,8 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   Rust owns proximity, target eligibility, reconnect backoff, idle retention,
   periodic status, inside inference and NFC enrollment polling. Its controller
   and logging/idle maintenance run independently of the UI executor; the
-  presence controller ticks at 10 Hz while presence is on.
+  presence controller wakes on observations and stops, with a one-second tick
+  for its time-based transitions.
 - **Protocol library** (`helper/session/library`, Go `libteslable.so` in
   `/usr/share/harbour-electric-eel/lib/`): holds authenticated BLE sessions and
   executes typed operations through an async C ABI. It calls pinned
@@ -203,14 +204,25 @@ stays the vehicle's own setting.
 
 Disconnected discovery is continuous and event-driven: an independent BlueZ
 signal subscription receives new devices and advertisement property updates.
-Cached RSSI snapshots seed device identity only; they cannot trigger presence
+With `DuplicateData` BlueZ signals every advertisement of every nearby device,
+so once the vehicle's object is known the property subscription narrows to
+that object (plus the adapter's own state); `InterfacesAdded` stays subscribed
+so a vehicle that reappears under another address is followed. A BlueZ
+`Pattern` discovery filter would drop other devices inside bluetoothd too, but
+it applies to every discovery client, hiding other devices from the system
+Bluetooth settings while the phone key runs, so it is not used. The watcher
+re-reads the adapter's `Powered`/`Discovering` state only after an adapter
+signal, a pause, or ten quiet seconds, not on every advertisement. While a
+vehicle link is up, the Go discovery goroutine sleeps until the link state
+changes. Cached RSSI snapshots seed device identity only; they cannot trigger presence
 connections. GATT links each own a fresh signal queue to avoid replaying an
 old disconnect on a replacement connection.
 
 While the core's `phone_key_enabled` flag is true, Rust's `CpuKeepAlive` holds an MCE
 CPU lease on the system bus (`com.nokia.mce`, `/com/nokia/mce/request`). The
-lease thread reads mode intent directly from the core's atomic flag, checking
-every 100 ms independently of commands or UI callbacks. It acquires the lease
+lease thread reads mode intent directly from the core's atomic flag and is
+woken through a condition variable when it changes, independently of commands
+or UI callbacks. It acquires the lease
 even while an initial presence start is still blocking. Failed starts and `presence_stopped` retries keep
 the lease: connection status is separate from mode intent. A dedicated thread
 queries `req_cpu_keepalive_period` and renews `req_cpu_keepalive_start` with the

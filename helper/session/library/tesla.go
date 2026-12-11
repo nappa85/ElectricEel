@@ -24,21 +24,25 @@ import (
 // Tesla is accessed exclusively by Session's operation worker. It contains no
 // proximity controller, idle timer, key files, subprocesses or retry schedule.
 type Tesla struct {
-	vin          string
-	adapter      string
-	key          protocol.ECDHPrivateKey
-	bus          *bluez.Conn
-	conn         connector.Connector
-	car          *vehicle.Vehicle
-	root         context.Context
-	emit         func(Observation)
-	fault        func(string)
-	watcher      *bluez.Watcher
-	watchCancel  context.CancelFunc
-	watchDone    chan struct{}
-	linkCancel   context.CancelFunc
-	linkDone     chan struct{}
-	linkActive   atomic.Bool
+	vin         string
+	adapter     string
+	key         protocol.ECDHPrivateKey
+	bus         *bluez.Conn
+	conn        connector.Connector
+	car         *vehicle.Vehicle
+	root        context.Context
+	emit        func(Observation)
+	fault       func(string)
+	watcher     *bluez.Watcher
+	watchCancel context.CancelFunc
+	watchDone   chan struct{}
+	linkCancel  context.CancelFunc
+	linkDone    chan struct{}
+	linkActive  atomic.Bool
+	// linkChanged wakes the discovery goroutine when linkActive changes, so
+	// it waits for the link to drop instead of polling. Use linkEvents.
+	linkChanged  chan struct{}
+	linkOnce     sync.Once
 	passive      atomic.Bool
 	targetMu     sync.Mutex
 	watchControl sync.Mutex
@@ -51,6 +55,20 @@ type Tesla struct {
 type discoveryTarget struct {
 	result *bluez.ScanResult
 	at     time.Time
+}
+
+func (t *Tesla) linkEvents() chan struct{} {
+	t.linkOnce.Do(func() { t.linkChanged = make(chan struct{}, 1) })
+	return t.linkChanged
+}
+
+// setLinkActive records the vehicle link state and wakes the discovery loop.
+func (t *Tesla) setLinkActive(active bool) {
+	t.linkActive.Store(active)
+	select {
+	case t.linkEvents() <- struct{}{}:
+	default:
+	}
 }
 
 func (t *Tesla) Bind(ctx context.Context, emit func(Observation), fault func(string)) {
@@ -121,7 +139,7 @@ func (t *Tesla) disconnect() {
 		t.conn.Close()
 		t.conn = nil
 	}
-	t.linkActive.Store(false)
+	t.setLinkActive(false)
 }
 
 func (t *Tesla) Close() {
@@ -200,14 +218,14 @@ func (t *Tesla) connect(ctx context.Context, domain uint32, token uint64) error 
 			}
 		}
 		t.watchControl.Lock()
-		t.linkActive.Store(true)
+		t.setLinkActive(true)
 		if t.watcher != nil {
 			t.watcher.Pause(ctx)
 		}
 		t.watchControl.Unlock()
 		conn, err := t.bus.Connect(ctx, t.adapter, t.vin, target)
 		if err != nil {
-			t.linkActive.Store(false)
+			t.setLinkActive(false)
 			return err
 		}
 		t.conn = conn

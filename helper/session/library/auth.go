@@ -76,7 +76,7 @@ func (t *Tesla) startLinkObserver() {
 				return
 			case <-bz.Dropped():
 				if ctx.Err() == nil {
-					t.linkActive.Store(false)
+					t.setLinkActive(false)
 					t.observe(Observation{Kind: 2, Status: NotConnected, Error: "GATT link dropped"})
 				}
 				return
@@ -93,7 +93,7 @@ func (t *Tesla) startLinkObserver() {
 					down = 0
 				}
 				if down >= 2 {
-					t.linkActive.Store(false)
+					t.setLinkActive(false)
 					t.observe(Observation{Kind: 2, Status: NotConnected, Error: "BlueZ reports disconnected"})
 					return
 				}

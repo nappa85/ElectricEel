@@ -46,6 +46,10 @@ type fakeBluez struct {
 	subscribers  []chan *dbus.Signal
 	matches      int
 	removedMatch bool
+	// rules holds the currently registered match rules, keyed by their
+	// printed options, so tests can check what the process subscribes to.
+	rules            map[string]int
+	discoveringReads int
 	log          Logger
 }
 
@@ -88,9 +92,23 @@ func (f *fakeBluez) emitSignal(sig *dbus.Signal) {
 	}
 }
 
-func (f *fakeBluez) addMatch(_ ...dbus.MatchOption) error { f.matches++; return nil }
-func (f *fakeBluez) removeMatch(_ ...dbus.MatchOption) error {
+func (f *fakeBluez) addMatch(options ...dbus.MatchOption) error {
+	f.matches++
+	if f.rules == nil {
+		f.rules = make(map[string]int)
+	}
+	f.rules[fmt.Sprint(options)]++
+	return nil
+}
+func (f *fakeBluez) removeMatch(options ...dbus.MatchOption) error {
 	f.removedMatch = true
+	key := fmt.Sprint(options)
+	if f.rules[key] > 0 {
+		f.rules[key]--
+		if f.rules[key] == 0 {
+			delete(f.rules, key)
+		}
+	}
 	return nil
 }
 
@@ -261,6 +279,7 @@ func (fc *fakeCaller) getProp(ctx context.Context, iface, prop string) (dbus.Var
 	case "Powered":
 		return dbus.MakeVariant(fc.b.powered), nil
 	case "Discovering":
+		fc.b.discoveringReads++
 		if fc.b.stopDiscoveryPolls > 0 {
 			fc.b.stopDiscoveryPolls--
 			if fc.b.stopDiscoveryPolls == 0 {

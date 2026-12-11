@@ -139,11 +139,17 @@ struct Inner {
     /// Wakes the maintenance thread to recompute its deadline.
     maintenance_wake: async_channel::Sender<()>,
     maintenance_wait: async_channel::Receiver<()>,
+    /// Wakes the presence controller so a stop does not wait for its tick.
+    controller_wake: async_channel::Sender<()>,
+    controller_wait: async_channel::Receiver<()>,
 }
 
 impl Inner {
     fn wake_maintenance(&self) {
         let _ = self.maintenance_wake.try_send(());
+    }
+    fn wake_controller(&self) {
+        let _ = self.controller_wake.try_send(());
     }
     fn current(&self) -> Option<Arc<Session>> {
         self.session
@@ -164,6 +170,7 @@ impl ProtocolClient {
     pub fn new(path: PathBuf) -> Self {
         let (ready, wait) = async_channel::bounded(1);
         let (maintenance_wake, maintenance_wait) = async_channel::bounded(1);
+        let (controller_wake, controller_wait) = async_channel::bounded(1);
         Self {
             inner: Arc::new(Inner {
                 path,
@@ -182,6 +189,8 @@ impl ProtocolClient {
                 wait,
                 maintenance_wake,
                 maintenance_wait,
+                controller_wake,
+                controller_wait,
             }),
             controller: Mutex::new(None),
             maintenance: Mutex::new(None),
@@ -273,9 +282,11 @@ impl ProtocolClient {
         }
         let _ = self.inner.ready.try_send(());
         self.inner.wake_maintenance();
+        self.inner.wake_controller();
     }
     pub fn invalidate(&self) {
         self.inner.mode.store(false, Ordering::SeqCst);
+        self.inner.wake_controller();
         if let Some((_, _, session)) = &*self
             .inner
             .session
@@ -343,6 +354,8 @@ impl ProtocolClient {
             return Err(rejected(result));
         }
         self.inner.mode.store(true, Ordering::SeqCst);
+        // Drop a wake left over from an earlier stop.
+        let _ = self.inner.controller_wait.try_recv();
         let inner = Arc::clone(&self.inner);
         let vin = vin.to_string();
         let generation = self.generation();
@@ -364,6 +377,7 @@ impl ProtocolClient {
     pub fn stop_presence(&self) -> Result<(), SessionError> {
         self.inner.mode.store(false, Ordering::SeqCst);
         self.inner.wake_maintenance();
+        self.inner.wake_controller();
         let session = self.inner.current();
         if let Some(session) = &session {
             session.cancel_operations();
@@ -867,10 +881,24 @@ fn controller(
                 Status::Ok,
             );
         }
-        thread::sleep(Duration::from_millis(100));
+        // Advertisements, link changes and stops wake the loop; the tick only
+        // drives the time-based transitions (departure, retry backoff, status
+        // polls), all of which have second-scale windows. Sleeping in 100 ms
+        // slices woke the phone ten times a second for nothing.
+        async_io::block_on(futures_lite::future::race(
+            futures_lite::future::race(session.wait_observation(), async {
+                let _ = inner.controller_wait.recv().await;
+            }),
+            async {
+                async_io::Timer::after(CONTROLLER_TICK).await;
+            },
+        ));
     }
     inner.mode.store(false, Ordering::SeqCst);
 }
+
+/// Longest the presence controller sleeps without an event.
+const CONTROLLER_TICK: Duration = Duration::from_secs(1);
 
 enum MaintenanceWake {
     Diagnostic(String),

@@ -27,6 +27,35 @@ func (t *Tesla) reapWatch() {
 	}
 }
 
+// linkRecheck and watchRecheck bound how long the discovery goroutine sleeps
+// without an event. They are safety nets: links, advertisements and adapter
+// changes all wake it directly. Shorter values only cost battery.
+const (
+	linkRecheck  = 10 * time.Second
+	watchRecheck = 10 * time.Second
+)
+
+// waitOrLink waits for an advertisement, returning early with no result when
+// the link state changes.
+func waitOrLink(ctx context.Context, watcher *bluez.Watcher, linkChanged <-chan struct{}) (*bluez.ScanResult, error) {
+	waitCtx, cancel := context.WithCancel(ctx)
+	relay := make(chan struct{})
+	go func() {
+		defer close(relay)
+		select {
+		case <-linkChanged:
+			cancel()
+		case <-waitCtx.Done():
+		}
+	}()
+	result, err := watcher.Wait(waitCtx)
+	cancel()
+	// A wake consumed by the relay is acted on: the caller rereads the link
+	// state after this returns.
+	<-relay
+	return result, err
+}
+
 func (t *Tesla) startWatch(ctx context.Context) error {
 	t.reapWatch()
 	if t.watcher != nil {
@@ -54,6 +83,7 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 	if t.linkActive.Load() {
 		watcher.Pause(ctx)
 	}
+	linkChanged := t.linkEvents()
 	go func() {
 		defer close(done)
 		defer t.backgroundGuard()
@@ -65,15 +95,21 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 			}
 			t.watchControl.Unlock()
 			if connected {
+				// Discovery is paused while linked; sleep until the link
+				// state changes. The timeout only bounds a missed wake.
 				select {
 				case <-watchCtx.Done():
 					return
-				case <-time.After(100 * time.Millisecond):
+				case <-linkChanged:
+				case <-time.After(linkRecheck):
 				}
 				continue
 			}
-			pollCtx, pollCancel := context.WithTimeout(watchCtx, 500*time.Millisecond)
-			result, err := watcher.Wait(pollCtx)
+			// Wait returns on a fresh advertisement or a discovery state
+			// change. A link that starts meanwhile pauses the watcher, so a
+			// late wake here costs nothing; the timeout only rechecks it.
+			pollCtx, pollCancel := context.WithTimeout(watchCtx, watchRecheck)
+			result, err := waitOrLink(pollCtx, watcher, linkChanged)
 			pollCancel()
 			if watchCtx.Err() != nil {
 				return

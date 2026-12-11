@@ -22,7 +22,7 @@ phone talks to the car directly over Bluetooth Low Energy.
 
 ## Requirements
 
-- Sailfish OS phone with Bluetooth, next to the car for pairing and use.
+- Sailfish OS 4.5 or later with Bluetooth, next to the car for pairing and use.
 - A Tesla supporting phone keys and an NFC key card (needed once, to
   approve pairing at the center console).
 
@@ -46,6 +46,11 @@ devel-su pkcon install-local /tmp/harbour-electric-eel-*.aarch64.rpm
    prompts. If key generation fails because the stored key is unreadable or
    mismatched, a **Replace Key** button appears; replacing it unpairs this
    phone, so pair again afterwards.
+
+The private key is kept encrypted in Sailfish Secrets, readable only by
+ElectricEel. After each reboot, the first launch asks for your lock code or
+fingerprint to open it; open ElectricEel once after a reboot so the phone key
+works again. Keys from older versions are moved there automatically.
 3. Start with read-only commands (Diagnostics → Ping) before actuation
    commands (Lock/Unlock, Climate, Trunk).
 

@@ -938,12 +938,7 @@ mod tests {
         }
         .save(&dir.join("config.json"))
         .unwrap();
-        crate::keys::generate(
-            &dir.join("private_key.pem"),
-            &dir.join("public_key.pem"),
-            false,
-        )
-        .unwrap();
+        crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
         Core::new(
             dir,
             Some(crate::protocol_client::ProtocolClient::with_library(

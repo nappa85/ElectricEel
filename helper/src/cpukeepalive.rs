@@ -343,12 +343,10 @@ mod tests {
             ..crate::config::Config::default()
         };
         cfg.save(&dir.path().join("config.json")).unwrap();
-        crate::keys::generate(
+        crate::keys::write_legacy_files(
             &dir.path().join("private_key.pem"),
             &dir.path().join("public_key.pem"),
-            false,
-        )
-        .unwrap();
+        );
         // Presence keeps failing to start: the lease must still be held.
         fake::script(
             &vin,

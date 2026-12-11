@@ -15,6 +15,10 @@ fn main() {
                     "electric_eel_ui_prepare".into(),
                     "electric_eel_ui_run".into(),
                     "electric_eel_ui_cleanup".into(),
+                    "electric_eel_vault_load".into(),
+                    "electric_eel_vault_store".into(),
+                    "electric_eel_vault_free".into(),
+                    "electric_eel_vault_free_error".into(),
                 ],
                 ..Default::default()
             },

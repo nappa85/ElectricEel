@@ -33,7 +33,10 @@ pub unsafe extern "C" fn electric_eel_app_main(
         .to_string_lossy()
         .into_owned();
     let session = ProtocolClient::new("/usr/share/harbour-electric-eel/lib/libteslable.so".into());
-    let result = match Core::new(state, Some(session)) {
+    // The key is read from Sailfish Secrets now, while the phone is unlocked
+    // (the user just launched the app), and kept in memory from then on.
+    let vault = std::sync::Arc::new(crate::vault::SailfishVault);
+    let result = match Core::with_vault(state, Some(session), vault) {
         Ok(core) => {
             let mut runtime = Box::new(Runtime::new(core));
             // Rust starts all work; Qt only submits actions and receives updates.

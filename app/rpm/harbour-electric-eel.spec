@@ -7,10 +7,13 @@ URL:        https://github.com/nappa85/ElectricEel
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5
 Requires:   libkeepalive
+# The private key is stored in Sailfish Secrets (encrypted storage plugin).
+Requires:   sailfishsecretsdaemon-secretsplugins-default
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
+BuildRequires:  pkgconfig(sailfishsecretscrypto)
 BuildRequires:  desktop-file-utils
 
 # Private library must not advertise a system-wide RPM capability.

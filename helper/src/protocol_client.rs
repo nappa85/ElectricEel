@@ -1,11 +1,11 @@
 //! Rust-owned phone-key controller and operation orchestration on top of the
 //! in-process Go protocol library (`tesla_ble`).
+use crate::keys::PrivateKey;
 use crate::{
     commands::Command,
     phone_key::{PresenceEvent, Proximity},
     tesla_ble::{self, Domain, ObservationKind, Operation, Session, Status, Value},
 };
-use p256::elliptic_curve::sec1::ToEncodedPoint;
 use serde::Deserialize;
 use std::{
     collections::VecDeque,
@@ -117,7 +117,7 @@ fn enrollment_key(request: &Operation) -> Option<Vec<u8>> {
     }
 }
 
-type Slot = Option<(String, String, Arc<Session>)>;
+type Slot = Option<(String, PrivateKey, Arc<Session>)>;
 
 struct Inner {
     path: PathBuf,
@@ -187,7 +187,7 @@ impl ProtocolClient {
             maintenance: Mutex::new(None),
         }
     }
-    fn ensure(&self, vin: &str, key: &str) -> Result<Arc<Session>, SessionError> {
+    fn ensure(&self, vin: &str, key: &PrivateKey) -> Result<Arc<Session>, SessionError> {
         if self.inner.cancelled.load(Ordering::SeqCst) {
             return Err(SessionError::Cancelled);
         }
@@ -228,15 +228,14 @@ impl ProtocolClient {
             }
             Arc::clone(library.as_ref().ok_or_else(|| failure("missing library"))?)
         };
-        let signing = crate::keys::load(Path::new(key)).map_err(failure)?;
-        let scalar = zeroize::Zeroizing::new(<[u8; 32]>::from(signing.to_bytes()));
+        let scalar = key.scalar();
         let session = Arc::new(Session::new(library, vin, "", &scalar).map_err(failure)?);
         *self
             .inner
             .session
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((vin.into(), key.into(), Arc::clone(&session)));
+            Some((vin.into(), key.clone(), Arc::clone(&session)));
         self.inner.connected.store(false, Ordering::SeqCst);
         let inner = Arc::clone(&self.inner);
         let session_for_worker = Arc::clone(&session);
@@ -325,7 +324,7 @@ impl ProtocolClient {
     pub fn start_presence(
         &self,
         vin: &str,
-        key: &str,
+        key: &PrivateKey,
         connect: i32,
         command: i32,
     ) -> Result<(), SessionError> {
@@ -398,7 +397,7 @@ impl ProtocolClient {
         cmd: Command,
         operation: Operation,
         vin: &str,
-        key: &str,
+        key: &PrivateKey,
         connect: i32,
         command: i32,
     ) -> Result<RunOutcome, SessionError> {
@@ -448,7 +447,7 @@ impl ProtocolClient {
         domain: Domain,
         operation: Operation,
         vin: &str,
-        key: &str,
+        key: &PrivateKey,
         connect: i32,
         command: i32,
     ) -> Result<RunOutcome, SessionError> {
@@ -499,18 +498,12 @@ impl ProtocolClient {
         &self,
         public_key: &Path,
         vin: &str,
-        key: &str,
+        key: &PrivateKey,
         connect: i32,
         command: i32,
     ) -> Result<RunOutcome, SessionError> {
         let public = crate::keys::public_bytes(public_key).map_err(failure)?;
-        if public
-            != crate::keys::load(Path::new(key))
-                .map_err(failure)?
-                .public_key()
-                .to_encoded_point(false)
-                .as_bytes()
-        {
+        if public != key.public_point() {
             return Err(failure("pairing public key does not match private key"));
         }
         let args = [
@@ -527,7 +520,7 @@ impl ProtocolClient {
         request: Operation,
         public: &[u8],
         vin: &str,
-        key: &str,
+        key: &PrivateKey,
         connect: i32,
         command: i32,
     ) -> Result<RunOutcome, SessionError> {
@@ -1086,19 +1079,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("private_key.pem");
         let public = directory.path().join("public_key.pem");
-        crate::keys::generate(&private, &public, false).unwrap();
+        let key = crate::keys::write_legacy_files(&private, &public);
         let other_private = directory.path().join("other_private.pem");
         let other_public = directory.path().join("other_public.pem");
-        crate::keys::generate(&other_private, &other_public, false).unwrap();
+        crate::keys::write_legacy_files(&other_private, &other_public);
         let client = ProtocolClient::new(PathBuf::from("/must-not-load"));
         let error = client
-            .pair(
-                &other_public,
-                "5YJ3E1EA7KF000001",
-                private.to_str().unwrap(),
-                20,
-                5,
-            )
+            .pair(&other_public, "5YJ3E1EA7KF000001", &key, 20, 5)
             .err()
             .unwrap();
         assert!(error.to_string().contains("does not match"));
@@ -1113,10 +1100,8 @@ mod tests {
         let client = ProtocolClient::new(path.into());
         let private = directory.path().join("private_key.pem");
         let public = directory.path().join("public_key.pem");
-        crate::keys::generate(&private, &public, false).unwrap();
-        let session = client
-            .ensure("5YJ3E1EA7KF000001", private.to_str().unwrap())
-            .unwrap();
+        let key = crate::keys::write_legacy_files(&private, &public);
+        let session = client.ensure("5YJ3E1EA7KF000001", &key).unwrap();
         let result = execute(&session, Operation::PublicKey, Duration::from_secs(1)).unwrap();
         assert_eq!(result.status, Status::Ok);
         assert_eq!(result.payload, crate::keys::public_bytes(&public).unwrap());

@@ -1,8 +1,9 @@
 # Architecture
 
 Single Harbour RPM (`harbour-electric-eel`). No system service, no
-capabilities, no `devel-su` install. Sailjail permissions: `Bluetooth;Documents`
-(`Documents` covers the `Documents/ElectricEel` phone-key logs).
+capabilities, no `devel-su` install. Sailjail permissions:
+`Bluetooth;Documents;Secrets` (`Documents` covers the `Documents/ElectricEel`
+phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
 
 ## Components
 
@@ -54,11 +55,12 @@ capabilities, no `devel-su` install. Sailjail permissions: `Bluetooth;Documents`
 - **Control core** (`helper/src`, Rust staticlib `libelectriceelcore.a`,
   C ABI via cbindgen `electriceelcore.h`: `runtime_submit`,
   `runtime_observe`, `core_version` and `electric_eel_app_main` only):
-  config + key files (`config.json`, `private_key.pem`, `public_key.pem`
-  under the app data dir), command catalog (`commands.rs`), destination
+  config and public key (`config.json`, `public_key.pem` under the app data
+  dir), the private key (Sailfish Secrets, held in memory; see
+  [Private key](#private-key)), command catalog (`commands.rs`), destination
   parser (`share.rs`) and the single command-argument validator
-  (`protocol_commands::parse`, ranges/arity/units). Keys/PEM persistence live
-  in `keys.rs`. The core holds an optional `ProtocolClient` (`None` only
+  (`protocol_commands::parse`, ranges/arity/units). Key handling lives in
+  `keys.rs`, its storage in `vault.rs` and `app/src/keyvault.c`. The core holds an optional `ProtocolClient` (`None` only
   when the Go library could not be loaded, i.e. BLE is unavailable). One foreground BLE command at a time
   (`ble_sem`). Saving Settings restarts the protocol session only when the
   VIN or timeout changed.
@@ -113,9 +115,47 @@ can still terminate the application. See [tesla-ble-abi.md](tesla-ble-abi.md).
 Configuration changes are persisted before runtime settings/session changes.
 Unknown newer schemas are read-only (or rejected if their shape is unsupported).
 Explicit unpaired state survives restarts; only pre-phone-key V0 configurations
-use the legacy key-file migration. Key generation validates reuse and requires
-force to replace an unreadable key. Private/public key replacements are atomic
-and synced, with enrollment reset persisted before key rotation.
+use the legacy enrollment migration. Key generation reuses the stored key and
+requires force to replace an unusable one. A new key is stored before it is
+used, with enrollment reset persisted before key rotation; the public key file
+replacement is atomic and synced.
+
+## Private key
+
+The phone key's private key is one secret (`phone_key`) in an app-owned
+collection (`electriceel`, `OwnerOnlyMode`) of Sailfish Secrets' default
+encrypted storage plugin, encrypted with the device lock key. Only ElectricEel
+can read it, and never in clear from disk. `app/src/keyvault.c` reaches it
+through the GLib C API (`libsailfishsecretscrypto`, Harbour-allowed since
+Sailfish OS 4.5.0), running its own main context so Rust can call it from any
+thread; `helper/src/vault.rs` wraps it.
+
+The secrets daemon does not follow the lock screen. A device-locked collection
+starts locked whenever the daemon starts, that is after every boot, and opens
+only after a system verify prompt (lock code or fingerprint, through polkit).
+The collection is `DeviceLockKeepUnlocked`, so it then stays open until the
+next boot; `DeviceLockRelock` would lock it again after every access and prompt
+on each read. Hence:
+
+- At startup the core reads the key once, interactively: the first launch
+  after a boot shows the system prompt, later launches do not. The key stays
+  in Rust memory (`keys::PrivateKey`, zeroized on drop) and is what commands,
+  pairing and the phone key use.
+- The key is written only from the pairing page (Generate/Replace Key), and
+  on the first start after an upgrade (see below). The daemon refuses to
+  overwrite a secret, so a replacement deletes the old one first; if the
+  write fails, the core reloads what the vault holds.
+- If the startup read fails (prompt dismissed, daemon unavailable), the key
+  is reported as stored but locked, never as missing, so Generate Key cannot
+  silently unpair the phone. A command or key generation, started by the user,
+  reads again and may prompt; the background phone-key start reads without
+  interaction and never prompts.
+
+Older versions kept `private_key.pem` in clear in the app data dir. At startup
+the core stores that key in the vault, checks that it reads back identically,
+then overwrites the file with zeros and deletes it. While the vault cannot take
+it, the file stays and is used as before, and the move is retried at the next
+start. A file that differs from the key already in the vault is left alone.
 
 Pairing requires the protocol library. After transmitting the NFC request,
 Rust polls enrollment of the requested key for up to 90 seconds; pairing
@@ -217,6 +257,8 @@ dispatch does not use string tags or `serde_json::Value` lookups.
 ```
 helper/src/{app,runtime,cpukeepalive,lib,core,ffi,config,commands,share,error}.rs
 helper/src/{tesla_ble,protocol_client,protocol_commands,phone_key,keys,keylog}.rs
+helper/src/vault.rs               private key storage (Sailfish Secrets / tests)
+app/src/keyvault.c                Sailfish Secrets C API client for vault.rs
 helper/src/cover_action.rs        cover quick-action allow-list
 helper/src/automagic.rs           Documents export of the embedded import preset
 helper/src/notification.rs        typed runtime-to-Qt notification contract

@@ -22,6 +22,7 @@ mod protocol_client;
 mod protocol_commands;
 pub mod share;
 pub mod tesla_ble;
+mod vault;
 
 #[cfg(feature = "runtime")]
 mod automagic;

@@ -17,8 +17,13 @@ DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 INCLUDEPATH += $$PWD/thirdparty
 LIBS += $$PWD/thirdparty/libelectriceelcore.a -lpthread -ldl -lm
 
+# The private key lives in Sailfish Secrets, reached through the GLib C API
+# (src/keyvault.c, called by the core's vault.rs).
+PKGCONFIG += sailfishsecretscrypto
+
 SOURCES += \
     src/harbour-electric-eel.cpp \
+    src/keyvault.c \
     src/teslaclient.cpp
 
 HEADERS += \

@@ -31,3 +31,11 @@ historically (see `git log` for history).
 - The C ABI migration passes host/SDK tests and Harbour validation on the
   Sailfish 5.2 target. Real-device Sailjail, NFC enrollment, passive entry,
   reconnect and suspend/resume still require a field pass before submission.
+- Private key storage was tested against the real secrets daemon in the SDK
+  container (store, read back, replace, locked after a daemon restart). The
+  system unlock prompt needs polkit and the device lock UI, which the
+  container lacks: the first-launch-after-boot prompt is untested until
+  checked on a phone. The prompt must be answered within about 25 seconds
+  (the D-Bus reply timeout of the Secrets C API).
+- The private key is read once per app start. After a reboot, the phone key
+  works only once ElectricEel has been opened and the unlock prompt confirmed.

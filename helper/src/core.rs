@@ -1,6 +1,7 @@
 //! In-process control core for harbour-electric-eel (see `docs/architecture.md`).
 //! The runtime drives it from its serial BLE executor; config, key files and
 //! the in-process protocol library (`protocol_client.rs`) are owned by Rust.
+//! The private key is read from the vault once, at startup, and kept in memory.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,9 +12,11 @@ use crate::commands::Command;
 use crate::config::{Config, ConfigVersion, Model, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
+use crate::keys::PrivateKey;
 use crate::protocol_client::{ProtocolClient, RunOutcome, SessionError, SessionEvent};
 use crate::share::{parse_shared_text, Destination, DestinationKind};
 use crate::tesla_ble::{Domain, Operation};
+use crate::vault::KeyVault;
 
 /// `get_config`'s payload: (vin, model, `key_name`, `connect_timeout_sec`,
 /// `command_timeout_sec`, `has_key`, `public_key_pem`).
@@ -28,8 +31,22 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The private key as loaded from the vault.
+#[derive(Clone, Debug)]
+enum KeyState {
+    /// Nothing stored: generate a key.
+    Missing,
+    Ready(PrivateKey),
+    /// Something is stored but can't be used; only replacing it helps.
+    Invalid(String),
+    /// The vault could not be read; the stored key, if any, is unknown.
+    Unavailable(String),
+}
+
 pub struct Core {
     cfg: Mutex<Config>,
+    vault: Arc<dyn KeyVault>,
+    key: Mutex<KeyState>,
     /// Capacity-1 foreground-command admission gate. Background protocol
     /// responses remain independent of foreground command scheduling.
     ble_sem: Mutex<()>,
@@ -48,15 +65,28 @@ pub struct Core {
 }
 
 impl Core {
-    /// Builds the control core from on-disk state.
+    /// A core whose vault is a file in `state_dir` (tests only).
+    #[cfg(test)]
+    pub(crate) fn new(
+        state_dir: impl Into<PathBuf>,
+        session: Option<ProtocolClient>,
+    ) -> Result<Core, HelperError> {
+        let state_dir = state_dir.into();
+        let vault = Arc::new(crate::vault::TestVault::in_dir(&state_dir));
+        Self::with_vault(state_dir, session, vault)
+    }
+
+    /// Builds the control core from on-disk state and the key in `vault`,
+    /// moving a private key file of an older version into the vault.
     ///
     /// # Errors
     ///
     /// Returns [`HelperError::SessionUnavailable`] when `config.json` can't be
     /// read from `state_dir`.
-    pub(crate) fn new(
+    pub(crate) fn with_vault(
         state_dir: impl Into<PathBuf>,
         session: Option<ProtocolClient>,
+        vault: Arc<dyn KeyVault>,
     ) -> Result<Core, HelperError> {
         let state_dir = state_dir.into();
         let config_path = state_dir.join("config.json");
@@ -66,13 +96,14 @@ impl Core {
                 config_path.display()
             ))
         })?;
+        let key = Self::open_key(vault.as_ref(), &state_dir.join("private_key.pem"));
         // Only V0 lacked explicit enrollment state. Never override an explicit
         // unpaired state or rewrite a schema from a newer build.
         let mut dirty = false;
         if cfg.version == ConfigVersion::V0
             && cfg.vin_state == VinState::Unpaired
             && !cfg.vin.is_empty()
-            && Self::key_files_in(&state_dir)
+            && Self::key_pair_in(&state_dir, &key)
         {
             cfg.vin_state = VinState::Paired;
             dirty = true;
@@ -89,6 +120,8 @@ impl Core {
         }
         Ok(Core {
             cfg: Mutex::new(cfg),
+            vault,
+            key: Mutex::new(key),
             ble_sem: Mutex::new(()),
             state_dir,
             session,
@@ -104,6 +137,7 @@ impl Core {
         self.state_dir.join("config.json")
     }
 
+    /// Where older versions kept the private key in clear.
     pub(crate) fn private_key_path(&self) -> PathBuf {
         self.state_dir.join("private_key.pem")
     }
@@ -112,40 +146,159 @@ impl Core {
         self.state_dir.join("public_key.pem")
     }
 
-    fn key_files_in(state_dir: &Path) -> bool {
-        state_dir.join("private_key.pem").is_file() && state_dir.join("public_key.pem").is_file()
+    fn key_pair_in(state_dir: &Path, key: &KeyState) -> bool {
+        !matches!(key, KeyState::Missing) && state_dir.join("public_key.pem").is_file()
     }
 
-    fn key_string(&self) -> String {
-        self.private_key_path().to_string_lossy().into_owned()
+    /// Reads the key from the vault. A key file left by an older version is
+    /// moved into the vault, and used as is when the vault can't take it.
+    /// Runs while the user is in the app (startup, key generation), so the
+    /// read may show the system unlock prompt (once per boot).
+    fn open_key(vault: &dyn KeyVault, legacy: &Path) -> KeyState {
+        let stored = vault.load(true);
+        if !legacy.exists() {
+            return Self::key_state(stored);
+        }
+        match stored {
+            Ok(Some(pem)) => {
+                // An earlier migration stored the key but did not get to
+                // delete the file.
+                let state = Self::key_state(Ok(Some(pem)));
+                match (&state, crate::keys::load_file(legacy)) {
+                    (KeyState::Ready(key), Ok(old)) if *key == old => Self::scrub_legacy(legacy),
+                    _ => crate::keylog::log(
+                        "core",
+                        "legacy key file differs from the stored key; kept untouched",
+                    ),
+                }
+                state
+            }
+            Ok(None) => match crate::keys::load_file(legacy) {
+                Ok(key) => {
+                    Self::migrate_legacy(vault, legacy, &key);
+                    KeyState::Ready(key)
+                }
+                Err(error) => KeyState::Invalid(error),
+            },
+            Err(error) => {
+                crate::keylog::log(
+                    "core",
+                    &format!("key storage unavailable ({error}); using the legacy key file"),
+                );
+                crate::keys::load_file(legacy).map_or_else(KeyState::Invalid, KeyState::Ready)
+            }
+        }
     }
 
-    /// A command needs a configured VIN and a private key.
-    fn ensure_ready(&self, cfg: &Config) -> Result<(), HelperError> {
-        if cfg.vin.is_empty() {
+    fn key_state(stored: Result<Option<zeroize::Zeroizing<Vec<u8>>>, String>) -> KeyState {
+        match stored {
+            Ok(Some(pem)) => {
+                PrivateKey::from_pem(&pem).map_or_else(KeyState::Invalid, KeyState::Ready)
+            }
+            Ok(None) => KeyState::Missing,
+            Err(error) => KeyState::Unavailable(error),
+        }
+    }
+
+    /// Stores a legacy key in the vault and deletes the file once the vault
+    /// gives the same key back.
+    fn migrate_legacy(vault: &dyn KeyVault, legacy: &Path, key: &PrivateKey) {
+        let stored = key.to_pem().and_then(|pem| vault.store(pem.as_bytes()));
+        let verified = stored.and_then(|()| match Self::key_state(vault.load(true)) {
+            KeyState::Ready(back) if back == *key => Ok(()),
+            _ => Err("stored key does not read back".to_string()),
+        });
+        match verified {
+            Ok(()) => {
+                crate::keylog::log("core", "moved the private key into secure storage");
+                Self::scrub_legacy(legacy);
+            }
+            Err(error) => crate::keylog::log(
+                "core",
+                &format!("could not move the private key into secure storage: {error}"),
+            ),
+        }
+    }
+
+    fn scrub_legacy(legacy: &Path) {
+        if let Err(error) = crate::keys::scrub_file(legacy) {
+            crate::keylog::log(
+                "core",
+                &format!("could not delete legacy key file: {error}"),
+            );
+        }
+    }
+
+    /// Whether a key is stored, usable or not.
+    fn key_stored(&self) -> bool {
+        !matches!(*lock(&self.key), KeyState::Missing)
+    }
+
+    /// The key state. An unreadable vault is read again, so a dismissed
+    /// unlock prompt at startup does not need a restart. Only `interactive`
+    /// callers, acting for the user, may prompt; background work never does.
+    fn refreshed_key(&self, interactive: bool) -> KeyState {
+        let current = lock(&self.key).clone();
+        if !matches!(current, KeyState::Unavailable(_)) {
+            return current;
+        }
+        // The read may wait on the prompt: keep the lock free meanwhile.
+        let loaded = Self::key_state(self.vault.load(interactive));
+        let mut state = lock(&self.key);
+        // A key generated meanwhile wins over what was read.
+        if matches!(*state, KeyState::Unavailable(_)) {
+            *state = loaded;
+        }
+        state.clone()
+    }
+
+    /// The private key in memory, or why there is none.
+    fn private_key(&self, interactive: bool) -> Result<PrivateKey, HelperError> {
+        match self.refreshed_key(interactive) {
+            KeyState::Ready(key) => Ok(key),
+            KeyState::Missing => Err(HelperError::NoKey(
+                "no private key; call GenerateKey first".to_string(),
+            )),
+            KeyState::Invalid(error) => Err(HelperError::NoKey(format!(
+                "stored private key is unusable ({error}); replace the key"
+            ))),
+            KeyState::Unavailable(error) => Err(HelperError::NoKey(format!(
+                "secure key storage is locked ({error}); retry and confirm the unlock prompt"
+            ))),
+        }
+    }
+
+    /// A command needs a configured VIN and a private key. Called without the
+    /// cfg lock: reading the vault again is D-Bus I/O. Commands come from the
+    /// user, so the read may prompt.
+    fn ensure_ready(&self, vin: &str) -> Result<PrivateKey, HelperError> {
+        if vin.is_empty() {
             return Err(HelperError::NotConfigured(
                 "VIN is not set; call SetConfig first".to_string(),
             ));
         }
-        if std::fs::metadata(self.private_key_path()).is_err() {
-            return Err(HelperError::NoKey(
-                "no private key; call GenerateKey first".to_string(),
-            ));
-        }
-        Ok(())
+        self.private_key(true)
     }
 
-    /// VIN and timeouts for one operation (snapshot isolation: a concurrent
-    /// config change applies to the next operation).
-    fn snapshot(&self) -> Result<(String, i32, i32), HelperError> {
+    /// VIN, key and timeouts for one operation (snapshot isolation: a
+    /// concurrent config change applies to the next operation).
+    fn snapshot(&self) -> Result<(String, PrivateKey, i32, i32), HelperError> {
         let _gate = lock(&self.phone_key_gate);
-        let cfg = lock(&self.cfg);
-        self.ensure_ready(&cfg)?;
-        Ok((
-            cfg.vin.clone(),
-            cfg.connect_timeout_sec,
-            cfg.command_timeout_sec,
-        ))
+        self.snapshot_locked()
+    }
+
+    /// [`Self::snapshot`] for a caller holding the phone-key gate.
+    fn snapshot_locked(&self) -> Result<(String, PrivateKey, i32, i32), HelperError> {
+        let (vin, connect, command) = {
+            let cfg = lock(&self.cfg);
+            (
+                cfg.vin.clone(),
+                cfg.connect_timeout_sec,
+                cfg.command_timeout_sec,
+            )
+        };
+        let key = self.ensure_ready(&vin)?;
+        Ok((vin, key, connect, command))
     }
 
     fn library(&self) -> Result<&ProtocolClient, HelperError> {
@@ -167,7 +320,7 @@ impl Core {
             .ble_sem
             .try_lock()
             .map_err(|_| HelperError::Busy("another BLE command is in progress".to_string()))?;
-        let (vin, connect, command) = self.snapshot()?;
+        let (vin, key, connect, command) = self.snapshot()?;
         // PINs are always redacted; schedule coordinates are location data
         // and get the same treatment (arg count only, never values).
         if cmd.has_pin() || cmd.has_location() {
@@ -177,7 +330,7 @@ impl Core {
         }
         let result = self
             .library()?
-            .run(cmd, operation, &vin, &self.key_string(), connect, command)
+            .run(cmd, operation, &vin, &key, connect, command)
             .map_err(|e| HelperError::SessionUnavailable(format!("{cmd}: {e}")));
         if let Ok(outcome) = &result {
             if outcome.ok {
@@ -205,31 +358,63 @@ impl Core {
         result
     }
 
-    /// Creates (or, without `force`, reuses) the local private key and returns
-    /// its PEM public key.
+    /// Creates (or, without `force`, reuses) the private key and returns its
+    /// PEM public key. A new key is stored in the vault before it is used.
     pub(crate) fn generate_key(&self, force: bool) -> Result<String, OperationError> {
         let _gate = lock(&self.phone_key_gate);
         let current = lock(&self.cfg).clone();
         current.ensure_writable().map_err(OperationError::Persist)?;
-        let replacing = force || !self.private_key_path().is_file();
-        if replacing {
-            // Persist the enrollment reset before a potentially destructive
-            // key write. A failure must never leave a new key marked paired.
-            let mut candidate = current;
-            candidate.vin_state = VinState::Unpaired;
-            candidate
-                .save(&self.config_path())
-                .map_err(OperationError::Persist)?;
-            *lock(&self.cfg) = candidate;
-            self.stop_phone_key_locked();
-            // A live session holds the old private key: retire it before the
-            // key file changes so nothing signs with a stale key.
-            if let Some(session) = &self.session {
-                session.invalidate();
+        let state = self.refreshed_key(true);
+        match (&state, force) {
+            (KeyState::Ready(key), false) => {
+                eprintln!("Core: generate_key(force=false) reusing the stored key");
+                return crate::keys::write_public(key, &self.public_key_path())
+                    .map_err(OperationError::KeygenFailed);
             }
+            (KeyState::Invalid(error), false) => {
+                return Err(OperationError::KeygenFailed(error.clone()));
+            }
+            // Replacing a key that can't be read could unpair the phone for
+            // nothing: the vault would most likely refuse the write too.
+            (KeyState::Unavailable(error), _) => {
+                return Err(OperationError::KeygenFailed(format!(
+                    "secure key storage is locked ({error}); retry and confirm the unlock prompt"
+                )));
+            }
+            _ => (),
+        }
+        // Persist the enrollment reset before a potentially destructive key
+        // write. A failure must never leave a new key marked paired.
+        let mut candidate = current;
+        candidate.vin_state = VinState::Unpaired;
+        candidate
+            .save(&self.config_path())
+            .map_err(OperationError::Persist)?;
+        *lock(&self.cfg) = candidate;
+        self.stop_phone_key_locked();
+        // A live session holds the old private key: retire it before the key
+        // changes so nothing signs with a stale key.
+        if let Some(session) = &self.session {
+            session.invalidate();
         }
         eprintln!("Core: generate_key(force={force})");
-        crate::keys::generate(&self.private_key_path(), &self.public_key_path(), force)
+        let key = PrivateKey::generate();
+        let stored = key
+            .to_pem()
+            .and_then(|pem| self.vault.store(pem.as_bytes()));
+        if let Err(error) = stored {
+            // The vault may have dropped the old key before failing.
+            *lock(&self.key) = Self::open_key(self.vault.as_ref(), &self.private_key_path());
+            crate::keylog::log("core", &format!("key not stored: {error}"));
+            return Err(OperationError::KeygenFailed(format!(
+                "could not store the key in secure storage: {error}"
+            )));
+        }
+        *lock(&self.key) = KeyState::Ready(key.clone());
+        if self.private_key_path().exists() {
+            Self::scrub_legacy(&self.private_key_path());
+        }
+        crate::keys::write_public(&key, &self.public_key_path())
             .map_err(OperationError::KeygenFailed)
     }
 
@@ -251,15 +436,7 @@ impl Core {
             .ensure_writable()
             .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
         self.stop_phone_key_locked();
-        let (vin, connect, command) = {
-            let cfg = lock(&self.cfg);
-            self.ensure_ready(&cfg)?;
-            (
-                cfg.vin.clone(),
-                cfg.connect_timeout_sec,
-                cfg.command_timeout_sec,
-            )
-        };
+        let (vin, key, connect, command) = self.snapshot_locked()?;
         let pubkey_path = self.public_key_path();
         if std::fs::metadata(&pubkey_path).is_err() {
             return Ok((
@@ -276,7 +453,7 @@ impl Core {
         eprintln!("Core: pair()");
         // Only the protocol library confirms vehicle enrollment.
         let outcome = session
-            .pair(&pubkey_path, &vin, &self.key_string(), connect, command)
+            .pair(&pubkey_path, &vin, &key, connect, command)
             .map_err(|e| {
                 HelperError::SessionUnavailable(format!(
                     "persistent session failed during pairing: {e}"
@@ -342,9 +519,7 @@ impl Core {
                 cfg.vin.clone(),
                 cfg.connect_timeout_sec,
                 cfg.command_timeout_sec,
-                !cfg.vin.is_empty()
-                    && cfg.vin_state == VinState::Paired
-                    && self.private_key_path().is_file(),
+                !cfg.vin.is_empty() && cfg.vin_state == VinState::Paired && self.key_stored(),
             )
         };
         if !eligible {
@@ -356,6 +531,15 @@ impl Core {
             crate::keylog::log("core", "phone-key start refused: no session client");
             return Err(OperationError::NoSession);
         };
+        // Presence also restarts in the background: never prompt from here.
+        let key = match self.private_key(false) {
+            Ok(key) => key,
+            Err(error) => {
+                self.set_phone_key_enabled(false);
+                crate::keylog::log("core", &format!("phone-key start refused: {error}"));
+                return Err(OperationError::KeygenFailed(error.to_string()));
+            }
+        };
         if was_started && !session.is_presence_active() {
             // Retire a dead/non-presence generation before starting scanning.
             // Its pending stopped event must not restart the replacement again.
@@ -366,7 +550,7 @@ impl Core {
             "core",
             &format!("phone-key start vin={vin} connect={connect}s"),
         );
-        match session.start_presence(&vin, &self.key_string(), connect, command) {
+        match session.start_presence(&vin, &key, connect, command) {
             Ok(()) => {
                 self.phone_key_started.store(true, Ordering::SeqCst);
                 *lock(&self.phone_key_retry_at) = None;
@@ -615,7 +799,7 @@ impl Core {
             .ble_sem
             .try_lock()
             .map_err(|_| HelperError::Busy("another BLE command is in progress".to_string()))?;
-        let (vin, connect, command) = self.snapshot()?;
+        let (vin, key, connect, command) = self.snapshot()?;
         let session = self.session.as_ref().ok_or_else(|| {
             HelperError::SessionUnavailable("persistent BLE session is unavailable".to_string())
         })?;
@@ -632,7 +816,7 @@ impl Core {
                 Domain::Infotainment,
                 operation,
                 &vin,
-                &self.key_string(),
+                &key,
                 connect,
                 command,
             )
@@ -657,11 +841,9 @@ impl Core {
                 cfg.command_timeout_sec,
             )
         };
-        // A usable key needs both halves present and non-empty.
+        // A key needs both halves: the public file and a stored private key.
         let pub_key = std::fs::read_to_string(self.public_key_path()).unwrap_or_default();
-        let has_key = !pub_key.trim().is_empty()
-            && self.private_key_path().is_file()
-            && std::fs::metadata(self.private_key_path()).is_ok_and(|m| m.len() > 0);
+        let has_key = !pub_key.trim().is_empty() && self.key_stored();
         (
             vin,
             model,
@@ -749,10 +931,13 @@ impl Drop for Core {
 mod tests {
     use super::Core;
     use crate::config::{Config, VinState};
+    use crate::keys::PrivateKey;
     use crate::protocol_client::ProtocolClient;
     use crate::share::DestinationKind;
     use crate::tesla_ble::fake;
+    use crate::vault::{KeyVault, TestVault};
     use std::sync::atomic::Ordering;
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     /// A paired-or-not core on the production protocol client over the fake
@@ -765,12 +950,7 @@ mod tests {
         }
         .save(&dir.join("config.json"))
         .unwrap();
-        crate::keys::generate(
-            &dir.join("private_key.pem"),
-            &dir.join("public_key.pem"),
-            false,
-        )
-        .unwrap();
+        crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
         Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
     }
 
@@ -1184,12 +1364,13 @@ mod tests {
 
     #[test]
     fn test_get_config_has_key_requires_usable_keypair() {
-        // get_config reports has_key from public_key.pem alone, even when it
-        // is empty or private_key.pem is missing. The UI gates every command
-        // on has_key, so a half-present key shows "Key ready" and then every
-        // run() fails with NoKey. has_key must require both files non-empty.
+        // The UI gates every command on has_key, so a half-present key must
+        // not show "Key ready" and then fail every run() with NoKey.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("private_key.pem"), "private").unwrap();
+        let key = crate::keys::write_legacy_files(
+            &dir.path().join("private_key.pem"),
+            &dir.path().join("public_key.pem"),
+        );
         std::fs::write(dir.path().join("public_key.pem"), "").unwrap();
         let core = Core::new(dir.path(), None).unwrap();
         let (_, _, _, _, _, has_key, _) = core.get_config();
@@ -1197,13 +1378,204 @@ mod tests {
             !has_key,
             "empty public_key.pem must not count as a usable key"
         );
-        std::fs::remove_file(dir.path().join("private_key.pem")).unwrap();
-        std::fs::write(dir.path().join("public_key.pem"), "public").unwrap();
-        let (_, _, _, _, _, has_key, _) = core.get_config();
+        crate::keys::write_public(&key, &core.public_key_path()).unwrap();
+        assert!(core.get_config().5);
+
+        let other = tempfile::tempdir().unwrap();
+        crate::keys::write_public(&key, &other.path().join("public_key.pem")).unwrap();
+        let core = Core::new(other.path(), None).unwrap();
         assert!(
-            !has_key,
-            "missing private_key.pem must not count as a usable key"
+            !core.get_config().5,
+            "a public key without a stored private key is not a usable key"
         );
+    }
+
+    fn vault_core(dir: &std::path::Path) -> (Core, Arc<TestVault>) {
+        let vault = Arc::new(TestVault::in_dir(dir));
+        let core = Core::with_vault(dir, None, vault.clone()).unwrap();
+        (core, vault)
+    }
+
+    fn stored_key(vault: &TestVault) -> PrivateKey {
+        PrivateKey::from_pem(&vault.stored().expect("a stored key")).unwrap()
+    }
+
+    #[test]
+    fn legacy_key_file_moves_into_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("private_key.pem");
+        let key = crate::keys::write_legacy_files(&legacy, &dir.path().join("public_key.pem"));
+        let (core, vault) = vault_core(dir.path());
+        assert!(!legacy.exists(), "the clear-text key file must be deleted");
+        assert_eq!(stored_key(&vault), key);
+        assert_eq!(core.private_key(true).unwrap(), key);
+    }
+
+    #[test]
+    fn legacy_key_file_is_kept_while_the_vault_cannot_take_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("private_key.pem");
+        let key = crate::keys::write_legacy_files(&legacy, &dir.path().join("public_key.pem"));
+        let vault = Arc::new(TestVault::in_dir(dir.path()));
+        vault.fail_store.store(true, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+        assert!(legacy.exists(), "the only copy of the key must survive");
+        assert_eq!(core.private_key(true).unwrap(), key);
+        drop(core);
+
+        // A locked vault at startup also falls back to the file.
+        vault.fail_store.store(false, Ordering::SeqCst);
+        vault.fail_load.store(true, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+        assert!(legacy.exists());
+        assert_eq!(core.private_key(true).unwrap(), key);
+        drop(core);
+
+        // The next start with a working vault completes the move.
+        vault.fail_load.store(false, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+        assert!(!legacy.exists());
+        assert_eq!(stored_key(&vault), key);
+        assert_eq!(core.private_key(true).unwrap(), key);
+    }
+
+    #[test]
+    fn an_interrupted_move_deletes_only_a_matching_legacy_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("private_key.pem");
+        let key = crate::keys::write_legacy_files(&legacy, &dir.path().join("public_key.pem"));
+        let vault = TestVault::in_dir(dir.path());
+        vault.store(key.to_pem().unwrap().as_bytes()).unwrap();
+        let _core = Core::with_vault(dir.path(), None, Arc::new(vault)).unwrap();
+        assert!(!legacy.exists());
+
+        let other = tempfile::tempdir().unwrap();
+        let legacy = other.path().join("private_key.pem");
+        crate::keys::write_legacy_files(&legacy, &other.path().join("public_key.pem"));
+        let vault = TestVault::in_dir(other.path());
+        let stored = PrivateKey::generate();
+        vault.store(stored.to_pem().unwrap().as_bytes()).unwrap();
+        let core = Core::with_vault(other.path(), None, Arc::new(vault)).unwrap();
+        assert!(legacy.exists(), "a different key is never deleted");
+        assert_eq!(core.private_key(true).unwrap(), stored);
+    }
+
+    #[test]
+    fn generated_key_lives_in_the_vault_and_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, vault) = vault_core(dir.path());
+        let public = core.generate_key(false).unwrap();
+        assert!(!core.private_key_path().exists());
+        assert_eq!(stored_key(&vault), core.private_key(true).unwrap());
+        drop(core);
+        // Reuse after a restart needs no vault write.
+        vault.fail_store.store(true, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault).unwrap();
+        assert_eq!(core.generate_key(false).unwrap(), public);
+    }
+
+    #[test]
+    fn failed_vault_write_reports_an_error_and_writes_no_key_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, vault) = vault_core(dir.path());
+        vault.fail_store.store(true, Ordering::SeqCst);
+        let error = core.generate_key(false).unwrap_err().to_string();
+        assert!(error.contains("secure storage"), "{error}");
+        assert!(!core.private_key_path().exists());
+        assert!(!core.public_key_path().exists());
+        assert!(!core.get_config().5);
+    }
+
+    #[test]
+    fn locked_vault_is_not_mistaken_for_a_missing_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100011";
+        Config {
+            vin: vin.into(),
+            vin_state: VinState::Paired,
+            ..Config::default()
+        }
+        .save(&dir.path().join("config.json"))
+        .unwrap();
+        let vault = Arc::new(TestVault::in_dir(dir.path()));
+        let key = PrivateKey::generate();
+        vault.store(key.to_pem().unwrap().as_bytes()).unwrap();
+        crate::keys::write_public(&key, &dir.path().join("public_key.pem")).unwrap();
+        vault.fail_load.store(true, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+
+        assert!(core.get_config().5, "a stored key is still reported");
+        for force in [false, true] {
+            let error = core.generate_key(force).unwrap_err().to_string();
+            assert!(error.contains("unlock prompt"), "{error}");
+        }
+        assert_eq!(stored_key(&vault), key, "the stored key is never replaced");
+        assert_eq!(
+            Config::load(&dir.path().join("config.json"))
+                .unwrap()
+                .vin_state,
+            VinState::Paired,
+            "a refused replacement keeps the pairing"
+        );
+        let error = core.run("honk", &[]).unwrap_err().to_string();
+        assert!(error.contains("secure key storage"), "{error}");
+
+        // Readable again: the key is picked up without a restart.
+        vault.fail_load.store(false, Ordering::SeqCst);
+        assert_eq!(core.private_key(true).unwrap(), key);
+    }
+
+    #[test]
+    fn startup_opens_a_locked_vault_but_background_work_never_prompts() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100012";
+        Config {
+            vin: vin.into(),
+            vin_state: VinState::Paired,
+            ..Config::default()
+        }
+        .save(&dir.path().join("config.json"))
+        .unwrap();
+        let vault = Arc::new(TestVault::in_dir(dir.path()));
+        let key = PrivateKey::generate();
+        vault.store(key.to_pem().unwrap().as_bytes()).unwrap();
+        crate::keys::write_public(&key, &dir.path().join("public_key.pem")).unwrap();
+
+        // After a boot the collection is locked: startup may prompt.
+        vault.locked.store(true, Ordering::SeqCst);
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+        assert_eq!(core.private_key(true).unwrap(), key);
+        drop(core);
+
+        // The startup read failed (prompt dismissed): the background
+        // phone-key start reads quietly and stays refused.
+        vault.locked.store(true, Ordering::SeqCst);
+        vault.fail_load.store(true, Ordering::SeqCst);
+        let session = ProtocolClient::with_library(fake::library());
+        let core = Core::with_vault(dir.path(), Some(session), vault.clone()).unwrap();
+        vault.fail_load.store(false, Ordering::SeqCst);
+        let quiet = vault.quiet_loads.load(Ordering::SeqCst);
+        assert!(core.start_phone_key().is_err());
+        assert_eq!(vault.quiet_loads.load(Ordering::SeqCst), quiet + 1);
+        assert!(
+            vault.locked.load(Ordering::SeqCst),
+            "no prompt from background work"
+        );
+        // A user action may prompt, and recovers the key without a restart.
+        assert_eq!(core.private_key(true).unwrap(), key);
+    }
+
+    #[test]
+    fn corrupt_stored_key_is_not_silently_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Arc::new(TestVault::in_dir(dir.path()));
+        vault.store(b"corrupt").unwrap();
+        let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
+        assert!(core.generate_key(false).is_err());
+        assert_eq!(vault.stored().unwrap(), b"corrupt");
+        // Replace Key is the explicit recovery.
+        let public = core.generate_key(true).unwrap();
+        assert_eq!(stored_key(&vault).public_pem().unwrap().trim(), public);
     }
 
     fn assert_eligible_but_no_session(core: &Core) {

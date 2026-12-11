@@ -24,12 +24,7 @@ fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
         ..Config::default()
     };
     cfg.save(&dir.join("config.json")).unwrap();
-    crate::keys::generate(
-        &dir.join("private_key.pem"),
-        &dir.join("public_key.pem"),
-        false,
-    )
-    .unwrap();
+    crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
     Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
 }
 
@@ -85,9 +80,8 @@ fn idle_session_survives_link_drops_while_phone_key_is_off() {
     let dir = tempfile::tempdir().unwrap();
     let vin = "5YJ3E1EA0PF300002";
     let private = dir.path().join("private_key.pem");
-    crate::keys::generate(&private, &dir.path().join("public_key.pem"), false).unwrap();
+    let key = crate::keys::write_legacy_files(&private, &dir.path().join("public_key.pem"));
     let client = ProtocolClient::with_library(fake::library());
-    let key = private.to_string_lossy().into_owned();
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
     let outcome = client
         .run(crate::commands::Command::Honk, honk, vin, &key, 20, 5)
@@ -261,9 +255,8 @@ fn cancel_does_not_wait_for_a_session_teardown() {
         },
     );
     let private = dir.path().join("private_key.pem");
-    crate::keys::generate(&private, &dir.path().join("public_key.pem"), false).unwrap();
+    let key = crate::keys::write_legacy_files(&private, &dir.path().join("public_key.pem"));
     let client = std::sync::Arc::new(ProtocolClient::with_library(fake::library()));
-    let key = private.to_string_lossy().into_owned();
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
     assert!(
         client

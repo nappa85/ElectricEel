@@ -216,9 +216,12 @@ jobs:
           docker exec -w /home/mersdk/app electric-eel-build \
             mb2 --target "$SAILFISH_TARGET" check --suites harbour
 
-          # Test-only dependency (QtTest headers), never an RPM requirement.
+          # QtTest headers are test-only, never an RPM requirement. mb2 installs
+          # the spec's BuildRequires only into its own target snapshot, so the
+          # Secrets C API the runtime test links is installed here too.
           docker exec electric-eel-build \
-            sb2 -t "$SAILFISH_TARGET" -m sdk-install -R zypper --non-interactive in qt5-qttest-devel
+            sb2 -t "$SAILFISH_TARGET" -m sdk-install -R zypper --non-interactive in \
+              qt5-qttest-devel libsailfishsecretscrypto-devel
           for test in phonekeyevents rustruntime; do
             docker exec -w /home/mersdk/app/tests electric-eel-build \
               sb2 -t "$SAILFISH_TARGET" qmake "$test.pro"

@@ -1,6 +1,6 @@
 Name:       harbour-electric-eel
 Summary:    Control your Tesla over Bluetooth
-Version:    0.4.0
+Version:    0.5.0
 Release:    1
 License:    ASL 2.0
 URL:        https://github.com/nappa85/ElectricEel
@@ -56,6 +56,14 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Sun Dec 13 2026 Marco Napetti <marco.napetti@proton.me> - 0.5.0-1
+- Let the phone sleep while the car is away, with Bluetooth experimental mode: the car's connection wakes the phone when you walk up
+- Replace Keep phone awake with a single switch; without experimental mode the phone stays awake to find the car
+- Wait for the car by its Bluetooth address, remembered across restarts
+- Unlock faster on arrival and retry a dropped connection at once
+- Copy button for the experimental mode command in Settings
+- Remove the redundant Refresh item from the main menu
+- Hide Bluetooth addresses and shorten VINs in logs
 * Fri Dec 11 2026 Marco Napetti <marco.napetti@proton.me> - 0.4.0-1
 - Store the private key in Sailfish Secrets encrypted storage
 - Reduce battery use: listen only to the car's Bluetooth signals and stop polling

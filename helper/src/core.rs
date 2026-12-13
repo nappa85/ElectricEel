@@ -14,6 +14,7 @@ use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
 use crate::ids::{KeyName, Vin};
 use crate::keys::PrivateKey;
+use crate::lifecycle::Start;
 use crate::protocol_client::{
     ProtocolClient, RunOutcome, SessionError, SessionEvent, VehicleAddress,
 };
@@ -24,6 +25,17 @@ use crate::vault::KeyVault;
 /// `get_config`'s payload: (vin, model, `key_name`, `connect_timeout_sec`,
 /// `command_timeout_sec`, `has_key`, `public_key_pem`).
 pub(crate) type GetConfigReply = (Option<Vin>, Model, KeyName, i32, i32, bool, String);
+
+/// A pairing between its preparation and its enrollment.
+struct Pairing {
+    vin: Vin,
+    key: PrivateKey,
+    connect: i32,
+    command: i32,
+    public_key_path: PathBuf,
+    /// The public key being enrolled, to check it is still the one on file.
+    public_key: Vec<u8>,
+}
 
 /// Delay before retrying a failed presence start.
 const PHONE_KEY_RETRY: Duration = Duration::from_secs(5);
@@ -435,7 +447,29 @@ impl Core {
                 "another BLE command is in progress".to_string(),
             ));
         };
-        let gate = lock(&self.phone_key_gate);
+        let pairing = match self.prepare_pairing()? {
+            Ok(pairing) => pairing,
+            Err(refusal) => return Ok((false, String::new(), refusal)),
+        };
+        let outcome = self.enroll(&pairing)?;
+        if !outcome.ok {
+            return Ok((false, outcome.stdout, outcome.stderr.trim().to_string()));
+        }
+        self.finish_pairing(&pairing)?;
+        if let Err(start_error) = self.start_phone_key() {
+            return Ok((
+                false,
+                outcome.stdout,
+                format!("paired, but automatic phone key could not start: {start_error}"),
+            ));
+        }
+        Ok((true, outcome.stdout, String::new()))
+    }
+
+    /// Pairing's first part, under the gate: stop presence and take what
+    /// enrollment needs. `Ok(Err(_))` is a refusal to show the user.
+    fn prepare_pairing(&self) -> Result<Result<Pairing, String>, HelperError> {
+        let _gate = lock(&self.phone_key_gate);
         let session = self.session.as_ref().ok_or_else(|| {
             HelperError::SessionUnavailable(
                 "pairing requires a persistent session to confirm NFC enrollment".to_string(),
@@ -445,44 +479,66 @@ impl Core {
             .ensure_writable()
             .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
         self.stop_phone_key_locked();
+        // Start presence after pairing in a new generation: a `Stopped` from
+        // the presence stopped here may still be queued, and must not match
+        // (and retire) the restarted one (see model/phone_key_lifecycle.qnt).
+        session.invalidate();
         let (vin, key, connect, command) = self.snapshot_locked()?;
-        let pubkey_path = self.public_key_path();
-        if std::fs::metadata(&pubkey_path).is_err() {
-            return Ok((
-                false,
-                String::new(),
-                "no public key on file; call GenerateKey first".to_string(),
+        let public_key_path = self.public_key_path();
+        if std::fs::metadata(&public_key_path).is_err() {
+            return Ok(Err(
+                "no public key on file; call GenerateKey first".to_string()
             ));
         }
-        // Configuration changes and presence stop must not wait for NFC approval.
-        let paired_public_key =
-            crate::keys::public_bytes(&pubkey_path).map_err(HelperError::SessionUnavailable)?;
-        drop(gate);
+        let public_key =
+            crate::keys::public_bytes(&public_key_path).map_err(HelperError::SessionUnavailable)?;
+        Ok(Ok(Pairing {
+            vin,
+            key,
+            connect,
+            command,
+            public_key_path,
+            public_key,
+        }))
+    }
 
+    /// Pairing's second part, without the gate: configuration changes and
+    /// presence stop must not wait for NFC approval. Only the protocol
+    /// library confirms vehicle enrollment.
+    fn enroll(&self, pairing: &Pairing) -> Result<RunOutcome, HelperError> {
         eprintln!("Core: pair()");
-        // Only the protocol library confirms vehicle enrollment.
-        let outcome = session
-            .pair(&pubkey_path, vin, &key, connect, command)
+        self.library()?
+            .pair(
+                &pairing.public_key_path,
+                pairing.vin,
+                &pairing.key,
+                pairing.connect,
+                pairing.command,
+            )
             .map_err(|e| {
                 HelperError::SessionUnavailable(format!(
                     "persistent session failed during pairing: {e}"
                 ))
-            })?;
-        if !outcome.ok {
-            return Ok((false, outcome.stdout, outcome.stderr.trim().to_string()));
-        }
-        let gate = lock(&self.phone_key_gate);
+            })
+    }
+
+    /// Pairing's last part, under the gate again: mark the VIN paired if
+    /// neither it nor the key changed meanwhile. The caller then starts
+    /// presence.
+    fn finish_pairing(&self, pairing: &Pairing) -> Result<(), HelperError> {
+        let _gate = lock(&self.phone_key_gate);
         let mut candidate = lock(&self.cfg).clone();
         candidate
             .ensure_writable()
             .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
-        if candidate.vin != Some(vin) {
+        if candidate.vin != Some(pairing.vin) {
             return Err(HelperError::SessionUnavailable(
                 "configuration changed during pairing; refusing to mark another VIN paired".into(),
             ));
         }
-        if crate::keys::public_bytes(&pubkey_path).map_err(HelperError::SessionUnavailable)?
-            != paired_public_key
+        if crate::keys::public_bytes(&pairing.public_key_path)
+            .map_err(HelperError::SessionUnavailable)?
+            != pairing.public_key
         {
             return Err(HelperError::SessionUnavailable(
                 "key changed during pairing; refusing to mark an unenrolled key paired".into(),
@@ -495,15 +551,7 @@ impl Core {
             ))
         })?;
         *lock(&self.cfg) = candidate;
-        drop(gate);
-        if let Err(start_error) = self.start_phone_key() {
-            return Ok((
-                false,
-                outcome.stdout,
-                format!("paired, but automatic phone key could not start: {start_error}"),
-            ));
-        }
-        Ok((true, outcome.stdout, String::new()))
+        Ok(())
     }
 
     /// Starts the background `BlueZ` proximity/authentication service when the
@@ -513,15 +561,6 @@ impl Core {
         lock(&self.cfg)
             .ensure_writable()
             .map_err(OperationError::Persist)?;
-        if self.phone_key_started.load(Ordering::SeqCst)
-            && self
-                .session
-                .as_ref()
-                .is_some_and(ProtocolClient::is_presence_active)
-        {
-            return Ok(());
-        }
-        let was_started = self.phone_key_started.swap(false, Ordering::SeqCst);
         let (eligible_vin, connect, command) = {
             let cfg = lock(&self.cfg);
             (
@@ -531,11 +570,24 @@ impl Core {
                 cfg.command_timeout_sec,
             )
         };
-        let Some(vin) = eligible_vin else {
-            self.set_phone_key_enabled(false);
-            crate::keylog::log("core", "phone-key start refused: not paired");
-            return Err(OperationError::NotPaired);
+        let decision = crate::lifecycle::start(
+            self.phone_key_started.load(Ordering::SeqCst),
+            self.session
+                .as_ref()
+                .is_some_and(ProtocolClient::is_presence_active),
+            eligible_vin.is_some(),
+        );
+        let (vin, retire_first) = match (decision, eligible_vin) {
+            (Start::Running, _) => return Ok(()),
+            (Start::Launch { retire_first }, Some(vin)) => (vin, retire_first),
+            (Start::NotEligible | Start::Launch { .. }, _) => {
+                self.phone_key_started.store(false, Ordering::SeqCst);
+                self.set_phone_key_enabled(false);
+                crate::keylog::log("core", "phone-key start refused: not paired");
+                return Err(OperationError::NotPaired);
+            }
         };
+        self.phone_key_started.store(false, Ordering::SeqCst);
         let Some(session) = &self.session else {
             crate::keylog::log("core", "phone-key start refused: no session client");
             return Err(OperationError::NoSession);
@@ -549,7 +601,7 @@ impl Core {
                 return Err(OperationError::KeygenFailed(error.to_string()));
             }
         };
-        if was_started && !session.is_presence_active() {
+        if retire_first {
             // Retire a dead/non-presence generation before starting scanning.
             // Its pending stopped event must not restart the replacement again.
             session.invalidate();
@@ -733,24 +785,31 @@ impl Core {
         &self,
         stopped_generation: u64,
     ) -> Option<Result<(), OperationError>> {
-        let gate = lock(&self.phone_key_gate);
-        let stopped = stopped_generation != 0 && stopped_generation == self.session_generation();
-        if stopped {
+        self.retire_for_maintenance(stopped_generation)
+            .then(|| self.start_phone_key())
+    }
+
+    /// The first half of [`Self::maintain_phone_key`], under the gate:
+    /// whether presence must start again, its session already retired.
+    fn retire_for_maintenance(&self, stopped_generation: u64) -> bool {
+        let _gate = lock(&self.phone_key_gate);
+        let due = lock(&self.phone_key_retry_at).is_none_or(|deadline| Instant::now() >= deadline);
+        let decision = crate::lifecycle::maintain(
+            stopped_generation,
+            self.session_generation(),
+            self.phone_key_enabled(),
+            self.phone_key_started.load(Ordering::SeqCst),
+            due,
+        );
+        if decision.stopped {
             self.phone_key_started.store(false, Ordering::SeqCst);
         }
-        let due = lock(&self.phone_key_retry_at).is_none_or(|deadline| Instant::now() >= deadline);
-        if self.phone_key_enabled()
-            && due
-            && (!self.phone_key_started.load(Ordering::SeqCst) || stopped)
-        {
+        if decision.restart {
             if let Some(session) = &self.session {
                 session.invalidate();
             }
-            drop(gate);
-            Some(self.start_phone_key())
-        } else {
-            None
         }
+        decision.restart
     }
 
     /// Non-blocking shutdown request (safe on the GUI thread).
@@ -773,9 +832,10 @@ impl Core {
 
     /// Called when the device resumes from system suspend. The `org.bluez`
     /// system-bus connection and any live GATT link are typically stale after
-    /// the freezer, so retire the session and restart presence on a fresh one.
+    /// the freezer, so retire the session; the caller then starts presence
+    /// on a fresh one ([`Self::start_phone_key`]).
     pub(crate) fn handle_resume(&self) {
-        let gate = lock(&self.phone_key_gate);
+        let _gate = lock(&self.phone_key_gate);
         crate::keylog::log("core", "resume from suspend - recycling BLE session");
         // Allow `start_phone_key` to claim the flag again.
         self.phone_key_started.store(false, Ordering::SeqCst);
@@ -783,8 +843,6 @@ impl Core {
             session.clear_events();
             session.invalidate();
         }
-        drop(gate);
-        let _ = self.start_phone_key();
     }
 
     /// Test-only access to the protocol client.
@@ -1033,6 +1091,9 @@ impl Drop for Core {
 }
 
 #[cfg(test)]
+mod replay_tests;
+
+#[cfg(test)]
 mod tests {
     use super::Core;
     use crate::config::{Config, VinState};
@@ -1185,6 +1246,35 @@ mod tests {
         assert_eq!(core.session_generation(), current);
         assert!(core.session.as_ref().unwrap().is_presence_active());
         assert!(core.phone_key_started.load(Ordering::SeqCst));
+        core.stop_phone_key();
+    }
+
+    /// Found by the Quint model (`model/phone_key_lifecycle.qnt`): presence
+    /// died just before pairing, and its `Stopped` was still waiting for the
+    /// executor when pairing restarted presence. That restart must run in a
+    /// new generation, or the stale `Stopped` retires it.
+    #[test]
+    fn stopped_before_pairing_cannot_retire_presence_started_by_pairing() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100013";
+        let core = fake_core(dir.path(), vin, VinState::Paired);
+        core.start_phone_key().unwrap();
+        let generation = core.session_generation();
+        core.protocol().emit_for_test(
+            crate::ids::vin(vin),
+            crate::phone_key::PresenceEvent::Stopped,
+            "session faulted",
+            false,
+        );
+        let stopped = wait_for_event(&core, crate::phone_key::PresenceEvent::Stopped);
+        assert_eq!(stopped.generation, generation);
+        let (ok, _, error) = core.pair().unwrap();
+        assert!(ok, "pairing failed: {error}");
+        assert!(core.session.as_ref().unwrap().is_presence_active());
+        let current = core.session_generation();
+        assert!(core.maintain_phone_key(stopped.generation).is_none());
+        assert_eq!(core.session_generation(), current);
+        assert!(core.session.as_ref().unwrap().is_presence_active());
         core.stop_phone_key();
     }
 

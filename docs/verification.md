@@ -1,4 +1,11 @@
-# Formal verification (Kani)
+# Formal verification
+
+Two tools, for two kinds of question: [Kani](#kani-the-code) proves
+properties of the Rust code itself, function by function; [Quint](#quint-the-phone-key-lifecycle)
+checks the design of the phone-key lifecycle, where several threads
+interact.
+
+## Kani: the code
 
 Parts of the Rust core are checked with [Kani](https://model-checking.github.io/kani/),
 a bounded model checker. A Kani proof looks like a unit test, but its inputs
@@ -11,7 +18,7 @@ The proofs run on the code the app ships. They live in a `proofs.rs` child
 module beside the code they check, compiled only under `cfg(kani)`, so
 normal builds and tests do not see them.
 
-## Running
+### Running
 
 ```sh
 cargo install --locked kani-verifier@0.68.0   # once; pinned, as in CI
@@ -26,13 +33,14 @@ Kani compiles with its own nightly toolchain, not `rust-toolchain.toml`.
 reachable, so a proof cannot pass by assuming everything away: each must
 report `SATISFIED`.
 
-## What is proved
+### What is proved
 
 | Proof | Property |
 | --- | --- |
 | `phone_key::proofs::proximity_policy` | Over every sequence of 6 calls, any timing and any argument: a connection is only allowed to the target of the latest advertisement, if it was not "far" and is at most 4 s old; retries back off 1, 2, 4, … 60 s; "near" needs a strong advertisement or a live link first and lasts at most 15 s past the latest presence; departure is reported only for a near car and never early; no target is kept while away. |
 | `phone_key::proofs::away_deadline_matches_specification` | `AwayDeadline` matches a specification written over the whole call history (with and without a VIN, two generations, 5 calls): a departure is confirmed 180 s after the first `Far`, never early, never twice, never for another session, never after `Inside`, `Stopped` or `Restarted`. |
 | `phone_key::proofs::inside_needs_settled_link_and_fresh_report` | "Inside" needs a link up for 45 s and a fresh (≤ 30 s) positive vehicle report. |
+| `lifecycle::proofs::start_decisions`, `maintenance_decisions` | The lifecycle rules: presence is left alone only while it runs, never started without a paired VIN and key, and retired first exactly when it was started but died; only a `Stopped` of the current generation counts, and a restart needs the phone key on, a due retry and presence not running. |
 | `config::proofs::config_version_round_trips_and_orders` | Every schema byte round-trips, and only bytes above the current schema count as newer (so a newer config is never rewritten). |
 | `config::proofs::notification_actions_keep_first_distinct_choices` | The quick-action list keeps the first 3 distinct choices in order, and normalizing is idempotent. |
 | `ids::proofs::vin_parses_exactly_iso_3779` | `Vin` accepts exactly 17 characters of `A-HJ-NPR-Z0-9` (the regex it replaced) and keeps them as given; they are ASCII, so printing a `Vin` never panics. |
@@ -45,7 +53,7 @@ report `SATISFIED`.
 | `protocol_commands::proofs::delay_never_panics_and_is_at_most_an_hour` | No `f64` (NaN, infinities, negative zero) panics the delay conversion; accepted delays are at most one hour. |
 | `protocol_commands::proofs::unit_split_never_panics` | Splitting a unit suffix never panics on any UTF-8 text. |
 
-## Exhaustive tests instead of proofs
+### Exhaustive tests instead of proofs
 
 When an input domain is small, a unit test that walks all of it proves as
 much as Kani and runs faster than the SAT solver: that every date from
@@ -53,7 +61,7 @@ much as Kani and runs faster than the SAT solver: that every date from
 (`keylog::tests::days_from_civil_counts_every_calendar_day`). Kani symbolic
 64-bit division over the same range did not finish in 10 minutes.
 
-## Limits
+### Limits
 
 - **Bounded.** Call sequences, list lengths and strings are bounded (the
   constants at the top of each proof). Properties beyond the bound are
@@ -63,5 +71,109 @@ much as Kani and runs faster than the SAT solver: that every date from
   mirrors `Instant`'s overflow panic and saturating `duration_since`.
 - **Out of reach.** Regex matching (log redaction), float
   parsing, p256 key handling, file I/O, threads, and the Go and Qt sides are
-  not modelled. Concurrency and lifecycle across threads are better checked
-  with a model of the design (TLA+/Quint) than with Kani.
+  not modelled. Concurrency and lifecycle across threads are checked with
+  the Quint model below instead.
+
+## Quint: the phone-key lifecycle
+
+`helper/model/phone_key_lifecycle.qnt` is a [Quint](https://quint-lang.org/)
+model of how presence is started, stopped and restarted: `Core`
+(`core.rs`), `ProtocolClient` (`protocol_client.rs`) and the runtime's two
+loops (`runtime.rs`). Unlike the Kani proofs it does not run the Rust code:
+it restates the design. Two things keep the two in step:
+
+- **Shared rules.** The lifecycle's decisions are pure functions in
+  `helper/src/lifecycle.rs` (when to start, when to restart, which events
+  are stale). `Core` and the runtime only gather facts and carry them out,
+  and the model states the same three rules under matching names
+  (`startDecision`, `maintainDecision`, `isCurrent`).
+- **Trace replay.** `core::replay_tests::code_follows_the_lifecycle_model`
+  replays 40 committed model runs (`helper/model/traces`) against `Core`
+  over the fake Go library and compares the state after every step (see
+  [below](#trace-replay)). A change to either side that the other does not
+  follow fails `cargo test`.
+
+Each step of the model is one atomic piece of a thread's work. The BLE
+executor's steps are what it does while holding `phone_key_gate`; where it
+lets go of the gate mid-operation (between maintenance and the restart,
+after a resume, around the NFC wait of pairing) the operation is split in
+two, so other threads can act in between. The other threads are the
+control loop, the presence controller, the Go library (whose sessions can
+fail at any moment) and the GUI thread (shutdown).
+
+### Running
+
+```sh
+npm install --prefix ~/.local/share/quint @informalsystems/quint@0.35.0   # once; pinned, as in CI
+cd helper/model
+quint run phone_key_lifecycle.qnt --invariant=safety --max-steps=25       # random simulation, seconds
+JAVA_HOME=/path/to/jdk-17-or-later \
+  quint verify phone_key_lifecycle.qnt --invariant=safety --max-steps=10  # every interleaving, ~4 min
+```
+
+(`quint` is `~/.local/share/quint/node_modules/.bin/quint` after the install
+above.) `quint verify` downloads Apalache on first use; it needs Java 17 or
+later. A single property can be checked by name instead of `safety`.
+
+### Trace replay
+
+`helper/model/generate-traces.sh` writes the traces with `quint run --mbt`,
+which records in every state the action taken and the random choices made.
+They are runs of `replayStep` rather than `step`: the real presence
+controller reacts to a failed session or a shutdown on its own thread,
+promptly but not at a moment a test can choose, so in `replayStep` its
+reaction comes in the same step. Every other action is the same one the
+exhaustive check uses.
+
+For each step the replay does the action for real (starting, maintenance,
+a resume, pairing in its three parts, settings, key generation, a
+command, a session failing, draining events, shutdown) with the fake
+library scripted from the model's choices (a start or stop that fails, a
+pairing the car refuses), then compares configuration, key, the phone-key
+flags, retry, generation, mode, the session slot, the controller thread
+and queued `Stopped` events.
+
+After changing the model, regenerate and commit the traces
+(`QUINT=... helper/model/generate-traces.sh`); CI checks they are current.
+The seeds are fixed, so the same model gives the same traces.
+
+### What is checked
+
+For every interleaving of up to 10 steps (`quint verify`), from any
+initial configuration (VIN set or not, paired or not, key or not):
+
+| Property | Meaning |
+| --- | --- |
+| `presenceIdentity` | Presence only ever runs for the configured, paired VIN and the current key. |
+| `enabledOnlyWhenEligible` | The CPU lease is only wanted for a paired VIN with a key. |
+| `controllerIsCurrent` | A running presence controller always belongs to the current session generation. |
+| `lossIsNoticed` | Lost presence is never forgotten: whenever the phone key is on and the executor is between operations, presence works or a restart is already on its way. |
+| `noStaleRetire` | A stale `Stopped` event never retires presence that works. |
+| `shutdownIsClean` | After shutdown no controller runs, no session is open and no lease is wanted. |
+
+The model found that `noStaleRetire` did not hold. If presence died just
+before pairing, its `Stopped` event could still be waiting for the
+executor when pairing restarted presence in the same generation, and the
+executor then retired the fresh presence and restarted it once more.
+Pairing now retires the session after stopping presence, as key
+generation already did
+(`core::tests::stopped_before_pairing_cannot_retire_presence_started_by_pairing`
+replays the trace).
+
+The replay in turn found the model wrong: the real controller turns
+presence `mode` off whenever it exits, and the model only did so on a
+watcher failure. The model now follows the code, and the exhaustive check
+was repeated on it.
+
+### Limits
+
+- **A model, checked against the code by example.** The replay covers
+  the 40 committed runs, not every behaviour; a difference outside them
+  goes unnoticed until a trace reaches it. The timing of the real
+  controller's reactions is not replayed (see `replayStep`).
+- **Bounded.** `quint verify` covers interleavings of up to 10 steps;
+  longer runs are only sampled by `quint run`.
+- **Abstracted.** Time is reduced to "the retry deadline is due or not";
+  the lease thread, events other than `Stopped`, the vault, vehicle
+  addresses and the add-key-request restart inside `ProtocolClient::run`
+  are left out. Lock ordering (deadlocks) is not modelled.

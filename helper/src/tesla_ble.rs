@@ -920,6 +920,22 @@ pub(crate) mod fake {
         deliver(handle, &completion);
     }
 
+    /// Stop every live session of this VIN from the library's side, as Go
+    /// does when a session ends by itself.
+    pub(crate) fn stop_sessions(vin: &str) {
+        let handles: Vec<u64> = LIVE
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, live)| live.vin == vin && !live.stopped)
+            .map(|(handle, _)| *handle)
+            .collect();
+        for handle in handles {
+            // SAFETY: a live handle; stop is non-blocking and idempotent.
+            unsafe { stop(handle) };
+        }
+    }
+
     /// Deliver one raw observation to every live session of this VIN.
     pub(crate) fn observe(vin: &str, event: ObservationKind, status: u32) {
         observe_target(vin, event, status, 0, 0);

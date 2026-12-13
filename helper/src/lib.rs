@@ -18,6 +18,7 @@ pub mod ffi;
 mod ids;
 pub mod keylog;
 mod keys;
+mod lifecycle;
 mod phone_key;
 mod protocol_client;
 mod protocol_commands;

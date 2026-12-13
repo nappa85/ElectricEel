@@ -366,7 +366,7 @@ impl PhoneState {
             ..
         } = event
         {
-            if *generation < core.session_generation() {
+            if !crate::lifecycle::is_current(*generation, core.session_generation()) {
                 return false;
             }
             self.away.observe(*kind, *vin, *generation, Instant::now());
@@ -378,7 +378,7 @@ impl PhoneState {
             generation,
         } = event
         {
-            if *generation < core.session_generation()
+            if !crate::lifecycle::is_current(*generation, core.session_generation())
                 || *generation < self.generation
                 || (*generation != 0
                     && *generation == self.generation
@@ -425,7 +425,7 @@ impl PhoneState {
     fn poll(&mut self, core: &Core, sink: &Notifications, stopped: &AtomicU64) -> bool {
         let mut stop_seen = false;
         while let Some(event) = core.drain_phone_key_event() {
-            if event.generation < core.session_generation() {
+            if !crate::lifecycle::is_current(event.generation, core.session_generation()) {
                 continue;
             }
             self.generation = event.generation;

@@ -1146,6 +1146,39 @@ impl ProtocolClient {
             },
         );
     }
+
+    /// Test-only views for the model replay (`core/replay_tests.rs`).
+    pub(crate) fn mode_for_test(&self) -> bool {
+        self.inner.mode.load(Ordering::SeqCst)
+    }
+
+    /// Whether the slot holds a session, and if so whether it is alive.
+    pub(crate) fn slot_for_test(&self) -> Option<bool> {
+        self.inner
+            .session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|(_, _, session)| !session.stopped() && !session.faulted())
+    }
+
+    pub(crate) fn controller_running_for_test(&self) -> bool {
+        self.controller
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|controller| !controller.is_finished())
+    }
+
+    /// The generation of the queued terminal event, 0 if none.
+    pub(crate) fn terminal_for_test(&self) -> u64 {
+        self.inner
+            .terminal
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map_or(0, |event| event.generation)
+    }
 }
 
 #[cfg(test)]

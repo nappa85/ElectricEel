@@ -6,6 +6,7 @@ name: CI
 #   Rust : cargo fmt --check, clippy -D warnings (all targets AND the shipped
 #          `app-entry` feature set), cargo test, committed C header in sync
 #   Kani : bounded model-checking proofs of the Rust core (docs/verification.md)
+#   Quint: bounded model check of the phone-key lifecycle (docs/verification.md)
 #   FFI  : host-built Go libteslable.so + ignored Rust<->Go integration tests
 #          + C ABI smoke test
 #   Go   : gofmt, go vet, go test -race (session + patched vehicle-command)
@@ -71,6 +72,28 @@ jobs:
           cargo kani setup
       - name: Every proof harness (see docs/verification.md)
         run: cargo kani -j "$(nproc)" --output-format terse
+
+  quint:
+    name: Phone-key lifecycle model (Quint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: helper/model
+    env:
+      # Apalache, which Quint downloads, needs Java 17+; the runner has 21.
+      QUINT: npx --yes @informalsystems/quint@0.35.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Typecheck (version pinned here and in docs/verification.md)
+        run: $QUINT typecheck phone_key_lifecycle.qnt
+      - name: Every property, for every interleaving of up to 10 steps
+        run: JAVA_HOME="$JAVA_HOME_21_X64" $QUINT verify phone_key_lifecycle.qnt --invariant=safety --max-steps=10
+      - name: Committed replay traces match the model
+        # The Rust job replays these against the code (core/replay_tests.rs).
+        run: |
+          ./generate-traces.sh
+          git status --porcelain -- traces
+          test -z "$(git status --porcelain -- traces)"
 
   ffi:
     name: Rust/Go FFI integration (host libteslable.so, C smoke)

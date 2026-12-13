@@ -29,14 +29,32 @@ Page {
     property bool keyNameDirty: false
     property bool connectTimeoutDirty: false
     property bool commandTimeoutDirty: false
+    property bool coverLeftDirty: false
+    property bool coverRightDirty: false
+    property bool vehicleNameDirty: false
+    // Read/rename requests for the car name, and their outcome.
+    property string nameRequestId: ""
+    property string nameStatus: ""
+    readonly property bool paired: teslaClient.hasKey && teslaClient.vin.length > 0
+
     // "address": bluetoothd offers Adapter1.ConnectDevice (started with -E),
     // so the phone key waits for the car without scanning. "scan": it does
     // not. "": not known yet or BlueZ unreachable.
     property string bluetoothWaitMode: ""
+    // A systemd drop-in rather than "Experimental = true" in main.conf: on
+    // Sailfish every /etc/bluetooth file belongs to the device adaptation
+    // package without being marked %config, so an OS update silently
+    // replaces it, and BlueZ reads no main.conf.d. ExecStart is the stock
+    // line (checked on Sailfish OS 5.2, BlueZ 5.87) plus -E.
+    readonly property string experimentalDropIn:
+        "/etc/systemd/system/bluetooth.service.d/electriceel-experimental.conf"
     readonly property string experimentalCommand:
         "mkdir -p /etc/systemd/system/bluetooth.service.d && " +
         "printf '[Service]\\nExecStart=\\nExecStart=/usr/libexec/bluetooth/bluetoothd -n -E $TRACING\\n' " +
-        "> /etc/systemd/system/bluetooth.service.d/electriceel-experimental.conf && " +
+        "> " + experimentalDropIn + " && " +
+        "systemctl daemon-reload && systemctl restart bluetooth"
+    readonly property string experimentalUndoCommand:
+        "rm -f " + experimentalDropIn + " && " +
         "systemctl daemon-reload && systemctl restart bluetooth"
 
     DBusInterface {
@@ -48,7 +66,8 @@ Page {
     }
 
     // ConnectDevice is an experimental BlueZ method: it is only on the
-    // adapter when bluetoothd runs with -E.
+    // adapters when bluetoothd runs with -E. That flag is daemon-wide, so
+    // the first adapter answers for all of them.
     function probeBluetoothWaitMode() {
         bluezIntrospect.path = "/org/bluez"
         bluezIntrospect.typedCall("Introspect", [], function(xml) {
@@ -63,13 +82,6 @@ Page {
             }, function() { page.bluetoothWaitMode = "" })
         }, function() { page.bluetoothWaitMode = "" })
     }
-    property bool coverLeftDirty: false
-    property bool coverRightDirty: false
-    property bool vehicleNameDirty: false
-    // Read/rename requests for the car name, and their outcome.
-    property string nameRequestId: ""
-    property string nameStatus: ""
-    readonly property bool paired: teslaClient.hasKey && teslaClient.vin.length > 0
 
     function loadNotificationSettings() {
         var wasLoading = page.loadingConfig
@@ -456,11 +468,15 @@ Page {
 
             TextArea {
                 width: parent.width
-                visible: page.bluetoothWaitMode === "scan"
+                visible: page.bluetoothWaitMode.length > 0
                 readOnly: true
                 font.pixelSize: Theme.fontSizeExtraSmall
-                text: page.experimentalCommand
-                label: qsTr("Tap and hold to copy")
+                text: page.bluetoothWaitMode === "address"
+                      ? page.experimentalUndoCommand
+                      : page.experimentalCommand
+                label: page.bluetoothWaitMode === "address"
+                       ? qsTr("To turn it off, run this as root (devel-su). Tap and hold to copy")
+                       : qsTr("Tap and hold to copy")
             }
 
             SectionHeader { text: qsTr("Status notification") }

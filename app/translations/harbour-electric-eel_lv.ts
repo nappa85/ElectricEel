@@ -548,7 +548,7 @@
     </message>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="292" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Refresh</source>
       <translation>Atjaunināt</translation>
     </message>
@@ -732,258 +732,278 @@
   <context>
     <name>SettingsPage</name>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="11" />
+      <location filename="../qml/pages/SettingsPage.qml" line="12" />
       <source>Loading current configuration...</source>
       <translation>Ielādē konfigurāciju...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="118" />
+      <location filename="../qml/pages/SettingsPage.qml" line="165" />
       <source>Key on file</source>
       <translation>Atslēga ir</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="118" />
+      <location filename="../qml/pages/SettingsPage.qml" line="165" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Pagaidām nav atslēgas – izmantojiet Savienot transportlīdzekli galvenajā izvēlnē</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="126" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
       <source>Saved</source>
       <translation>Saglabāts</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="126" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
       <source>Save failed: %1</source>
       <translation>Saglabāšana neizdevās: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="153" />
+      <location filename="../qml/pages/SettingsPage.qml" line="200" />
       <source>Done</source>
       <translation>Gatavs</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="163" />
+      <location filename="../qml/pages/SettingsPage.qml" line="210" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Eksportēts uz %1. Automagic izmantojiet States → Import, lai atlasītu šo mapi, pēc tam Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="164" />
+      <location filename="../qml/pages/SettingsPage.qml" line="211" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic eksportēšana neizdevās: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="185" />
+      <location filename="../qml/pages/SettingsPage.qml" line="233" />
       <source>Settings</source>
       <translation>Iestatījumi</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="209" />
+      <location filename="../qml/pages/SettingsPage.qml" line="257" />
       <source>Vehicle VIN</source>
       <translation>Transportlīdzekļa VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="214" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>17-character VIN</source>
       <translation>17 rakstzīmju VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="234" />
+      <location filename="../qml/pages/SettingsPage.qml" line="282" />
       <source>Front-page car model</source>
       <translation>Automašīnas modelis sākumlapā</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="235" />
+      <location filename="../qml/pages/SettingsPage.qml" line="283" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto izvēlas modeli pēc VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="251" />
+      <location filename="../qml/pages/SettingsPage.qml" line="299" />
       <source>Key name</source>
       <translation>Atslēgas nosaukums</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="252" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="310" />
       <source>Connect timeout</source>
       <translation>Savienojuma noildze</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="269" />
-      <location filename="../qml/pages/SettingsPage.qml" line="283" />
+      <location filename="../qml/pages/SettingsPage.qml" line="317" />
+      <location filename="../qml/pages/SettingsPage.qml" line="331" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="327" />
       <source>Command timeout</source>
       <translation>Komandas noildze</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="348" />
       <source>Cover actions</source>
       <translation>Vāka darbības</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="305" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Left action</source>
       <translation>Kreisā darbība</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="371" />
       <source>Right action</source>
       <translation>Labā darbība</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="338" />
+      <location filename="../qml/pages/SettingsPage.qml" line="386" />
       <source>Car name</source>
       <translation>Automašīnas nosaukums</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="343" />
+      <location filename="../qml/pages/SettingsPage.qml" line="391" />
       <source>Name shown in the car</source>
       <translation>Automašīnā rādītais nosaukums</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="392" />
       <source>Not read from the car yet</source>
       <translation>Vēl nav nolasīts no automašīnas</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="356" />
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
       <source>Read from car</source>
       <translation>Nolasīt no automašīnas</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="360" />
+      <location filename="../qml/pages/SettingsPage.qml" line="408" />
       <source>Reading name...</source>
       <translation>Nolasa nosaukumu...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="364" />
+      <location filename="../qml/pages/SettingsPage.qml" line="412" />
       <source>Rename car</source>
       <translation>Pārdēvēt automašīnu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="372" />
+      <location filename="../qml/pages/SettingsPage.qml" line="420" />
       <source>Renaming car...</source>
       <translation>Pārdēvē automašīnu...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="385" />
+      <location filename="../qml/pages/SettingsPage.qml" line="433" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Nolasa caur Bluetooth, kamēr automašīna ir nomodā. Pārdēvēšana maina nosaukumu automašīnā un Tesla lietotnē.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="436" />
       <source>Phone key</source>
       <translation>Tālruņa atslēga</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="393" />
+      <location filename="../qml/pages/SettingsPage.qml" line="441" />
       <source>Keep phone awake</source>
       <translation>Neļaut tālrunim aizmigt</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="397" />
+      <location filename="../qml/pages/SettingsPage.qml" line="445" />
       <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
       <translation>Kamēr tālruņa atslēga ir ieslēgta, tālrunis nekad neaizmieg. Automašīna atslēdzas, tiklīdz pavelkat rokturi, bet akumulatora patēriņš ir vislielākais.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="398" />
+      <location filename="../qml/pages/SettingsPage.qml" line="446" />
       <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
       <translation>Kamēr automašīna ir ārpus darbības zonas, tālrunis guļ un meklē to ik pēc 30 sekundēm. Pieejot pie automašīnas, atslēgšana var aizņemt līdz pusminūtei; kad automašīna ir zonā, tā atslēdzas uzreiz.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="447" />
       <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
       <translation>Tālrunis aizmieg kā parasti. Automašīnas atslēgšana var aizņemt minūti vai ilgāk atkarībā no tā, kad tālrunis nākamreiz pamostas.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="403" />
+      <location filename="../qml/pages/SettingsPage.qml" line="451" />
       <source>Always</source>
       <translation>Vienmēr</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>Battery saver</source>
       <translation>Akumulatora taupīšana</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="453" />
       <source>Never</source>
       <translation>Nekad</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="409" />
+      <location filename="../qml/pages/SettingsPage.qml" line="465" />
+      <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
+      <translation>Bluetooth eksperimentālais režīms ir ieslēgts: kamēr automašīna ir prom, tālrunis to gaida bez skenēšanas, tāpēc citas tuvumā esošās Bluetooth ierīces to nemodina.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="466" />
+      <source>Bluetooth experimental mode is off: the phone scans for the car, and every Bluetooth device nearby wakes it. To let it wait for the car without scanning, run this once as root (devel-su). It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
+      <translation>Bluetooth eksperimentālais režīms ir izslēgts: tālrunis meklē automašīnu, skenējot, un katra tuvumā esošā Bluetooth ierīce to pamodina. Lai tas gaidītu automašīnu bez skenēšanas, vienreiz palaidiet šo kā root (devel-su). Tas restartē Bluetooth un var ieslēgt arī citas eksperimentālas BlueZ funkcijas.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="478" />
+      <source>To turn it off, run this as root (devel-su). Tap and hold to copy</source>
+      <translation>Lai to izslēgtu, palaidiet šo kā root (devel-su). Pieskarieties un turiet, lai kopētu</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
+      <source>Tap and hold to copy</source>
+      <translation>Pieskarieties un turiet, lai kopētu</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="482" />
       <source>Status notification</source>
       <translation>Statusa paziņojums</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="413" />
+      <location filename="../qml/pages/SettingsPage.qml" line="486" />
       <source>Show status notification</source>
       <translation>Rādīt statusa paziņojumu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="414" />
+      <location filename="../qml/pages/SettingsPage.qml" line="487" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Kluss paziņojums Notikumu skatā ar savienojuma, akumulatora un uzlādes stāvokli, kā arī ātrajām darbībām. Pieejams, kamēr darbojas ElectricEel.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="424" />
+      <location filename="../qml/pages/SettingsPage.qml" line="497" />
       <source>Quick action %1</source>
       <translation>Ātrā darbība %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="429" />
+      <location filename="../qml/pages/SettingsPage.qml" line="502" />
       <source>None</source>
       <translation>Nav</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="438" />
+      <location filename="../qml/pages/SettingsPage.qml" line="511" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="447" />
+      <location filename="../qml/pages/SettingsPage.qml" line="520" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Eksportējiet tīklāja plūsmas uz Dokumentiem, pēc tam importējiet tās Automagic. Automagic ieslēdz tīklāju pie presence_inside un izslēdz pie presence_away_confirmed. ElectricEel izsūta pēdējo notikumu 3 minūtes pēc presence_far, ja vien presence_inside nepienāk agrāk; atkārtoti presence_far notikumi neatsāk taimeri. ElectricEel jāpaliek ieslēgtam.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="452" />
+      <location filename="../qml/pages/SettingsPage.qml" line="525" />
       <source>Export Automagic flows</source>
       <translation>Eksportēt Automagic plūsmas</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="455" />
+      <location filename="../qml/pages/SettingsPage.qml" line="528" />
       <source>Exporting Automagic flows...</source>
       <translation>Eksportē Automagic plūsmas...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="467" />
+      <location filename="../qml/pages/SettingsPage.qml" line="540" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Ja iepriekšējā versijā izmantojāt Pievienot Automagic plūsmas, pirms šī sākotnējā iestatījuma importēšanas atspējojiet vecās tīklāja plūsmas. Automagic importēšanas laikā ļauj atrisināt vienādu ID konfliktus. Iekļauti papildu aktivizētāji jūsu plūsmām, piemēram, lietotnes palaišanai.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="472" />
+      <location filename="../qml/pages/SettingsPage.qml" line="545" />
       <source>Save</source>
       <translation>Saglabāt</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="486" />
+      <location filename="../qml/pages/SettingsPage.qml" line="559" />
       <source>Pairing &amp; Keys</source>
       <translation>Savienošana un atslēgas</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="490" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>About</source>
       <translation>Par</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="499" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Lietotne: ElectricEel %1   |   kodols: %2</translation>
     </message>

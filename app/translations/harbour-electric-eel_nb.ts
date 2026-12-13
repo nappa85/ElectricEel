@@ -548,7 +548,7 @@
     </message>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="292" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Refresh</source>
       <translation>Oppdater</translation>
     </message>
@@ -732,258 +732,278 @@
   <context>
     <name>SettingsPage</name>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="11" />
+      <location filename="../qml/pages/SettingsPage.qml" line="12" />
       <source>Loading current configuration...</source>
       <translation>Laster konfigurasjon...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="118" />
+      <location filename="../qml/pages/SettingsPage.qml" line="165" />
       <source>Key on file</source>
       <translation>Nøkkel finnes</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="118" />
+      <location filename="../qml/pages/SettingsPage.qml" line="165" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Ingen nøkkel ennå - bruk Par kjøretøy i hovedmenyen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="126" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
       <source>Saved</source>
       <translation>Lagret</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="126" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
       <source>Save failed: %1</source>
       <translation>Lagring feilet: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="153" />
+      <location filename="../qml/pages/SettingsPage.qml" line="200" />
       <source>Done</source>
       <translation>Ferdig</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="163" />
+      <location filename="../qml/pages/SettingsPage.qml" line="210" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Eksportert til %1. Bruk States → Import i Automagic for å velge denne mappen, og deretter Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="164" />
+      <location filename="../qml/pages/SettingsPage.qml" line="211" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic-eksport mislyktes: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="185" />
+      <location filename="../qml/pages/SettingsPage.qml" line="233" />
       <source>Settings</source>
       <translation>Innstillinger</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="209" />
+      <location filename="../qml/pages/SettingsPage.qml" line="257" />
       <source>Vehicle VIN</source>
       <translation>Kjøretøyets VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="214" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>17-character VIN</source>
       <translation>17-tegns VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="234" />
+      <location filename="../qml/pages/SettingsPage.qml" line="282" />
       <source>Front-page car model</source>
       <translation>Bilmodell på forsiden</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="235" />
+      <location filename="../qml/pages/SettingsPage.qml" line="283" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto velger modellen ut fra VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="251" />
+      <location filename="../qml/pages/SettingsPage.qml" line="299" />
       <source>Key name</source>
       <translation>Nøkkelnavn</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="252" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="310" />
       <source>Connect timeout</source>
       <translation>Tilkoblingstidsavbrudd</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="269" />
-      <location filename="../qml/pages/SettingsPage.qml" line="283" />
+      <location filename="../qml/pages/SettingsPage.qml" line="317" />
+      <location filename="../qml/pages/SettingsPage.qml" line="331" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="327" />
       <source>Command timeout</source>
       <translation>Kommandotidsavbrudd</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="348" />
       <source>Cover actions</source>
       <translation>Omslagshandlinger</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="305" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Left action</source>
       <translation>Venstre handling</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="371" />
       <source>Right action</source>
       <translation>Høyre handling</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="338" />
+      <location filename="../qml/pages/SettingsPage.qml" line="386" />
       <source>Car name</source>
       <translation>Bilnavn</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="343" />
+      <location filename="../qml/pages/SettingsPage.qml" line="391" />
       <source>Name shown in the car</source>
       <translation>Navn som vises i bilen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="392" />
       <source>Not read from the car yet</source>
       <translation>Ikke lest fra bilen ennå</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="356" />
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
       <source>Read from car</source>
       <translation>Les fra bilen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="360" />
+      <location filename="../qml/pages/SettingsPage.qml" line="408" />
       <source>Reading name...</source>
       <translation>Leser navn...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="364" />
+      <location filename="../qml/pages/SettingsPage.qml" line="412" />
       <source>Rename car</source>
       <translation>Gi bilen nytt navn</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="372" />
+      <location filename="../qml/pages/SettingsPage.qml" line="420" />
       <source>Renaming car...</source>
       <translation>Endrer navn på bilen...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="385" />
+      <location filename="../qml/pages/SettingsPage.qml" line="433" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Leses over Bluetooth mens bilen er våken. Nytt navn endres både i bilen og i Tesla-appen.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="436" />
       <source>Phone key</source>
       <translation>Telefonnøkkel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="393" />
+      <location filename="../qml/pages/SettingsPage.qml" line="441" />
       <source>Keep phone awake</source>
       <translation>Hold telefonen våken</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="397" />
+      <location filename="../qml/pages/SettingsPage.qml" line="445" />
       <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
       <translation>Telefonen går aldri i dvale mens telefonnøkkelen er på. Bilen låses opp straks du drar i håndtaket, med høyest batteribruk.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="398" />
+      <location filename="../qml/pages/SettingsPage.qml" line="446" />
       <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
       <translation>Telefonen går i dvale mens bilen er utenfor rekkevidde, og ser etter den hvert 30. sekund. Når du går bort til bilen, kan det ta opptil et halvt minutt før den låses opp; når bilen er innenfor rekkevidde, låses den opp med en gang.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="447" />
       <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
       <translation>Telefonen går i dvale som vanlig. Det kan ta et minutt eller mer før bilen låses opp, avhengig av når telefonen våkner neste gang.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="403" />
+      <location filename="../qml/pages/SettingsPage.qml" line="451" />
       <source>Always</source>
       <translation>Alltid</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>Battery saver</source>
       <translation>Batterisparing</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="453" />
       <source>Never</source>
       <translation>Aldri</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="409" />
+      <location filename="../qml/pages/SettingsPage.qml" line="465" />
+      <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
+      <translation>Bluetooths eksperimentelle modus er på: mens bilen er borte, venter telefonen på den uten å skanne, så andre Bluetooth-enheter i nærheten vekker den ikke.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="466" />
+      <source>Bluetooth experimental mode is off: the phone scans for the car, and every Bluetooth device nearby wakes it. To let it wait for the car without scanning, run this once as root (devel-su). It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
+      <translation>Bluetooths eksperimentelle modus er av: telefonen skanner etter bilen, og hver Bluetooth-enhet i nærheten vekker den. For å la den vente på bilen uten å skanne, kjør dette én gang som root (devel-su). Det starter Bluetooth på nytt og kan også slå på andre eksperimentelle BlueZ-funksjoner.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="478" />
+      <source>To turn it off, run this as root (devel-su). Tap and hold to copy</source>
+      <translation>For å slå den av, kjør dette som root (devel-su). Trykk og hold for å kopiere</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
+      <source>Tap and hold to copy</source>
+      <translation>Trykk og hold for å kopiere</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="482" />
       <source>Status notification</source>
       <translation>Statusvarsel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="413" />
+      <location filename="../qml/pages/SettingsPage.qml" line="486" />
       <source>Show status notification</source>
       <translation>Vis statusvarsel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="414" />
+      <location filename="../qml/pages/SettingsPage.qml" line="487" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Et stille varsel i Hendelser-visningen med tilkoblings-, batteri- og ladestatus, pluss hurtighandlinger. Tilgjengelig mens ElectricEel kjører.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="424" />
+      <location filename="../qml/pages/SettingsPage.qml" line="497" />
       <source>Quick action %1</source>
       <translation>Hurtighandling %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="429" />
+      <location filename="../qml/pages/SettingsPage.qml" line="502" />
       <source>None</source>
       <translation>Ingen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="438" />
+      <location filename="../qml/pages/SettingsPage.qml" line="511" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="447" />
+      <location filename="../qml/pages/SettingsPage.qml" line="520" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Eksporter Wi-Fi-soneflyter til Dokumenter, og importer dem deretter i Automagic. Automagic slår på Wi-Fi-sonen ved presence_inside og av ved presence_away_confirmed. ElectricEel sender sistnevnte hendelse 3 minutter etter presence_far, med mindre presence_inside kommer først; gjentatte presence_far-hendelser starter ikke tidtakeren på nytt. ElectricEel må fortsette å kjøre.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="452" />
+      <location filename="../qml/pages/SettingsPage.qml" line="525" />
       <source>Export Automagic flows</source>
       <translation>Eksporter Automagic-flyter</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="455" />
+      <location filename="../qml/pages/SettingsPage.qml" line="528" />
       <source>Exporting Automagic flows...</source>
       <translation>Eksporterer Automagic-flyter...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="467" />
+      <location filename="../qml/pages/SettingsPage.qml" line="540" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Hvis du brukte Legg til Automagic-flyter i en tidligere versjon, må du deaktivere de gamle Wi-Fi-soneflytene før du importerer denne forhåndsinnstillingen. Automagic lar deg løse konflikter mellom like ID-er under importen. Ekstra utløsere for egne flyter, som å starte en app, er inkludert.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="472" />
+      <location filename="../qml/pages/SettingsPage.qml" line="545" />
       <source>Save</source>
       <translation>Lagre</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="486" />
+      <location filename="../qml/pages/SettingsPage.qml" line="559" />
       <source>Pairing &amp; Keys</source>
       <translation>Paring &amp; nøkler</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="490" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>About</source>
       <translation>Om</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="499" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>App: ElectricEel %1   |   kjerne: %2</translation>
     </message>

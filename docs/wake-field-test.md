@@ -14,17 +14,19 @@ About 2 minutes at the car, in two short visits.
 
 ## At the desk
 
-1. Install the test RPM, close ElectricEel fully and reopen it (answer the
-   unlock prompt after a reboot). Settings → **Keep phone awake → Never**.
-   Leave ElectricEel open for the whole test (background is fine).
+1. Install the build under test, close ElectricEel fully and reopen it
+   (answer the unlock prompt after a reboot). Settings → **Keep phone awake →
+   Never**. Leave ElectricEel open for the whole test (background is fine).
 2. Charger and USB unplugged.
-3. Copy `docs/wake-field-test.sh` to the phone again (it changed) and start
-   the recorder:
+3. Copy `docs/wake-field-test.sh` from the same source tree to the phone and
+   start the recorder:
    ```
-   devel-su ./wake-field-test.sh start
+   devel-su sh ./wake-field-test.sh start
    ```
-   Fix any `FAIL` line and start again. No need for the 5-minute desk check
-   this time.
+   Fix any `FAIL` line and start again. Then lock the screen, leave the phone
+   untouched for 5 minutes and run `devel-su sh ./wake-field-test.sh status`:
+   go to the car only on `GO` (the phone suspends and the recorder survives
+   it).
 
 ## The walk: CAR → BACK 10 → CAR
 
@@ -41,7 +43,7 @@ Screen off and phone in your pocket throughout.
 ## Back at the desk
 
 ```
-devel-su ./wake-field-test.sh stop
+devel-su sh ./wake-field-test.sh stop
 ```
 Answer the three questions, then send the `.tar.gz` it prints (it contains
 the VIN).
@@ -56,8 +58,9 @@ the VIN).
   link`.
 - `hci.btsnoop`: scanning with filter policy "ignore not in accept list"
   while the car is away, and whether the car's advertisement woke the phone.
-- `timeline.log` during BACK 10: how often Bluetooth woke the phone. With
-  continuous discovery it was 43 of 60 wakeups in 16 minutes.
+- `timeline.log` during BACK 10: how often Bluetooth woke the phone. For
+  reference, with continuous discovery (0.4.0 field test) it was 43 of 60
+  wakeups in 16 minutes.
 
 # ConnectDevice test (`start cd`)
 
@@ -66,10 +69,10 @@ Needs bluetoothd started with `-E` (experimental D-Bus API). ElectricEel stays
 pending, re-issued as soon as one ends, and logs to `connectdevice.log`. The
 car will not unlock (no ElectricEel session): carry the key card.
 
-1. `devel-su`, then `CAR=AA:BB:CC:DD:EE:FF ./wake-field-test.sh start cd` (the
+1. `devel-su`, then `CAR=AA:BB:CC:DD:EE:FF sh ./wake-field-test.sh start cd` (the
    car's Bluetooth address, uppercase), screen off, 5 minutes at the desk.
 2. Walk to the car, stand by it about 30 seconds, walk back.
-3. 5 more minutes at the desk, then `devel-su ./wake-field-test.sh stop`.
+3. 5 more minutes at the desk, then `devel-su sh ./wake-field-test.sh stop`.
 
 `connectdevice.log` and `hci.btsnoop` show when each request was issued, when
 the kernel gave up, and when the link came up relative to the car's first

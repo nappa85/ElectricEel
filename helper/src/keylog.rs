@@ -93,9 +93,9 @@ fn resolve_log_dir() -> PathBuf {
     PathBuf::from(home).join("Documents").join("ElectricEel")
 }
 
-/// Append one line to today's `phone-key-YYYY-MM-DD.log`. Never panics.
 /// Bluetooth addresses, bare (`C0:FF:EE:12:34:56`) or in `BlueZ` object paths
-/// (`dev_C0_FF_EE_12_34_56`), and VINs (17 characters, no I, O or Q). Logs
+/// (`dev_C0_FF_EE_12_34_56`), and VINs (17 characters, no I, O or Q, with
+/// both letters and digits, so long numbers and words are kept). Logs
 /// get shared for diagnosis, and either value lets a reader recognise the
 /// car (its Bluetooth name derives from the VIN), so neither reaches a log
 /// whole: addresses are hidden, VINs keep their last 4 characters.
@@ -114,12 +114,18 @@ pub(crate) fn redact(message: &str) -> std::borrow::Cow<'_, str> {
             "dev_[address]".to_string()
         } else if found.contains(':') {
             "[address]".to_string()
-        } else {
+        } else if found.bytes().any(|c| c.is_ascii_digit())
+            && found.bytes().any(|c| c.is_ascii_alphabetic())
+        {
             format!("…{}", &found[found.len() - 4..])
+        } else {
+            found.to_string()
         }
     })
 }
 
+/// Append one line to today's `phone-key-YYYY-MM-DD.log`, redacted (see
+/// [`redact`]). Never panics.
 pub(crate) fn log(tag: &str, message: &str) {
     let message = redact(message);
     let dir = log_dir();
@@ -241,9 +247,10 @@ fn civil_ord(day: &str) -> Result<i64, ()> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn addresses_are_hidden_and_vins_shortened() {
-        use super::redact;
         assert_eq!(
             redact(r#"watcher subscribed device="/org/bluez/hci1/dev_C0_FF_EE_12_34_56""#),
             r#"watcher subscribed device="/org/bluez/hci1/dev_[address]""#
@@ -262,12 +269,12 @@ mod tests {
             "adapter=/org/bluez/hci1",
             "ATT error: 0x0e",
             "elapsed=2.351s polls=17",
+            "ts=17654321098765432 done",
+            "ABCDEFGHJKLMNPRST",
         ] {
             assert_eq!(redact(kept), kept);
         }
     }
-
-    use super::*;
 
     #[test]
     fn daily_log_rollover_prunes_and_switches_files() {

@@ -24,25 +24,17 @@ impl serde::Serialize for PresenceEvent {
     }
 }
 
-/// RSSI at or above which an advertisement counts toward entering "near".
-/// Field logs show an approaching car mostly between -91 and -85 dBm.
+/// RSSI at or above which a single advertisement enters "near". Field logs
+/// show an approaching car mostly between -91 and -85 dBm. `BlueZ` discovery
+/// reports the car about once per scan session (~10 s of awake time):
+/// requiring two samples cost 20-30 s of handle pulling in field tests
+/// (0.4.0-2), more than an occasional connection attempt on a reflection
+/// spike costs.
 pub(crate) const ENTER_RSSI: i32 = -90;
-/// RSSI at or above which a single advertisement enters "near" at once: the
-/// phone is next to the car, so waiting for a streak only delays unlocking.
-pub(crate) const IMMEDIATE_RSSI: i32 = -80;
-/// RSSI below which an advertisement is "far": it resets the confirmation
-/// streak and never refreshes presence. Between the two thresholds a sample
-/// only keeps an already-near vehicle near (hysteresis), so a beacon hovering
-/// around one threshold cannot flap.
+/// RSSI below which an advertisement is "far": it never refreshes presence.
+/// Between the two thresholds a sample only keeps an already-near vehicle
+/// near (hysteresis), so a beacon hovering around one threshold cannot flap.
 pub(crate) const EXIT_RSSI: i32 = -95;
-/// Consecutive strong samples needed to enter "near". `BlueZ` discovery reports
-/// the car about once per scan session (~10 s of awake time): requiring two
-/// samples cost 20-30 s of handle pulling in field tests (0.4.0-2), more than
-/// an occasional connection attempt on a reflection spike costs.
-pub(crate) const ENTER_CONFIRMATIONS: u32 = 1;
-/// A strong sample older than this no longer counts toward the streak. The
-/// car advertises every ~4.5-7 s, so this must span more than one interval.
-pub(crate) const CONFIRMATION_WINDOW: Duration = Duration::from_secs(15);
 /// How long after the last advertisement the car still counts as in range.
 /// Spans several advertising intervals, so a missed packet or two does not
 /// let the phone fall asleep while the owner walks up.
@@ -50,8 +42,6 @@ pub(crate) const CLOSE_WINDOW: Duration = Duration::from_secs(60);
 
 pub(crate) struct Proximity {
     pub near: bool,
-    confirmations: u32,
-    last_strong: Option<Instant>,
     last_seen: Option<Instant>,
     /// Last advertisement at any strength, or last moment connected.
     heard: Option<Instant>,
@@ -65,8 +55,6 @@ impl Default for Proximity {
     fn default() -> Self {
         Self {
             near: false,
-            confirmations: 0,
-            last_strong: None,
             last_seen: None,
             heard: None,
             target: 0,
@@ -81,26 +69,13 @@ impl Proximity {
     pub fn advertisement(&mut self, now: Instant, target: u64, rssi: i32) {
         self.heard = Some(now);
         if rssi >= ENTER_RSSI {
-            let streak = self
-                .last_strong
-                .is_some_and(|at| now.saturating_duration_since(at) <= CONFIRMATION_WINDOW);
-            self.confirmations = if streak {
-                self.confirmations.saturating_add(1)
-            } else {
-                1
-            };
-            self.last_strong = Some(now);
-            if self.confirmations >= ENTER_CONFIRMATIONS || rssi >= IMMEDIATE_RSSI {
-                self.near = true;
-            }
+            self.near = true;
         } else if rssi < EXIT_RSSI {
-            self.confirmations = 0;
-            self.last_strong = None;
             self.target = 0;
             self.target_at = None;
             return;
         } else if !self.near {
-            // Hysteresis band: neither confirms nor resets a pending streak.
+            // Hysteresis band: does not enter "near".
             return;
         }
         if self.near {
@@ -122,8 +97,6 @@ impl Proximity {
                 .is_some_and(|seen| now.duration_since(seen) > Duration::from_secs(15))
         {
             self.near = false;
-            self.confirmations = 0;
-            self.last_strong = None;
             self.target = 0;
             self.target_at = None;
             self.retry_at = None;

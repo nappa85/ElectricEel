@@ -128,7 +128,7 @@ func (t *Tesla) reportVehicleAddress() {
 		return
 	}
 	address, addressType := t.watcher.VehicleAddress()
-	if address == "" || addressType != "public" || address == t.vehicleAddress {
+	if address == "" || addressType != bluez.AddressTypePublic || address == t.vehicleAddress {
 		return
 	}
 	t.vehicleAddress = address

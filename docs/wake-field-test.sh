@@ -1,5 +1,6 @@
 #!/bin/sh
-# POSIX sh: Sailfish's /bin/bash is BusyBox ash, so no bash-only syntax.
+# Plain sh (BusyBox ash on Sailfish): POSIX syntax plus `local`, which ash,
+# dash and bash all support. No bash-only syntax.
 # ElectricEel Bluetooth wake field test. Run as root (devel-su) on the phone.
 #
 #   wake-field-test.sh start    preflight checks, then record in the background
@@ -336,8 +337,7 @@ cmd_status() {
         tail -n 6 "$D/connectdevice.log" 2>/dev/null
     else
         echo "ElectricEel pending connect (from its phone-key log):"
-        grep -h -E "pending connect|passive|ConnectDevice" "$UHOME"/Documents/ElectricEel/phone-key-$(date +%F).log 2>/dev/null | tail -n 6 ||
-            true
+        grep -h -E "pending connect|passive|ConnectDevice" "$UHOME"/Documents/ElectricEel/phone-key-$(date +%F).log 2>/dev/null | tail -n 6
     fi
     echo
     echo "Last lines:"

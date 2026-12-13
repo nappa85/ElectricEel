@@ -75,7 +75,7 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 	t.watcher = watcher
 	if t.vehicleAddress != "" {
 		// Lets passive mode start before the vehicle is seen again.
-		watcher.SeedVehicle(t.vehicleAddress, "public")
+		watcher.SeedVehicle(t.vehicleAddress, bluez.AddressTypePublic)
 	}
 	root := t.root
 	if root == nil {

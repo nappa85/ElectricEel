@@ -93,7 +93,7 @@ func TestPausingAbortsThePendingConnect(t *testing.T) {
 	bus.connectBlock = make(chan struct{})
 	w := passiveWatcher(t, bus)
 	_, _ = shortWait(w, 50*time.Millisecond)
-	waitFor(t, "pending connect", func() bool { return w.connectInFlight.Load() })
+	waitFor(t, "pending connect", func() bool { return w.connectInFlight.Load() != connectNone })
 
 	w.Pause(context.Background())
 	var disconnects int
@@ -119,7 +119,7 @@ func TestPausingKeepsALinkThatAlreadyCameUp(t *testing.T) {
 	bus.connectBlock = block
 	w := passiveWatcher(t, bus)
 	_, _ = shortWait(w, 50*time.Millisecond)
-	waitFor(t, "pending connect", func() bool { return w.connectInFlight.Load() })
+	waitFor(t, "pending connect", func() bool { return w.connectInFlight.Load() != connectNone })
 	bus.locked(func() { bus.connected = true }) // link up, reply not yet seen
 	w.Pause(context.Background())
 	var disconnects int
@@ -154,7 +154,7 @@ func TestPendingConnectFallsBackToDiscoveryWhenItKeepsFailing(t *testing.T) {
 	bus.locked(func() { bus.connectErr = nil; bus.connectBlock = make(chan struct{}) })
 	w.ClearPassiveFailure()
 	_, _ = shortWait(w, 50*time.Millisecond)
-	waitFor(t, "pending connect again", func() bool { return w.connectInFlight.Load() })
+	waitFor(t, "pending connect again", func() bool { return w.connectInFlight.Load() != connectNone })
 }
 
 // A link the vehicle dropped must not be "disconnected" again.
@@ -241,7 +241,7 @@ func TestPendingConnectByAddress(t *testing.T) {
 	if res, err := shortWait(w, 100*time.Millisecond); err != nil || res != nil {
 		t.Fatalf("Wait while pending = %+v, %v", res, err)
 	}
-	waitFor(t, "ConnectDevice pending", func() bool { return w.connectViaAdapter.Load() && w.connectInFlight.Load() })
+	waitFor(t, "ConnectDevice pending", func() bool { return w.connectInFlight.Load() == connectViaAdapter })
 	close(block)
 	res, err := shortWait(w, time.Second)
 	if err != nil || res == nil || !res.AutoConnected || res.Path != bus.devPath() {
@@ -264,7 +264,7 @@ func TestPausingLeavesConnectDeviceToBluetoothd(t *testing.T) {
 	bus.connectBlock = make(chan struct{})
 	w := passiveWatcher(t, bus)
 	_, _ = shortWait(w, 50*time.Millisecond)
-	waitFor(t, "ConnectDevice pending", func() bool { return w.connectInFlight.Load() })
+	waitFor(t, "ConnectDevice pending", func() bool { return w.connectInFlight.Load() != connectNone })
 	w.Pause(context.Background())
 	var disconnects int
 	bus.locked(func() { disconnects = countCalls(bus.calls, deviceIface+".Disconnect") })
@@ -358,7 +358,7 @@ func TestSeedVehicleStartsConnectDeviceWithoutObject(t *testing.T) {
 	}
 	w.SetPassive(true)
 	_, _ = shortWait(w, 50*time.Millisecond)
-	waitFor(t, "ConnectDevice pending", func() bool { return w.connectViaAdapter.Load() && w.connectInFlight.Load() })
+	waitFor(t, "ConnectDevice pending", func() bool { return w.connectInFlight.Load() == connectViaAdapter })
 	close(block)
 	res, err := shortWait(w, time.Second)
 	if err != nil || res == nil || !res.AutoConnected || res.Path != bus.devPath() {
@@ -432,5 +432,29 @@ func TestConnectLeavesAGoneAutoLinkToTheWatcher(t *testing.T) {
 	bus.locked(func() { dc = countCalls(bus.calls, deviceIface+".Connect") })
 	if dc != 0 {
 		t.Fatalf("Device1.Connect called %d times", dc)
+	}
+}
+
+// ConnectDevice refuses an address BlueZ still holds an object for; that
+// attempt must go through Device1.Connect rather than count as a failure
+// that eventually ends passive mode.
+func TestConnectDeviceAlreadyExistsUsesDeviceConnect(t *testing.T) {
+	bus := newFakeBluez()
+	bus.connectDeviceMode = "on"
+	bus.connectDeviceErr = dbus.Error{Name: "org.bluez.Error.AlreadyExists"}
+	w := passiveWatcher(t, bus)
+	res, err := shortWait(w, time.Second)
+	if err != nil || res == nil || !res.AutoConnected {
+		t.Fatalf("link not delivered: %+v, %v", res, err)
+	}
+	var cd, dc int
+	bus.locked(func() {
+		cd, dc = countCalls(bus.calls, adapterIface+".ConnectDevice"), countCalls(bus.calls, deviceIface+".Connect")
+	})
+	if cd != 1 || dc != 1 {
+		t.Fatalf("ConnectDevice=%d Device1.Connect=%d, want 1 and 1", cd, dc)
+	}
+	if !w.CanConnectByAddress() {
+		t.Fatal("AlreadyExists proves ConnectDevice exists; it must stay the default")
 	}
 }

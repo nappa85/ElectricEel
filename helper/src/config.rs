@@ -32,8 +32,6 @@ pub(crate) fn normalize_notification_actions(actions: &[CoverAction]) -> Vec<Cov
     unique
 }
 
-/// Trims a vehicle name and checks it is 1..=`MAX_VEHICLE_NAME_LEN`
-/// characters without control characters.
 /// Whether `address` is a Bluetooth address as `BlueZ` writes it
 /// (`AA:BB:CC:DD:EE:FF`, uppercase).
 pub(crate) fn valid_vehicle_address(address: &str) -> bool {
@@ -47,6 +45,8 @@ pub(crate) fn valid_vehicle_address(address: &str) -> bool {
         })
 }
 
+/// Trims a vehicle name and checks it is 1..=`MAX_VEHICLE_NAME_LEN`
+/// characters without control characters.
 pub(crate) fn validate_vehicle_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_VEHICLE_NAME_LEN {

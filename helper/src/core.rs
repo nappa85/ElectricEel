@@ -13,7 +13,9 @@ use crate::config::{Config, ConfigVersion, CpuKeepAlive, Model, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
 use crate::keys::PrivateKey;
-use crate::protocol_client::{ProtocolClient, RunOutcome, SessionError, SessionEvent};
+use crate::protocol_client::{
+    ProtocolClient, RunOutcome, SessionError, SessionEvent, VehicleAddress,
+};
 use crate::share::{parse_shared_text, Destination, DestinationKind};
 use crate::tesla_ble::{Domain, Operation};
 use crate::vault::KeyVault;
@@ -62,7 +64,15 @@ pub struct Core {
     phone_key_enabled: AtomicBool,
     pub(crate) keepalive_wakeup: Arc<(Mutex<u64>, Condvar)>,
     phone_key_retry_at: Mutex<Option<Instant>>,
+    /// When to try again to save a reported vehicle address that could not
+    /// be saved yet (gate busy or save failed); `None` while none waits.
+    vehicle_address_retry_at: Mutex<Option<Instant>>,
 }
+
+/// Retry delay for a vehicle address while the lifecycle gate is busy.
+const VEHICLE_ADDRESS_BUSY_RETRY: Duration = Duration::from_secs(1);
+/// Retry delay for a vehicle address whose save failed.
+const VEHICLE_ADDRESS_SAVE_RETRY: Duration = Duration::from_secs(30);
 
 impl Core {
     /// A core whose vault is a file in `state_dir` (tests only).
@@ -119,7 +129,7 @@ impl Core {
             }
         }
         if let Some(session) = &session {
-            session.set_vehicle_address(&cfg.vehicle_address);
+            session.set_vehicle_address(&cfg.vin, &cfg.vehicle_address);
         }
         Ok(Core {
             cfg: Mutex::new(cfg),
@@ -133,6 +143,7 @@ impl Core {
             phone_key_enabled: AtomicBool::new(false),
             keepalive_wakeup: Arc::new((Mutex::new(0), Condvar::new())),
             phone_key_retry_at: Mutex::new(None),
+            vehicle_address_retry_at: Mutex::new(None),
         })
     }
 
@@ -643,43 +654,65 @@ impl Core {
     /// Event observation is independent of lifecycle locks and radio I/O.
     pub(crate) fn drain_phone_key_event(&self) -> Option<SessionEvent> {
         let session = self.session.as_ref()?;
-        if let Some(reported) = session.take_reported_address() {
-            self.remember_vehicle_address(session, reported);
+        let due = lock(&self.vehicle_address_retry_at).is_none_or(|at| Instant::now() >= at);
+        if due {
+            if let Some(reported) = session.take_reported_address() {
+                self.remember_vehicle_address(session, reported);
+            }
         }
         session.poll_event()
     }
 
     /// Saves the car's Bluetooth address reported by the protocol session.
-    /// Never waits for the lifecycle gate: while it is busy the address is
-    /// put back and saved on a later drain. An address for another VIN than
-    /// the configured one is dropped.
-    fn remember_vehicle_address(&self, session: &ProtocolClient, reported: (String, String)) {
+    /// Never waits for the lifecycle gate: while it is busy, or when the save
+    /// fails, the address is put back and retried later (see
+    /// [`Self::wait_phone_key_event`]). An address for another VIN than the
+    /// configured one is dropped.
+    fn remember_vehicle_address(&self, session: &ProtocolClient, reported: VehicleAddress) {
         let Ok(_gate) = self.phone_key_gate.try_lock() else {
-            session.restore_reported_address(reported);
+            self.retry_vehicle_address(session, reported, VEHICLE_ADDRESS_BUSY_RETRY);
             return;
         };
-        let (vin, address) = reported;
         let mut candidate = lock(&self.cfg).clone();
-        if candidate.vin != vin || candidate.vehicle_address == address {
-            return;
-        }
-        candidate.vehicle_address = address;
-        match candidate.save(&self.config_path()) {
-            Ok(()) => {
-                *lock(&self.cfg) = candidate;
-                crate::keylog::log("core", "vehicle address saved");
-            }
-            Err(error) => {
+        if candidate.vin == reported.vin && candidate.vehicle_address != reported.address {
+            candidate.vehicle_address.clone_from(&reported.address);
+            if let Err(error) = candidate.save(&self.config_path()) {
                 crate::keylog::log("core", &format!("vehicle address not saved: {error}"));
+                self.retry_vehicle_address(session, reported, VEHICLE_ADDRESS_SAVE_RETRY);
+                return;
             }
+            *lock(&self.cfg) = candidate;
+            crate::keylog::log("core", "vehicle address saved");
         }
+        *lock(&self.vehicle_address_retry_at) = None;
     }
 
+    /// Puts a reported address back for another try after `delay`.
+    fn retry_vehicle_address(
+        &self,
+        session: &ProtocolClient,
+        reported: VehicleAddress,
+        delay: Duration,
+    ) {
+        session.restore_reported_address(reported);
+        *lock(&self.vehicle_address_retry_at) = Some(Instant::now() + delay);
+    }
+
+    /// Waits for a phone-key event, or until a vehicle address that could
+    /// not be saved yet is due for another try.
     pub(crate) async fn wait_phone_key_event(&self) {
-        if let Some(session) = &self.session {
-            session.wait_event().await;
-        } else {
-            std::future::pending::<()>().await;
+        let Some(session) = &self.session else {
+            return std::future::pending::<()>().await;
+        };
+        let retry_at = *lock(&self.vehicle_address_retry_at);
+        match retry_at {
+            Some(at) => {
+                futures_lite::future::race(session.wait_event(), async {
+                    async_io::Timer::at(at).await;
+                })
+                .await;
+            }
+            None => session.wait_event().await,
         }
     }
 
@@ -828,10 +861,8 @@ impl Core {
             "Core: set_config(vin={}, model={:?}, keyName={:?}, connectTimeout={}s, commandTimeout={}s)",
             crate::keylog::redact(&candidate.vin), candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
         );
-        if vin_changed {
-            if let Some(session) = &self.session {
-                session.set_vehicle_address("");
-            }
+        if let Some(session) = &self.session {
+            session.set_vehicle_address(&candidate.vin, &candidate.vehicle_address);
         }
         *lock(&self.cfg) = candidate;
         if !session_changed {
@@ -1007,7 +1038,7 @@ mod tests {
     use super::Core;
     use crate::config::{Config, VinState};
     use crate::keys::PrivateKey;
-    use crate::protocol_client::ProtocolClient;
+    use crate::protocol_client::{ProtocolClient, VehicleAddress};
     use crate::share::DestinationKind;
     use crate::tesla_ble::fake;
     use crate::vault::{KeyVault, TestVault};
@@ -1040,23 +1071,34 @@ mod tests {
                 .unwrap()
                 .vehicle_address
         };
+        let reported = |vin: &str, address: &str| VehicleAddress {
+            vin: vin.into(),
+            address: address.into(),
+        };
         // An address reported for another VIN is dropped.
-        core.remember_vehicle_address(
-            session,
-            ("5YJ3E1EA0PF100010".into(), "C0:FF:EE:12:34:56".into()),
-        );
+        core.remember_vehicle_address(session, reported("5YJ3E1EA0PF100010", "C0:FF:EE:12:34:56"));
         assert_eq!(saved(), "");
-        core.remember_vehicle_address(session, (vin.into(), "C0:FF:EE:12:34:56".into()));
+        assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
+        core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:56"));
         assert_eq!(saved(), "C0:FF:EE:12:34:56");
-        // While the lifecycle gate is busy it is kept for a later drain.
+        // While the lifecycle gate is busy it is kept, with a retry deadline
+        // that wakes the event loop, and saved by a later drain.
         {
             let _gate = core.phone_key_gate.lock().unwrap();
-            core.remember_vehicle_address(session, (vin.into(), "C0:FF:EE:12:34:57".into()));
+            core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:57"));
         }
         assert_eq!(saved(), "C0:FF:EE:12:34:56");
-        assert!(session.take_reported_address().is_some());
+        assert!(core.vehicle_address_retry_at.lock().unwrap().is_some());
+        let _ = core.drain_phone_key_event();
+        assert_eq!(saved(), "C0:FF:EE:12:34:56", "not due yet");
+        *core.vehicle_address_retry_at.lock().unwrap() = Some(Instant::now());
+        futures_lite::future::block_on(core.wait_phone_key_event());
+        let _ = core.drain_phone_key_event();
+        assert_eq!(saved(), "C0:FF:EE:12:34:57");
+        assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
         // A different car: the address goes with the VIN.
-        core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5).unwrap();
+        core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5)
+            .unwrap();
         assert_eq!(saved(), "");
     }
 

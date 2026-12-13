@@ -119,15 +119,23 @@ fn enrollment_key(request: &Operation) -> Option<Vec<u8>> {
 
 type Slot = Option<(String, PrivateKey, Arc<Session>)>;
 
+/// A VIN and its vehicle's Bluetooth address.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VehicleAddress {
+    pub vin: String,
+    pub address: String,
+}
+
 struct Inner {
     path: PathBuf,
-    /// The vehicle's Bluetooth address from config.json, passed to each new
-    /// Go session so the pending connect can start before the vehicle is
-    /// seen again (empty while unknown).
-    vehicle_address: Mutex<String>,
+    /// The configured VIN and its vehicle's Bluetooth address from
+    /// config.json (empty while unknown). The address is passed only to a
+    /// new Go session for that VIN, so the pending connect can start before
+    /// the vehicle is seen again; reports for any other VIN are ignored.
+    vehicle_address: Mutex<VehicleAddress>,
     /// An address Go reported that differs from `vehicle_address`, with its
     /// VIN, for `Core` to save in config.json.
-    reported_address: Mutex<Option<(String, String)>>,
+    reported_address: Mutex<Option<VehicleAddress>>,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
     /// Only ever held briefly: blocking teardown happens after the session
     /// was taken out, so `cancel` (GUI thread) never waits for Go.
@@ -181,7 +189,7 @@ impl ProtocolClient {
         Self {
             inner: Arc::new(Inner {
                 path,
-                vehicle_address: Mutex::new(String::new()),
+                vehicle_address: Mutex::new(VehicleAddress::default()),
                 reported_address: Mutex::new(None),
                 library: Mutex::new(None),
                 session: Mutex::new(None),
@@ -205,18 +213,19 @@ impl ProtocolClient {
             maintenance: Mutex::new(None),
         }
     }
-    /// The saved vehicle address for the next session (empty: unknown).
-    pub fn set_vehicle_address(&self, address: &str) {
-        address.clone_into(
-            &mut self
-                .inner
-                .vehicle_address
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+    /// The configured VIN and its saved vehicle address (empty: unknown),
+    /// for the next session. Call whenever the configured VIN changes.
+    pub fn set_vehicle_address(&self, vin: &str, address: &str) {
+        let mut current = self
+            .inner
+            .vehicle_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        vin.clone_into(&mut current.vin);
+        address.clone_into(&mut current.address);
     }
     /// A newly reported vehicle address and its VIN, once.
-    pub fn take_reported_address(&self) -> Option<(String, String)> {
+    pub fn take_reported_address(&self) -> Option<VehicleAddress> {
         self.inner
             .reported_address
             .lock()
@@ -224,7 +233,7 @@ impl ProtocolClient {
             .take()
     }
     /// Puts back a reported address `Core` could not save yet.
-    pub fn restore_reported_address(&self, reported: (String, String)) {
+    pub fn restore_reported_address(&self, reported: VehicleAddress) {
         self.inner
             .reported_address
             .lock()
@@ -273,15 +282,20 @@ impl ProtocolClient {
             Arc::clone(library.as_ref().ok_or_else(|| failure("missing library"))?)
         };
         let scalar = key.scalar();
-        let address = self
-            .inner
-            .vehicle_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        let session = Arc::new(
-            Session::new(library, vin, "", &scalar, address.as_bytes()).map_err(failure)?,
-        );
+        let address = {
+            let saved = self
+                .inner
+                .vehicle_address
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if saved.vin == vin {
+                saved.address.clone()
+            } else {
+                String::new()
+            }
+        };
+        let session =
+            Arc::new(Session::new(library, vin, "", &scalar, address.as_bytes()).map_err(failure)?);
         *self
             .inner
             .session
@@ -730,7 +744,8 @@ fn emit(
 }
 
 /// Records an address Go reported for `Core` to save, and uses it for the
-/// next session at once.
+/// next session at once. A report from a session for another VIN than the
+/// configured one (a session still running across a VIN change) is ignored.
 fn report_address(inner: &Inner, vin: &str, payload: &[u8]) {
     let Ok(address) = std::str::from_utf8(payload) else {
         return;
@@ -743,15 +758,18 @@ fn report_address(inner: &Inner, vin: &str, payload: &[u8]) {
             .vehicle_address
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if *current == address {
+        if current.vin != vin || current.address == address {
             return;
         }
-        address.clone_into(&mut current);
+        address.clone_into(&mut current.address);
     }
     *inner
         .reported_address
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((vin.to_string(), address.to_string()));
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(VehicleAddress {
+        vin: vin.to_string(),
+        address: address.to_string(),
+    });
     let _ = inner.ready.try_send(());
 }
 
@@ -1114,22 +1132,32 @@ mod tests {
 
     #[test]
     fn reported_vehicle_address_is_kept_once_and_validated() {
+        let vin = "5YJ3E1EA7KF000001";
+        let reported = |address: &str| VehicleAddress {
+            vin: vin.into(),
+            address: address.into(),
+        };
         let client = ProtocolClient::new(PathBuf::from("/unused"));
-        report_address(&client.inner, "5YJ3E1EA7KF000001", b"not an address");
+        client.set_vehicle_address(vin, "C0:FF:EE:12:34:56");
+        report_address(&client.inner, vin, b"not an address");
         assert_eq!(client.take_reported_address(), None);
-        client.set_vehicle_address("C0:FF:EE:12:34:56");
-        report_address(&client.inner, "5YJ3E1EA7KF000001", b"C0:FF:EE:12:34:56");
+        report_address(&client.inner, vin, b"C0:FF:EE:12:34:56");
         assert_eq!(client.take_reported_address(), None, "unchanged address");
-        report_address(&client.inner, "5YJ3E1EA7KF000001", b"C0:FF:EE:12:34:57");
-        let reported = client.take_reported_address();
+        // A session still running for the previous car after a VIN change.
+        report_address(&client.inner, "5YJ3E1EA7KF000002", b"C0:FF:EE:12:34:58");
+        assert_eq!(client.take_reported_address(), None, "another VIN");
+        report_address(&client.inner, vin, b"C0:FF:EE:12:34:57");
         assert_eq!(
-            reported,
-            Some(("5YJ3E1EA7KF000001".into(), "C0:FF:EE:12:34:57".into()))
+            client.take_reported_address(),
+            Some(reported("C0:FF:EE:12:34:57"))
         );
         assert_eq!(client.take_reported_address(), None, "taken once");
-        client.restore_reported_address(reported.unwrap());
+        client.restore_reported_address(reported("C0:FF:EE:12:34:57"));
         assert!(client.take_reported_address().is_some(), "put back");
-        assert_eq!(*client.inner.vehicle_address.lock().unwrap(), "C0:FF:EE:12:34:57");
+        assert_eq!(
+            *client.inner.vehicle_address.lock().unwrap(),
+            reported("C0:FF:EE:12:34:57")
+        );
     }
 
     #[test]

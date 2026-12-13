@@ -160,21 +160,24 @@ type Watcher struct {
 	// passiveFailed (signalMu) falls back to discovery when pending connects
 	// keep failing at once. passiveStopped, connectCancel, connectDone and
 	// connectPath (discoveryMu) own the pending-connect goroutine.
-	passive         bool
-	passiveFailed   bool
-	passiveStopped  bool
-	connectCancel   context.CancelFunc
-	connectDone     chan struct{}
-	connectPath     dbus.ObjectPath
-	connectInFlight atomic.Bool
+	passive        bool
+	passiveFailed  bool
+	passiveStopped bool
+	connectCancel  context.CancelFunc
+	connectDone    chan struct{}
+	connectPath    dbus.ObjectPath
+	// connectInFlight is the kind of call (connectNone, connectViaDevice,
+	// connectViaAdapter) the pending-connect goroutine is waiting on.
+	// connectLeft is the kind of call it abandoned when cancelled; it is
+	// written before connectDone closes and read only after.
+	connectInFlight atomic.Int32
+	connectLeft     int32
 	// connectByAddress records whether bluetoothd offers the experimental
 	// Adapter1.ConnectDevice (cdUnknown, cdAvailable, cdUnavailable). When it
 	// does, the pending connect goes by address and survives BlueZ deleting
 	// the vehicle's object (it does so whenever a connect to an unpaired
-	// device fails). connectViaAdapter is set while such a call is in flight:
-	// bluetoothd cannot be told to abandon it.
-	connectByAddress  atomic.Int32
-	connectViaAdapter atomic.Bool
+	// device fails).
+	connectByAddress atomic.Int32
 	// addressType (discoveryMu) caches the vehicle's Device1.AddressType,
 	// since the object may be gone when the next ConnectDevice is issued.
 	addressType string
@@ -186,6 +189,17 @@ const (
 	cdUnavailable
 )
 
+// Kinds of pending-connect call.
+const (
+	connectNone int32 = iota
+	connectViaDevice
+	connectViaAdapter
+)
+
+// AddressTypePublic is the BlueZ AddressType of a public Bluetooth address,
+// the kind Tesla vehicles use.
+const AddressTypePublic = "public"
+
 // discoveryRecheck bounds how long the watcher trusts that discovery is still
 // running without an adapter signal saying otherwise.
 const discoveryRecheck = 10 * time.Second
@@ -195,16 +209,20 @@ const discoveryRecheck = 10 * time.Second
 // list holding only the vehicle (filter policy "ignore not in accept list",
 // seen in a field capture), so the controller reports no other device and
 // wakes the phone only when the vehicle appears and the link comes up. A call
-// that ends (kernel or bluetoothd timeout) is reissued after
-// pendingConnectRetry; calls that keep failing within pendingConnectFastFail
-// fall back to discovery after pendingConnectMaxFast attempts. Variables so
-// tests can shorten them.
+// that ends after pendingConnectFastFail or more (kernel or bluetoothd
+// timeout: the vehicle is away) is reissued at once. A call that fails sooner
+// is retried after a backoff starting at pendingConnectRetry, and after
+// pendingConnectMaxFast such failures in a row the watcher falls back to
+// discovery. Variables so tests can shorten them.
 //
 // With Adapter1.ConnectDevice the same holds without a Device1 object, so a
 // failed attempt no longer strands passive mode: an attempt the kernel ends
 // (40 s of awake time, L2CAP_CONN_TIMEOUT) is reissued at once, and fast
 // failures (bluetoothd still finishing an abandoned attempt) back off up to
 // pendingConnectMaxBackoff before falling back after pendingConnectMaxFastCD.
+// ConnectDevice refuses an address BlueZ still holds an object for
+// (org.bluez.Error.AlreadyExists, e.g. right after a disconnect): that
+// attempt goes through the object's Device1.Connect instead.
 var (
 	pendingConnectTimeout    = 5 * time.Minute
 	pendingConnectRetry      = 2 * time.Second
@@ -468,6 +486,7 @@ func (w *Watcher) startPendingConnect() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	w.connectCancel, w.connectDone, w.connectPath = cancel, done, path
+	w.connectLeft = connectNone
 	go w.pendingConnect(ctx, path, w.addressType, done)
 }
 
@@ -479,12 +498,11 @@ func (w *Watcher) stopPendingConnect() {
 	if w.connectCancel == nil {
 		return
 	}
-	inFlight := w.connectInFlight.Load()
-	viaAdapter := w.connectViaAdapter.Load()
 	w.connectCancel()
 	<-w.connectDone
 	w.connectCancel, w.connectDone = nil, nil
-	if !inFlight {
+	left := w.connectLeft
+	if left == connectNone {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -493,7 +511,7 @@ func (w *Watcher) stopPendingConnect() {
 	if err == nil && connected {
 		return
 	}
-	if viaAdapter {
+	if left == connectViaAdapter {
 		// bluetoothd tracks a ConnectDevice attempt by address only; it ends
 		// when the vehicle connects or the kernel gives up.
 		w.bus.logf("watcher pending connect: ConnectDevice attempt left to bluetoothd")
@@ -517,15 +535,13 @@ func (w *Watcher) CanConnectByAddress() bool {
 // again. BlueZ names a device object after its address, so the path is known
 // even while BlueZ holds no object for it. Only used with ConnectDevice: a
 // pending Device1.Connect needs the object itself. Returns whether the
-// address was taken.
+// address was taken. The caller validates the address (uppercase
+// AA:BB:CC:DD:EE:FF).
 func (w *Watcher) SeedVehicle(address, addressType string) bool {
 	if w.connectByAddress.Load() != cdAvailable || len(address) != 17 {
 		return false
 	}
 	path := w.adapterPath + dbus.ObjectPath("/dev_"+strings.ReplaceAll(address, ":", "_"))
-	if deviceAddress(path) != address {
-		return false
-	}
 	w.signalMu.Lock()
 	if w.devicePath != "" {
 		w.signalMu.Unlock()
@@ -589,11 +605,11 @@ func readAddressType(bus dbusBus, path dbus.ObjectPath) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	v, err := bus.object(bluezService, path).getProp(ctx, deviceIface, "AddressType")
-	if t, ok := variantString(v); err == nil && ok && (t == "public" || t == "random") {
+	if t, ok := variantString(v); err == nil && ok && (t == AddressTypePublic || t == "random") {
 		return t
 	}
 	bus.logf("watcher vehicle AddressType unreadable (%s); assuming public", dbusDetail(err))
-	return "public"
+	return AddressTypePublic
 }
 
 // deviceAddress turns /org/bluez/hciN/dev_AA_BB_CC_DD_EE_FF into
@@ -637,16 +653,23 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 	fast := 0
 	backoff := pendingConnectRetry
 	address := deviceAddress(path)
+	// viaObject sends the next attempt through Device1.Connect even with
+	// ConnectDevice available: BlueZ still holds the vehicle's object.
+	viaObject := false
 	for ctx.Err() == nil {
 		if connected, err := deviceConnected(ctx, w.bus, path); err == nil && connected {
 			w.recordAutoConnected(path)
 			return
 		}
-		byAddress := address != "" && w.connectByAddress.Load() != cdUnavailable
+		byAddress := !viaObject && address != "" && w.connectByAddress.Load() != cdUnavailable
+		viaObject = false
+		kind := connectViaDevice
+		if byAddress {
+			kind = connectViaAdapter
+		}
 		started := time.Now()
 		callCtx, cancel := context.WithTimeout(ctx, pendingConnectTimeout)
-		w.connectViaAdapter.Store(byAddress)
-		w.connectInFlight.Store(true)
+		w.connectInFlight.Store(kind)
 		var err error
 		if byAddress {
 			var linked dbus.ObjectPath
@@ -657,12 +680,25 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 		} else {
 			_, err = w.bus.object(bluezService, path).call(callCtx, deviceIface+".Connect")
 		}
-		w.connectInFlight.Store(false)
+		w.connectInFlight.Store(connectNone)
 		cancel()
 		elapsed := time.Since(started)
+		if err != nil && ctx.Err() != nil {
+			// Cancelled mid-call: stopPendingConnect decides whether
+			// bluetoothd must abandon the attempt too.
+			w.connectLeft = kind
+			return
+		}
 		if byAddress && isUnknownMethod(err) {
 			w.connectByAddress.Store(cdUnavailable)
 			w.bus.logf("watcher ConnectDevice unavailable (bluetoothd without -E): pending Device1.Connect")
+			continue
+		}
+		if byAddress && isAlreadyExists(err) {
+			// The method exists, so ConnectDevice stays the default.
+			w.connectByAddress.Store(cdAvailable)
+			w.bus.logf("watcher ConnectDevice: BlueZ still holds the vehicle's object; pending Device1.Connect")
+			viaObject = true
 			continue
 		}
 		if byAddress && err == nil {
@@ -710,6 +746,12 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 // isUnknownMethod reports whether bluetoothd lacks the called method.
 func isUnknownMethod(err error) bool {
 	return DBusErrorName(err) == "org.freedesktop.DBus.Error.UnknownMethod"
+}
+
+// isAlreadyExists reports whether Adapter1.ConnectDevice refused an address
+// BlueZ already holds a device object for.
+func isAlreadyExists(err error) bool {
+	return DBusErrorName(err) == "org.bluez.Error.AlreadyExists"
 }
 
 func advertisedName(props map[string]dbus.Variant, want string) (string, bool) {

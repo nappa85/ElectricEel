@@ -4,6 +4,7 @@ use serde::{de, Deserialize, Deserializer, Serialize};
 
 /// Commands that can run from a cover without arguments or a dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumString)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub(crate) enum CoverAction {

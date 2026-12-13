@@ -19,6 +19,7 @@ Docker with the Sailfish image. Re-run whenever `helper/` changes; nothing under
 | Rust dependencies | `helper/Cargo.lock` (every cargo invocation uses `--locked`) |
 | Go | `helper/session/go.mod` (`go` directive; workflows use `go-version-file`) |
 | Sailfish SDK image | `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:…` in `.github/workflows/{ci,release}.yml`, `build.sh` and `helper/build-go-library-sdk.sh` (override with `SAILFISH_SDK_IMAGE`) |
+| Kani verifier | `kani-verifier@0.68.0` in `.github/workflows/ci.yml` and `docs/verification.md` |
 | Qt linguist tools | `PySide6-Essentials` version in `tools/build-qm.sh` |
 | GitHub Actions | full commit SHA with a version comment; Dependabot (`.github/dependabot.yml`) proposes updates |
 

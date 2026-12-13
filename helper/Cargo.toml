@@ -19,6 +19,10 @@ runtime = ["dep:zbus"]
 [lints.clippy]
 pedantic = "warn"
 
+# `cfg(kani)` gates the Kani proof harnesses (see docs/verification.md).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 [dependencies]
 async-channel = "2"
 async-io = "2"

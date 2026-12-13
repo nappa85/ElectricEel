@@ -5,6 +5,7 @@ name: CI
 # Gates mirror the local dev commands:
 #   Rust : cargo fmt --check, clippy -D warnings (all targets AND the shipped
 #          `app-entry` feature set), cargo test, committed C header in sync
+#   Kani : bounded model-checking proofs of the Rust core (docs/verification.md)
 #   FFI  : host-built Go libteslable.so + ignored Rust<->Go integration tests
 #          + C ABI smoke test
 #   Go   : gofmt, go vet, go test -race (session + patched vehicle-command)
@@ -53,6 +54,23 @@ jobs:
         # build.rs regenerates helper/electriceelcore.h on every build; the
         # committed copy is what the app compiles against.
         run: git diff --exit-code -- electriceelcore.h
+
+  kani:
+    name: Rust core proofs (Kani)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Kani (version pinned here and in docs/verification.md)
+        # Kani brings its own nightly toolchain; rust-toolchain.toml only
+        # builds the cargo-kani binary.
+        run: |
+          cargo install --locked kani-verifier@0.68.0
+          cargo kani setup
+      - name: Every proof harness (see docs/verification.md)
+        run: cargo kani -j "$(nproc)" --output-format terse
 
   ffi:
     name: Rust/Go FFI integration (host libteslable.so, C smoke)

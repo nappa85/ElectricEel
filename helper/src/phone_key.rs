@@ -1,9 +1,28 @@
 //! Pure application policy; no Go state machine or wall-clock comparisons.
+use std::ops::Add;
 use std::time::{Duration, Instant};
+
+#[cfg(kani)]
+mod proofs;
+
+/// A point in monotonic time: `Instant` in the app. The policy is generic so
+/// the Kani proofs (`phone_key/proofs.rs`) can run it on a symbolic clock,
+/// since an `Instant` cannot be made up from arbitrary values.
+pub(crate) trait Moment: Copy + Ord + Add<Duration, Output = Self> {
+    /// Time elapsed since `earlier`, or zero if `earlier` is later.
+    fn duration_since(&self, earlier: Self) -> Duration;
+}
+
+impl Moment for Instant {
+    fn duration_since(&self, earlier: Self) -> Duration {
+        Instant::duration_since(self, earlier)
+    }
+}
 
 /// A phone-key lifecycle/state event. The wire name is the snake-cased
 /// variant with a `presence_` prefix (`AuthOk` -> `"presence_auth_ok"`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::IntoStaticStr, strum::Display)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 #[strum(serialize_all = "snake_case", prefix = "presence_")]
 pub(crate) enum PresenceEvent {
     Near,
@@ -36,16 +55,16 @@ pub(crate) const ENTER_RSSI: i32 = -90;
 /// near (hysteresis), so a beacon hovering around one threshold cannot flap.
 pub(crate) const EXIT_RSSI: i32 = -95;
 
-pub(crate) struct Proximity {
+pub(crate) struct Proximity<T = Instant> {
     pub near: bool,
-    last_seen: Option<Instant>,
+    last_seen: Option<T>,
     pub target: u64,
-    pub target_at: Option<Instant>,
-    pub retry_at: Option<Instant>,
+    pub target_at: Option<T>,
+    pub retry_at: Option<T>,
     backoff: Duration,
 }
 
-impl Default for Proximity {
+impl<T> Default for Proximity<T> {
     fn default() -> Self {
         Self {
             near: false,
@@ -58,8 +77,8 @@ impl Default for Proximity {
     }
 }
 
-impl Proximity {
-    pub fn advertisement(&mut self, now: Instant, target: u64, rssi: i32) {
+impl<T: Moment> Proximity<T> {
+    pub fn advertisement(&mut self, now: T, target: u64, rssi: i32) {
         if rssi >= ENTER_RSSI {
             self.near = true;
         } else if rssi < EXIT_RSSI {
@@ -76,7 +95,7 @@ impl Proximity {
             self.target_at = Some(now);
         }
     }
-    pub fn tick(&mut self, now: Instant, connected: bool) -> bool {
+    pub fn tick(&mut self, now: T, connected: bool) -> bool {
         if connected {
             self.near = true;
             self.last_seen = Some(now);
@@ -96,7 +115,7 @@ impl Proximity {
         }
         false
     }
-    pub fn can_connect(&self, now: Instant) -> bool {
+    pub fn can_connect(&self, now: T) -> bool {
         self.near
             && self.target != 0
             && self
@@ -104,7 +123,7 @@ impl Proximity {
                 .is_some_and(|seen| now.duration_since(seen) <= Duration::from_secs(4))
             && self.retry_at.is_none_or(|deadline| now >= deadline)
     }
-    pub fn failed(&mut self, now: Instant) {
+    pub fn failed(&mut self, now: T) {
         self.backoff = (self.backoff * 2)
             .max(Duration::from_secs(1))
             .min(Duration::from_secs(60));
@@ -116,7 +135,7 @@ impl Proximity {
     }
 }
 
-pub(crate) fn inside(connected: Instant, status_at: Instant, now: Instant, present: bool) -> bool {
+pub(crate) fn inside<T: Moment>(connected: T, status_at: T, now: T, present: bool) -> bool {
     present
         && now.duration_since(connected) >= Duration::from_secs(45)
         && now.duration_since(status_at) <= Duration::from_secs(30)
@@ -125,25 +144,25 @@ pub(crate) fn inside(connected: Instant, status_at: Instant, now: Instant, prese
 /// A single runtime-owned deadline, independent of Automagic flow concurrency.
 /// Raw `presence_far` remains immediate. Only `presence_inside` cancels a departure
 /// within a session; stopped/restarted sessions and VIN changes discard it.
-#[derive(Default)]
-pub(crate) struct AwayDeadline {
-    pending: Option<PendingAway>,
+pub(crate) struct AwayDeadline<T = Instant> {
+    pending: Option<PendingAway<T>>,
 }
 
-struct PendingAway {
-    deadline: Instant,
+// Not derived: the derive would require `T: Default`, which `Instant` is not.
+impl<T> Default for AwayDeadline<T> {
+    fn default() -> Self {
+        Self { pending: None }
+    }
+}
+
+struct PendingAway<T> {
+    deadline: T,
     vin: String,
     generation: u64,
 }
 
-impl AwayDeadline {
-    pub(crate) fn observe(
-        &mut self,
-        kind: PresenceEvent,
-        vin: &str,
-        generation: u64,
-        now: Instant,
-    ) {
+impl<T: Moment> AwayDeadline<T> {
+    pub(crate) fn observe(&mut self, kind: PresenceEvent, vin: &str, generation: u64, now: T) {
         self.discard_other_session(vin, generation);
         match kind {
             PresenceEvent::Far if self.pending.is_none() => {
@@ -160,11 +179,11 @@ impl AwayDeadline {
         }
     }
 
-    pub(crate) fn deadline(&self) -> Option<Instant> {
+    pub(crate) fn deadline(&self) -> Option<T> {
         self.pending.as_ref().map(|away| away.deadline)
     }
 
-    pub(crate) fn take_due(&mut self, now: Instant, vin: &str, generation: u64) -> Option<String> {
+    pub(crate) fn take_due(&mut self, now: T, vin: &str, generation: u64) -> Option<String> {
         self.discard_other_session(vin, generation);
         if self.deadline().is_some_and(|deadline| now >= deadline) {
             return self.pending.take().map(|away| away.vin);

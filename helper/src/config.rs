@@ -625,6 +625,9 @@ pub(crate) fn validate_config(
     Ok(model)
 }
 
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;

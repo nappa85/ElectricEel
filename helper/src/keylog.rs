@@ -231,7 +231,14 @@ fn civil_ord(day: &str) -> Result<i64, ()> {
     let y: i64 = parts[0].parse().map_err(|_| ())?;
     let m: i64 = parts[1].parse().map_err(|_| ())?;
     let d: i64 = parts[2].parse().map_err(|_| ())?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    days_from_civil(y, m, d)
+}
+
+/// Days from 1970-01-01 to year `y`, month `m`, day `d`. Day 29-31 of a
+/// shorter month counts on into the next one. Years are the four digits of a
+/// log file name: a larger one would overflow the arithmetic below.
+fn days_from_civil(y: i64, m: i64, d: i64) -> Result<i64, ()> {
+    if !(0..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return Err(());
     }
     // Days since civil 1970-01-01 (Howard Hinnant's days_from_civil):
@@ -244,6 +251,9 @@ fn civil_ord(day: &str) -> Result<i64, ()> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     Ok(era * 146_097 + doe - 719_468)
 }
+
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod tests {
@@ -350,5 +360,36 @@ mod tests {
             7,
             "Feb 22 -> Mar 1 2026 is 7 calendar days, not 10"
         );
+    }
+
+    /// Exhaustive over every accepted year, so a proof rather than a sample:
+    /// 1970-01-01 is day 0 and each real date is one day after the previous
+    /// one. (Too much 64-bit division for Kani to do symbolically.)
+    #[test]
+    fn days_from_civil_counts_every_calendar_day() {
+        let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        assert_eq!(days_from_civil(1970, 1, 1), Ok(0));
+        let mut expected = days_from_civil(0, 1, 1).unwrap();
+        for y in 0..=9999 {
+            for m in 1..=12 {
+                let days = match m {
+                    2 if leap(y) => 29,
+                    2 => 28,
+                    4 | 6 | 9 | 11 => 30,
+                    _ => 31,
+                };
+                for d in 1..=days {
+                    assert_eq!(days_from_civil(y, m, d), Ok(expected), "{y}-{m}-{d}");
+                    expected += 1;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn years_beyond_log_names_are_rejected() {
+        assert_eq!(civil_ord("9999-12-31").map(|_| ()), Ok(()));
+        assert!(civil_ord("10000-01-01").is_err());
+        assert!(civil_ord("9223372036854775807-03-01").is_err());
     }
 }

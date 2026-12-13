@@ -249,6 +249,10 @@ fn unit(text: &str) -> (&str, Option<char>) {
 fn temperature(text: &str) -> Result<Value, String> {
     let (value, unit) = unit(text);
     let value = finite(value).map_err(|_| "invalid temperature")?;
+    celsius(value, unit).map(Value::Number)
+}
+/// A parsed temperature in Celsius, within the car's 15-28 °C range.
+fn celsius(value: f64, unit: Option<char>) -> Result<f64, String> {
     let celsius = match unit {
         None | Some('c') => value,
         Some('f') if (59.0..=82.0).contains(&value) => (value - 32.0) * 5.0 / 9.0,
@@ -257,7 +261,7 @@ fn temperature(text: &str) -> Result<Value, String> {
     if unit != Some('f') && !(15.0..=28.0).contains(&celsius) {
         return Err("temperature out of range".into());
     }
-    Ok(Value::Number(celsius))
+    Ok(celsius)
 }
 /// Delay in nanoseconds: bare/`s` integer seconds, or `m`/`h` decimals; at
 /// most one hour and never negative.
@@ -274,6 +278,10 @@ fn delay(text: &str) -> Result<Value, String> {
         Some('h') => finite(value).map_err(|_| "invalid delay")? * 3600.0,
         _ => return Err("invalid delay".into()),
     };
+    delay_nanos(seconds)
+}
+/// A parsed delay in seconds as nanoseconds, if it is at most one hour.
+fn delay_nanos(seconds: f64) -> Result<Value, String> {
     if !(0.0..=3600.0).contains(&seconds) {
         return Err("invalid delay".into());
     }
@@ -460,6 +468,9 @@ pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> 
         values,
     })
 }
+
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod tests {

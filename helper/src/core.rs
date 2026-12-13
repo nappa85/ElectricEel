@@ -12,6 +12,7 @@ use crate::commands::Command;
 use crate::config::{Config, ConfigVersion, Model, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
+use crate::ids::{KeyName, Vin};
 use crate::keys::PrivateKey;
 use crate::protocol_client::{
     ProtocolClient, RunOutcome, SessionError, SessionEvent, VehicleAddress,
@@ -22,7 +23,7 @@ use crate::vault::KeyVault;
 
 /// `get_config`'s payload: (vin, model, `key_name`, `connect_timeout_sec`,
 /// `command_timeout_sec`, `has_key`, `public_key_pem`).
-pub(crate) type GetConfigReply = (String, Model, String, i32, i32, bool, String);
+pub(crate) type GetConfigReply = (Option<Vin>, Model, KeyName, i32, i32, bool, String);
 
 /// Delay before retrying a failed presence start.
 const PHONE_KEY_RETRY: Duration = Duration::from_secs(5);
@@ -112,7 +113,7 @@ impl Core {
         let mut dirty = false;
         if cfg.version == ConfigVersion::V0
             && cfg.vin_state == VinState::Unpaired
-            && !cfg.vin.is_empty()
+            && cfg.vin.is_some()
             && Self::key_pair_in(&state_dir, &key)
         {
             cfg.vin_state = VinState::Paired;
@@ -129,7 +130,7 @@ impl Core {
             }
         }
         if let Some(session) = &session {
-            session.set_vehicle_address(&cfg.vin, &cfg.vehicle_address);
+            session.set_vehicle_address(cfg.vin, cfg.vehicle_address);
         }
         Ok(Core {
             cfg: Mutex::new(cfg),
@@ -285,33 +286,27 @@ impl Core {
     /// A command needs a configured VIN and a private key. Called without the
     /// cfg lock: reading the vault again is D-Bus I/O. Commands come from the
     /// user, so the read may prompt.
-    fn ensure_ready(&self, vin: &str) -> Result<PrivateKey, HelperError> {
-        if vin.is_empty() {
-            return Err(HelperError::NotConfigured(
-                "VIN is not set; call SetConfig first".to_string(),
-            ));
-        }
-        self.private_key(true)
+    fn ensure_ready(&self, vin: Option<Vin>) -> Result<(Vin, PrivateKey), HelperError> {
+        let vin = vin.ok_or_else(|| {
+            HelperError::NotConfigured("VIN is not set; call SetConfig first".to_string())
+        })?;
+        Ok((vin, self.private_key(true)?))
     }
 
     /// VIN, key and timeouts for one operation (snapshot isolation: a
     /// concurrent config change applies to the next operation).
-    fn snapshot(&self) -> Result<(String, PrivateKey, i32, i32), HelperError> {
+    fn snapshot(&self) -> Result<(Vin, PrivateKey, i32, i32), HelperError> {
         let _gate = lock(&self.phone_key_gate);
         self.snapshot_locked()
     }
 
     /// [`Self::snapshot`] for a caller holding the phone-key gate.
-    fn snapshot_locked(&self) -> Result<(String, PrivateKey, i32, i32), HelperError> {
+    fn snapshot_locked(&self) -> Result<(Vin, PrivateKey, i32, i32), HelperError> {
         let (vin, connect, command) = {
             let cfg = lock(&self.cfg);
-            (
-                cfg.vin.clone(),
-                cfg.connect_timeout_sec,
-                cfg.command_timeout_sec,
-            )
+            (cfg.vin, cfg.connect_timeout_sec, cfg.command_timeout_sec)
         };
-        let key = self.ensure_ready(&vin)?;
+        let (vin, key) = self.ensure_ready(vin)?;
         Ok((vin, key, connect, command))
     }
 
@@ -344,7 +339,7 @@ impl Core {
         }
         let result = self
             .library()?
-            .run(cmd, operation, &vin, &key, connect, command)
+            .run(cmd, operation, vin, &key, connect, command)
             .map_err(|e| HelperError::SessionUnavailable(format!("{cmd}: {e}")));
         if let Ok(outcome) = &result {
             if outcome.ok {
@@ -467,7 +462,7 @@ impl Core {
         eprintln!("Core: pair()");
         // Only the protocol library confirms vehicle enrollment.
         let outcome = session
-            .pair(&pubkey_path, &vin, &key, connect, command)
+            .pair(&pubkey_path, vin, &key, connect, command)
             .map_err(|e| {
                 HelperError::SessionUnavailable(format!(
                     "persistent session failed during pairing: {e}"
@@ -481,7 +476,7 @@ impl Core {
         candidate
             .ensure_writable()
             .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
-        if candidate.vin != vin {
+        if candidate.vin != Some(vin) {
             return Err(HelperError::SessionUnavailable(
                 "configuration changed during pairing; refusing to mark another VIN paired".into(),
             ));
@@ -527,20 +522,20 @@ impl Core {
             return Ok(());
         }
         let was_started = self.phone_key_started.swap(false, Ordering::SeqCst);
-        let (vin, connect, command, eligible) = {
+        let (eligible_vin, connect, command) = {
             let cfg = lock(&self.cfg);
             (
-                cfg.vin.clone(),
+                cfg.vin
+                    .filter(|_| cfg.vin_state == VinState::Paired && self.key_stored()),
                 cfg.connect_timeout_sec,
                 cfg.command_timeout_sec,
-                !cfg.vin.is_empty() && cfg.vin_state == VinState::Paired && self.key_stored(),
             )
         };
-        if !eligible {
+        let Some(vin) = eligible_vin else {
             self.set_phone_key_enabled(false);
             crate::keylog::log("core", "phone-key start refused: not paired");
             return Err(OperationError::NotPaired);
-        }
+        };
         let Some(session) = &self.session else {
             crate::keylog::log("core", "phone-key start refused: no session client");
             return Err(OperationError::NoSession);
@@ -564,7 +559,7 @@ impl Core {
             "core",
             &format!("phone-key start vin={vin} connect={connect}s"),
         );
-        match session.start_presence(&vin, &key, connect, command) {
+        match session.start_presence(vin, &key, connect, command) {
             Ok(()) => {
                 self.phone_key_started.store(true, Ordering::SeqCst);
                 *lock(&self.phone_key_retry_at) = None;
@@ -679,8 +674,10 @@ impl Core {
             return;
         };
         let mut candidate = lock(&self.cfg).clone();
-        if candidate.vin == reported.vin && candidate.vehicle_address != reported.address {
-            candidate.vehicle_address.clone_from(&reported.address);
+        if candidate.vin == Some(reported.vin)
+            && candidate.vehicle_address != Some(reported.address)
+        {
+            candidate.vehicle_address = Some(reported.address);
             if let Err(error) = candidate.save(&self.config_path()) {
                 crate::keylog::log("core", &format!("vehicle address not saved: {error}"));
                 self.retry_vehicle_address(session, reported, VEHICLE_ADDRESS_SAVE_RETRY);
@@ -828,7 +825,11 @@ impl Core {
         command_timeout_sec: i32,
         cover_actions: Option<(Option<CoverAction>, Option<CoverAction>)>,
     ) -> Result<(), OperationError> {
-        let model = crate::config::validate_config(
+        let crate::config::ValidConfig {
+            vin,
+            model,
+            key_name,
+        } = crate::config::validate_config(
             vin,
             model,
             key_name,
@@ -838,14 +839,14 @@ impl Core {
 
         let gate = lock(&self.phone_key_gate);
         let current = lock(&self.cfg).clone();
-        let vin_changed = current.vin != vin.trim();
+        let vin_changed = current.vin != vin;
         let session_changed = vin_changed
             || current.connect_timeout_sec != connect_timeout_sec
             || current.command_timeout_sec != command_timeout_sec;
         let mut candidate = current;
-        candidate.vin = vin.trim().to_string();
+        candidate.vin = vin;
         candidate.model = model;
-        candidate.key_name = key_name.trim().to_string();
+        candidate.key_name = key_name;
         candidate.connect_timeout_sec = connect_timeout_sec;
         candidate.command_timeout_sec = command_timeout_sec;
         if let Some((left, right)) = cover_actions {
@@ -856,7 +857,7 @@ impl Core {
             candidate.vin_state = VinState::Unpaired;
             // A different car: its name and address have to be learned again.
             candidate.vehicle_name.clear();
-            candidate.vehicle_address.clear();
+            candidate.vehicle_address = None;
         }
         // The gate serializes writers, so the save needs no cfg lock.
         candidate
@@ -864,10 +865,10 @@ impl Core {
             .map_err(OperationError::Persist)?;
         eprintln!(
             "Core: set_config(vin={}, model={:?}, keyName={:?}, connectTimeout={}s, commandTimeout={}s)",
-            crate::keylog::redact(&candidate.vin), candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
+            crate::keylog::redact(&candidate.vin.map_or_default(|vin| vin.to_string())), candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
         );
         if let Some(session) = &self.session {
-            session.set_vehicle_address(&candidate.vin, &candidate.vehicle_address);
+            session.set_vehicle_address(candidate.vin, candidate.vehicle_address);
         }
         *lock(&self.cfg) = candidate;
         if !session_changed {
@@ -923,21 +924,14 @@ impl Core {
         };
         eprintln!("Core: share_destination()");
         session
-            .execute_in(
-                Domain::Infotainment,
-                operation,
-                &vin,
-                &key,
-                connect,
-                command,
-            )
+            .execute_in(Domain::Infotainment, operation, vin, &key, connect, command)
             .map(|o| (o.ok, o.stdout, o.stderr))
             .map_err(|e| HelperError::SessionUnavailable(format!("navigation share failed: {e}")))
     }
 
     /// The configured VIN, without any filesystem access.
-    pub(crate) fn vin(&self) -> String {
-        lock(&self.cfg).vin.clone()
+    pub(crate) fn vin(&self) -> Option<Vin> {
+        lock(&self.cfg).vin
     }
 
     pub(crate) fn get_config(&self) -> GetConfigReply {
@@ -945,7 +939,7 @@ impl Core {
         let (vin, model, key_name, connect_timeout_sec, command_timeout_sec) = {
             let cfg = lock(&self.cfg);
             (
-                cfg.vin.clone(),
+                cfg.vin,
                 cfg.model,
                 cfg.key_name.clone(),
                 cfg.connect_timeout_sec,
@@ -1055,7 +1049,7 @@ mod tests {
     /// Go library, with a real key pair on disk.
     fn fake_core(dir: &std::path::Path, vin: &str, state: VinState) -> Core {
         Config {
-            vin: vin.into(),
+            vin: Some(crate::ids::vin(vin)),
             vin_state: state,
             ..Config::default()
         }
@@ -1077,47 +1071,58 @@ mod tests {
                 .vehicle_address
         };
         let reported = |vin: &str, address: &str| VehicleAddress {
-            vin: vin.into(),
-            address: address.into(),
+            vin: crate::ids::vin(vin),
+            address: crate::ids::address(address),
         };
         // An address reported for another VIN is dropped.
         core.remember_vehicle_address(session, reported("5YJ3E1EA0PF100010", "C0:FF:EE:12:34:56"));
-        assert_eq!(saved(), "");
+        assert_eq!(saved(), None);
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
         core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:56"));
-        assert_eq!(saved(), "C0:FF:EE:12:34:56");
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:56")));
         // While the lifecycle gate is busy it is kept, with a retry deadline
         // that wakes the event loop, and saved by a later drain.
         {
             let _gate = core.phone_key_gate.lock().unwrap();
             core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:57"));
         }
-        assert_eq!(saved(), "C0:FF:EE:12:34:56");
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:56")));
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_some());
         let _ = core.drain_phone_key_event();
-        assert_eq!(saved(), "C0:FF:EE:12:34:56", "not due yet");
+        assert_eq!(
+            saved(),
+            Some(crate::ids::address("C0:FF:EE:12:34:56")),
+            "not due yet"
+        );
         *core.vehicle_address_retry_at.lock().unwrap() = Some(Instant::now());
         futures_lite::future::block_on(core.wait_phone_key_event());
         let _ = core.drain_phone_key_event();
-        assert_eq!(saved(), "C0:FF:EE:12:34:57");
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:57")));
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
         // A different car: the address goes with the VIN.
         core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5)
             .unwrap();
-        assert_eq!(saved(), "");
+        assert_eq!(saved(), None);
     }
 
     #[test]
     fn invalid_vehicle_address_in_config_is_cleared() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        let mut cfg = Config {
-            vin: "5YJ3E1EA0PF100009".into(),
+        let cfg = Config {
+            vin: Some(crate::ids::vin("5YJ3E1EA0PF100009")),
+            vehicle_address: Some(crate::ids::address("C0:FF:EE:12:34:56")),
             ..Config::default()
         };
-        cfg.vehicle_address = "c0:ff:ee:12:34:56".into();
         cfg.save(&path).unwrap();
-        assert_eq!(Config::load(&path).unwrap().vehicle_address, "");
+        // Hand-edited to lowercase, which BlueZ never writes.
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("C0:FF:EE:12:34:56", "c0:ff:ee:12:34:56");
+        std::fs::write(&path, text).unwrap();
+        let loaded = Config::load(&path).unwrap();
+        assert_eq!(loaded.vehicle_address, None);
+        assert_eq!(loaded.vin, cfg.vin, "a bad address never costs the VIN");
     }
 
     #[test]
@@ -1220,7 +1225,7 @@ mod tests {
         // The watcher fails: the controller reports a terminal stop.
         fake::observe(vin, fake::ObservationKind::WatchFailed, fake::FAILED);
         let stopped = wait_for_event(&core, crate::phone_key::PresenceEvent::Stopped);
-        assert_eq!(stopped.vin, vin);
+        assert_eq!(stopped.vin, crate::ids::vin(vin));
         let generation = core.session_generation();
         assert!(core.maintain_phone_key(stopped.generation).unwrap().is_ok());
         assert!(core.session_generation() > generation);
@@ -1657,7 +1662,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF100011";
         Config {
-            vin: vin.into(),
+            vin: Some(crate::ids::vin(vin)),
             vin_state: VinState::Paired,
             ..Config::default()
         }
@@ -1696,7 +1701,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF100012";
         Config {
-            vin: vin.into(),
+            vin: Some(crate::ids::vin(vin)),
             vin_state: VinState::Paired,
             ..Config::default()
         }

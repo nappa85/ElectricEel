@@ -3,6 +3,7 @@
 //! `AwayDeadline` code through every bounded sequence of calls, with every
 //! timing and every argument value, and checks a property after each call.
 use super::{inside, AwayDeadline, Moment, PresenceEvent, Proximity, ENTER_RSSI, EXIT_RSSI};
+use crate::ids::Vin;
 use std::ops::Add;
 use std::time::Duration;
 
@@ -195,15 +196,11 @@ fn inside_needs_settled_link_and_fresh_report() {
     }
 }
 
-/// A session: which of two VINs, and which of two generations.
+/// A session: VIN set or not, and which of two generations.
 type Session = (bool, bool);
 
-fn vin(session: Session) -> &'static str {
-    if session.0 {
-        "VIN-B"
-    } else {
-        "VIN-A"
-    }
+fn vin(session: Session) -> Option<Vin> {
+    session.0.then(|| "5YJ3E1EA0PF000001".parse().unwrap())
 }
 
 fn generation(session: Session) -> u64 {
@@ -213,7 +210,7 @@ fn generation(session: Session) -> u64 {
 #[derive(Clone, Copy)]
 enum AwayCall {
     Observe(PresenceEvent),
-    /// `take_due`, and whether it returned the VIN.
+    /// `take_due`, and whether it confirmed the departure.
     Take(bool),
 }
 
@@ -227,7 +224,7 @@ struct AwayEntry {
 /// The specification of `AwayDeadline`, written over the whole call history
 /// instead of a state: a departure is pending when a `Far` was observed and
 /// every later call was for the same session, none of them `Inside`,
-/// `Stopped`, `Restarted` or a `take_due` that returned the VIN. Its
+/// `Stopped`, `Restarted` or a `take_due` that confirmed it. Its
 /// deadline is 180 s after the first such `Far`.
 fn specified_deadline(history: &[AwayEntry]) -> Option<Clock> {
     let session = history.last()?.session;
@@ -250,14 +247,15 @@ fn specified_deadline(history: &[AwayEntry]) -> Option<Clock> {
 
 const AWAY_STEPS: usize = 5;
 
-/// Over every sequence of `AWAY_STEPS` calls, across two VINs and two
-/// generations, `AwayDeadline` matches `specified_deadline`: its deadline is
-/// the specified one after every call, and `take_due` returns the VIN
+/// Over every sequence of `AWAY_STEPS` calls, with and without a VIN and
+/// across two generations, `AwayDeadline` matches `specified_deadline`: its deadline is
+/// the specified one after every call, and `take_due` confirms it
 /// exactly when the specified deadline has passed. So a departure is never
 /// confirmed early, never twice, never for another session, and never after
 /// the car was seen inside.
 #[kani::proof]
-#[kani::unwind(7)]
+// 18: parsing the test VIN walks its 17 bytes.
+#[kani::unwind(18)]
 fn away_deadline_matches_specification() {
     let mut now = any_clock();
     let mut away = AwayDeadline::<Clock>::default();
@@ -281,7 +279,7 @@ fn away_deadline_matches_specification() {
             let due = specified_deadline(&history).is_some_and(|deadline| now >= deadline);
             history.pop();
             let taken = away.take_due(now, vin(session), generation(session));
-            assert_eq!(taken.as_deref(), due.then(|| vin(session)));
+            assert_eq!(taken, due);
             kani::cover!(due, "a departure is confirmed");
             AwayCall::Take(due)
         };

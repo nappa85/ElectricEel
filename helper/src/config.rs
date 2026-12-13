@@ -3,15 +3,14 @@ use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
-use std::sync::LazyLock;
 
 use crate::cover_action::{self, CoverAction};
-use regex::Regex;
+pub(crate) use crate::ids::MAX_KEY_NAME_LEN;
+use crate::ids::{self, BtAddress, KeyName, Vin};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 pub(crate) const MAX_TIMEOUT_SEC: i32 = 300;
-pub(crate) const MAX_KEY_NAME_LEN: usize = 64;
 /// Longest accepted vehicle name, in characters.
 pub(crate) const MAX_VEHICLE_NAME_LEN: usize = 64;
 /// Most quick actions the status notification offers.
@@ -30,19 +29,6 @@ pub(crate) fn normalize_notification_actions(actions: &[CoverAction]) -> Vec<Cov
         }
     }
     unique
-}
-
-/// Whether `address` is a Bluetooth address as `BlueZ` writes it
-/// (`AA:BB:CC:DD:EE:FF`, uppercase).
-pub(crate) fn valid_vehicle_address(address: &str) -> bool {
-    address.len() == 17
-        && address.bytes().enumerate().all(|(i, c)| {
-            if i % 3 == 2 {
-                c == b':'
-            } else {
-                c.is_ascii_digit() || (b'A'..=b'F').contains(&c)
-            }
-        })
 }
 
 /// Trims a vehicle name and checks it is 1..=`MAX_VEHICLE_NAME_LEN`
@@ -96,12 +82,6 @@ impl Model {
         text.trim().parse().map_err(|_| ConfigError::InvalidModel)
     }
 }
-
-static VIN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-HJ-NPR-Z0-9]{17}$").unwrap());
-// key_name is a display-only label (the protocol library never uses it) -
-// this only keeps an unbounded/control-character string out of config.json
-// and the set_config log line.
-static KEY_NAME_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9 ._-]*$").unwrap());
 
 /// Validation failure for a `SetConfig` payload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,7 +188,9 @@ pub(crate) struct Config {
     /// `ConfigVersion::CURRENT` and rewrites them at that version.
     #[serde(default)]
     pub version: ConfigVersion,
-    pub vin: String,
+    /// Written as `""` while unset.
+    #[serde(serialize_with = "ids::or_empty")]
+    pub vin: Option<Vin>,
     // #[serde(default)]: config.json files written before this field existed
     // (anything pre-0.1.6) have no "model" key. Without a default, serde
     // treats that as a missing required field and Config::load() rejects
@@ -218,7 +200,7 @@ pub(crate) struct Config {
     // out of this either way.
     #[serde(default)]
     pub model: Model,
-    pub key_name: String,
+    pub key_name: KeyName,
     pub connect_timeout_sec: i32,
     pub command_timeout_sec: i32,
     pub cover_left_action: Option<CoverAction>,
@@ -234,9 +216,9 @@ pub(crate) struct Config {
     pub vehicle_name: String,
     /// The car's Bluetooth address, learned on the first connection, so the
     /// phone key can wait for it after a restart without scanning first.
-    /// Cleared with the VIN. Empty until known.
-    #[serde(default)]
-    pub vehicle_address: String,
+    /// Cleared with the VIN. Written as `""` until known.
+    #[serde(serialize_with = "ids::or_empty")]
+    pub vehicle_address: Option<BtAddress>,
     /// Whether the persistent status notification is shown.
     #[serde(default)]
     pub notification_enabled: bool,
@@ -259,16 +241,16 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             version: ConfigVersion::CURRENT,
-            vin: String::new(),
+            vin: None,
             model: Model::Auto,
-            key_name: "harbour-electric-eel".to_string(),
+            key_name: KeyName::default(),
             connect_timeout_sec: 20,
             command_timeout_sec: 5,
             cover_left_action: None,
             cover_right_action: None,
             vin_state: VinState::Unpaired,
             vehicle_name: String::new(),
-            vehicle_address: String::new(),
+            vehicle_address: None,
             notification_enabled: false,
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
             phone_may_sleep: false,
@@ -354,19 +336,24 @@ impl<'de> Deserialize<'de> for Config {
         };
         Ok(Config {
             version,
-            vin: raw.vin,
+            vin: ids::lenient(&raw.vin, "vin"),
             model: Model::parse(&raw.model).unwrap_or_else(|_| {
                 eprintln!("electric-eel: config.json model fails validation, resetting to default");
                 Model::default()
             }),
-            key_name: raw.key_name,
+            key_name: raw.key_name.trim().parse().unwrap_or_else(|_| {
+                eprintln!(
+                    "electric-eel: config.json key_name fails validation, resetting to default"
+                );
+                KeyName::default()
+            }),
             connect_timeout_sec: raw.connect_timeout_sec,
             command_timeout_sec: raw.command_timeout_sec,
             cover_left_action: raw.cover_left_action,
             cover_right_action: raw.cover_right_action,
             vin_state,
             vehicle_name: raw.vehicle_name,
-            vehicle_address: raw.vehicle_address,
+            vehicle_address: ids::lenient(&raw.vehicle_address, "vehicle_address"),
             notification_enabled: raw.notification_enabled,
             notification_actions: raw.notification_actions.map_or_else(
                 || DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
@@ -434,7 +421,8 @@ impl Config {
     /// shouldn't flow straight into a subprocess argv unexamined. Resets
     /// only the offending field(s) to their defaults rather than
     /// discarding the whole config, so one bad field doesn't also cost
-    /// the VIN.
+    /// the VIN. (The VIN, vehicle address and key name are typed:
+    /// deserializing already replaced invalid ones.)
     fn sanitize(&mut self) {
         let default = Config::default();
         if self.connect_timeout_sec <= 0 || self.connect_timeout_sec > MAX_TIMEOUT_SEC {
@@ -450,24 +438,6 @@ impl Config {
                 self.command_timeout_sec
             );
             self.command_timeout_sec = default.command_timeout_sec;
-        }
-        let vin_trimmed = self.vin.trim().to_string();
-        if !vin_trimmed.is_empty() && !VIN_RE.is_match(&vin_trimmed) {
-            eprintln!("electric-eel: config.json vin fails validation, clearing");
-            self.vin = String::new();
-        } else {
-            self.vin = vin_trimmed;
-        }
-        if !self.vehicle_address.is_empty() && !valid_vehicle_address(&self.vehicle_address) {
-            eprintln!("electric-eel: config.json vehicle_address fails validation, clearing");
-            self.vehicle_address = String::new();
-        }
-        let key_name_trimmed = self.key_name.trim().to_string();
-        if key_name_trimmed.len() > MAX_KEY_NAME_LEN || !KEY_NAME_RE.is_match(&key_name_trimmed) {
-            eprintln!("electric-eel: config.json key_name fails validation, resetting to default");
-            self.key_name = default.key_name;
-        } else {
-            self.key_name = key_name_trimmed;
         }
     }
 
@@ -597,16 +567,24 @@ fn prune_corrupt_backups(path: &Path) {
     }
 }
 
-/// Returns the parsed model if the inputs are acceptable, else a
-/// human-readable error. Shared by `Core::set_config_with_cover_actions` and
-/// unit tests.
+/// The `SetConfig` fields that need parsing, parsed.
+#[derive(Debug)]
+pub(crate) struct ValidConfig {
+    /// `None`: unset.
+    pub vin: Option<Vin>,
+    pub model: Model,
+    pub key_name: KeyName,
+}
+
+/// Parses the inputs if they are acceptable, else returns a human-readable
+/// error. Shared by `Core::set_config_with_cover_actions` and unit tests.
 pub(crate) fn validate_config(
     vin: &str,
     model: &str,
     key_name: &str,
     connect_timeout: i32,
     command_timeout: i32,
-) -> Result<Model, ConfigError> {
+) -> Result<ValidConfig, ConfigError> {
     if connect_timeout <= 0 || command_timeout <= 0 {
         return Err(ConfigError::PositiveTimeout);
     }
@@ -614,15 +592,21 @@ pub(crate) fn validate_config(
         return Err(ConfigError::MaxTimeout);
     }
     let vin = vin.trim();
-    if !vin.is_empty() && !VIN_RE.is_match(vin) {
-        return Err(ConfigError::InvalidVin);
-    }
+    let vin = if vin.is_empty() {
+        None
+    } else {
+        Some(vin.parse().map_err(|_| ConfigError::InvalidVin)?)
+    };
     let model = Model::parse(model)?;
-    let key_name = key_name.trim();
-    if key_name.len() > MAX_KEY_NAME_LEN || !KEY_NAME_RE.is_match(key_name) {
-        return Err(ConfigError::InvalidKeyName);
-    }
-    Ok(model)
+    let key_name = key_name
+        .trim()
+        .parse()
+        .map_err(|_| ConfigError::InvalidKeyName)?;
+    Ok(ValidConfig {
+        vin,
+        model,
+        key_name,
+    })
 }
 
 #[cfg(kani)]
@@ -950,16 +934,16 @@ mod tests {
 
         let cfg = Config {
             version: ConfigVersion::CURRENT,
-            vin: "5YJ3E1EA0PF000000".to_string(),
+            vin: Some(crate::ids::vin("5YJ3E1EA0PF000000")),
             model: Model::Auto,
-            key_name: "harbour-electric-eel".to_string(),
+            key_name: KeyName::default(),
             connect_timeout_sec: 20,
             command_timeout_sec: 5,
             vin_state: VinState::Paired,
             cover_left_action: Some(CoverAction::FlashLights),
             cover_right_action: Some(CoverAction::Unlock),
             vehicle_name: "Eel".to_string(),
-            vehicle_address: "C0:FF:EE:12:34:56".to_string(),
+            vehicle_address: Some(crate::ids::address("C0:FF:EE:12:34:56")),
             notification_enabled: true,
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
             phone_may_sleep: true,
@@ -969,7 +953,10 @@ mod tests {
         assert_eq!(restored.cover_left_action, cfg.cover_left_action);
         assert_eq!(restored.cover_right_action, cfg.cover_right_action);
         assert_eq!(restored.vehicle_name, "Eel");
-        assert_eq!(restored.vehicle_address, "C0:FF:EE:12:34:56");
+        assert_eq!(
+            restored.vehicle_address,
+            Some(crate::ids::address("C0:FF:EE:12:34:56"))
+        );
         assert!(restored.notification_enabled);
         assert_eq!(restored.notification_actions, cfg.notification_actions);
         assert!(restored.phone_may_sleep);
@@ -1013,7 +1000,7 @@ mod tests {
         let cfg = Config::load(&path).expect("load");
         let default = Config::default();
         assert_eq!(
-            cfg.vin, "",
+            cfg.vin, None,
             "invalid vin should be cleared, not smuggled through"
         );
         assert_eq!(
@@ -1050,7 +1037,8 @@ mod tests {
 
         let cfg = Config::load(&path).expect("load");
         assert_eq!(
-            cfg.vin, "5YJ3E1EA0PF000000",
+            cfg.vin,
+            Some(crate::ids::vin("5YJ3E1EA0PF000000")),
             "pre-existing VIN must survive loading an old config.json"
         );
         assert_eq!(
@@ -1058,7 +1046,7 @@ mod tests {
             Model::Auto,
             "missing model field should default to Auto, not reject the file"
         );
-        assert_eq!(cfg.key_name, "harbour-electric-eel");
+        assert_eq!(cfg.key_name.as_str(), "harbour-electric-eel");
         assert_eq!(cfg.connect_timeout_sec, 20);
         assert_eq!(cfg.command_timeout_sec, 5);
         assert_eq!(
@@ -1190,7 +1178,7 @@ mod tests {
                 );
                 fs::write(&path, json).unwrap();
                 let cfg = Config::load(&path).unwrap();
-                assert_eq!(cfg.vin, "5YJ3E1EA0PF000000");
+                assert_eq!(cfg.vin, Some(crate::ids::vin("5YJ3E1EA0PF000000")));
                 assert_eq!(cfg.vin_state, VinState::Paired);
                 assert_eq!(cfg.version, ConfigVersion::CURRENT);
                 assert_eq!(
@@ -1256,11 +1244,13 @@ mod tests {
         .unwrap();
         let cfg = Config::load(&path).expect("load");
         assert_eq!(
-            cfg.vin, "5YJ3E1EA0PF000000",
+            cfg.vin,
+            Some(crate::ids::vin("5YJ3E1EA0PF000000")),
             "VIN with surrounding spaces must load trimmed"
         );
         assert_eq!(
-            cfg.key_name, "mykey",
+            cfg.key_name.as_str(),
+            "mykey",
             "key_name with surrounding spaces must load trimmed"
         );
     }

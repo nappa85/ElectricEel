@@ -38,6 +38,8 @@ thiserror = "2"
 libc = "0.2"
 p256 = { version = "0.14", features = ["getrandom", "pem", "pkcs8"] }
 zeroize = "1"
+# Fixed-capacity strings for bounded identifiers (ids.rs).
+heapless = { version = "0.9", default-features = false }
 # zbus 6 has no blocking API: cpukeepalive drives each call with zbus::block_on
 # on its own thread, which also runs the connection (default-rt).
 zbus = { version = "6", default-features = false, features = ["default-rt"], optional = true }

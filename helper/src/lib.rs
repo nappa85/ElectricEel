@@ -15,6 +15,7 @@ pub mod core;
 mod cover_action;
 pub mod error;
 pub mod ffi;
+mod ids;
 pub mod keylog;
 mod keys;
 mod phone_key;

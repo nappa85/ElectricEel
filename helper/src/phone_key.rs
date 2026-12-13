@@ -1,4 +1,5 @@
 //! Pure application policy; no Go state machine or wall-clock comparisons.
+use crate::ids::Vin;
 use std::ops::Add;
 use std::time::{Duration, Instant};
 
@@ -157,18 +158,25 @@ impl<T> Default for AwayDeadline<T> {
 
 struct PendingAway<T> {
     deadline: T,
-    vin: String,
+    /// The session: VIN (`None`: unset) and generation.
+    vin: Option<Vin>,
     generation: u64,
 }
 
 impl<T: Moment> AwayDeadline<T> {
-    pub(crate) fn observe(&mut self, kind: PresenceEvent, vin: &str, generation: u64, now: T) {
+    pub(crate) fn observe(
+        &mut self,
+        kind: PresenceEvent,
+        vin: Option<Vin>,
+        generation: u64,
+        now: T,
+    ) {
         self.discard_other_session(vin, generation);
         match kind {
             PresenceEvent::Far if self.pending.is_none() => {
                 self.pending = Some(PendingAway {
                     deadline: now + Duration::from_secs(180),
-                    vin: vin.into(),
+                    vin,
                     generation,
                 });
             }
@@ -183,15 +191,17 @@ impl<T: Moment> AwayDeadline<T> {
         self.pending.as_ref().map(|away| away.deadline)
     }
 
-    pub(crate) fn take_due(&mut self, now: T, vin: &str, generation: u64) -> Option<String> {
+    /// Whether this session's departure is due; it is confirmed only once.
+    pub(crate) fn take_due(&mut self, now: T, vin: Option<Vin>, generation: u64) -> bool {
         self.discard_other_session(vin, generation);
         if self.deadline().is_some_and(|deadline| now >= deadline) {
-            return self.pending.take().map(|away| away.vin);
+            self.pending = None;
+            return true;
         }
-        None
+        false
     }
 
-    fn discard_other_session(&mut self, vin: &str, generation: u64) {
+    fn discard_other_session(&mut self, vin: Option<Vin>, generation: u64) {
         if self
             .pending
             .as_ref()
@@ -205,6 +215,14 @@ impl<T: Moment> AwayDeadline<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn car() -> Vin {
+        "5YJ3E1EA0PF000001".parse().unwrap()
+    }
+
+    fn other_car() -> Vin {
+        "5YJ3E1EA0PF000002".parse().unwrap()
+    }
     #[test]
     fn connected_link_survives_missing_advertisements_and_stale_target_cannot_reconnect() {
         let now = Instant::now();
@@ -309,36 +327,29 @@ mod tests {
     fn repeated_departures_keep_first_deadline_and_expire_only_once() {
         let now = Instant::now();
         let mut away = AwayDeadline::default();
-        away.observe(PresenceEvent::Far, "VIN", 1, now);
-        away.observe(PresenceEvent::Far, "VIN", 1, now + Duration::from_secs(120));
-        assert!(away
-            .take_due(now + Duration::from_secs(179), "VIN", 1)
-            .is_none());
-        assert_eq!(
-            away.take_due(now + Duration::from_secs(180), "VIN", 1),
-            Some("VIN".into())
+        away.observe(PresenceEvent::Far, Some(car()), 1, now);
+        away.observe(
+            PresenceEvent::Far,
+            Some(car()),
+            1,
+            now + Duration::from_secs(120),
         );
-        assert!(away
-            .take_due(now + Duration::from_secs(300), "VIN", 1)
-            .is_none());
+        assert!(!away.take_due(now + Duration::from_secs(179), Some(car()), 1));
+        assert!(away.take_due(now + Duration::from_secs(180), Some(car()), 1));
+        assert!(!away.take_due(now + Duration::from_secs(300), Some(car()), 1));
     }
 
     #[test]
     fn inside_at_deadline_cancels_and_next_departure_gets_a_fresh_timer() {
         let now = Instant::now();
         let mut away = AwayDeadline::default();
-        away.observe(PresenceEvent::Far, "VIN", 1, now);
+        away.observe(PresenceEvent::Far, Some(car()), 1, now);
         let later = now + Duration::from_secs(180);
-        away.observe(PresenceEvent::Inside, "VIN", 1, later);
-        assert!(away.take_due(later, "VIN", 1).is_none());
-        away.observe(PresenceEvent::Far, "VIN", 1, later);
-        assert!(away
-            .take_due(later + Duration::from_secs(179), "VIN", 1)
-            .is_none());
-        assert_eq!(
-            away.take_due(later + Duration::from_secs(180), "VIN", 1),
-            Some("VIN".into())
-        );
+        away.observe(PresenceEvent::Inside, Some(car()), 1, later);
+        assert!(!away.take_due(later, Some(car()), 1));
+        away.observe(PresenceEvent::Far, Some(car()), 1, later);
+        assert!(!away.take_due(later + Duration::from_secs(179), Some(car()), 1));
+        assert!(away.take_due(later + Duration::from_secs(180), Some(car()), 1));
     }
 
     #[test]
@@ -352,21 +363,21 @@ mod tests {
             PresenceEvent::Error,
         ] {
             let mut away = AwayDeadline::default();
-            away.observe(PresenceEvent::Far, "VIN", 1, now);
-            away.observe(kind, "VIN", 1, now);
-            assert_eq!(away.take_due(later, "VIN", 1), Some("VIN".into()));
+            away.observe(PresenceEvent::Far, Some(car()), 1, now);
+            away.observe(kind, Some(car()), 1, now);
+            assert!(away.take_due(later, Some(car()), 1));
         }
         for kind in [PresenceEvent::Stopped, PresenceEvent::Restarted] {
             let mut away = AwayDeadline::default();
-            away.observe(PresenceEvent::Far, "VIN", 1, now);
-            away.observe(kind, "VIN", 1, now);
-            assert!(away.take_due(later, "VIN", 1).is_none());
+            away.observe(PresenceEvent::Far, Some(car()), 1, now);
+            away.observe(kind, Some(car()), 1, now);
+            assert!(!away.take_due(later, Some(car()), 1));
         }
-        for (vin, generation) in [("OTHER", 1), ("VIN", 2)] {
+        for (vin, generation) in [(Some(other_car()), 1), (Some(car()), 2)] {
             let mut away = AwayDeadline::default();
-            away.observe(PresenceEvent::Far, "VIN", 1, now);
-            assert!(away.take_due(later, vin, generation).is_none());
-            assert!(away.take_due(later, "VIN", 1).is_none());
+            away.observe(PresenceEvent::Far, Some(car()), 1, now);
+            assert!(!away.take_due(later, vin, generation));
+            assert!(!away.take_due(later, Some(car()), 1));
         }
     }
 }

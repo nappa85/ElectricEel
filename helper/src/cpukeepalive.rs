@@ -411,7 +411,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF499999".to_string();
         let cfg = crate::config::Config {
-            vin: vin.clone(),
+            vin: Some(crate::ids::vin(&vin)),
             vin_state: crate::config::VinState::Paired,
             phone_may_sleep: true,
             ..crate::config::Config::default()
@@ -465,7 +465,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vin = format!("5YJ3E1EA0PF4{period:05}");
         let cfg = crate::config::Config {
-            vin: vin.clone(),
+            vin: Some(crate::ids::vin(&vin)),
             vin_state: crate::config::VinState::Paired,
             ..crate::config::Config::default()
         };

@@ -19,7 +19,7 @@ use crate::tesla_ble::fake;
 /// A core backed by the production `ProtocolClient` over the fake library.
 fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
     let cfg = Config {
-        vin: vin.into(),
+        vin: Some(crate::ids::vin(vin)),
         vin_state: state,
         ..Config::default()
     };
@@ -84,7 +84,14 @@ fn idle_session_survives_link_drops_while_phone_key_is_off() {
     let client = ProtocolClient::with_library(fake::library());
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
     let outcome = client
-        .run(crate::commands::Command::Honk, honk, vin, &key, 20, 5)
+        .run(
+            crate::commands::Command::Honk,
+            honk,
+            crate::ids::vin(vin),
+            &key,
+            20,
+            5,
+        )
         .unwrap();
     assert!(outcome.ok, "fake library command must succeed");
     assert!(client.is_alive());
@@ -260,7 +267,14 @@ fn cancel_does_not_wait_for_a_session_teardown() {
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
     assert!(
         client
-            .run(crate::commands::Command::Honk, honk, vin, &key, 20, 5)
+            .run(
+                crate::commands::Command::Honk,
+                honk,
+                crate::ids::vin(vin),
+                &key,
+                20,
+                5,
+            )
             .unwrap()
             .ok
     );

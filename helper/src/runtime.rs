@@ -341,12 +341,13 @@ impl PhoneState {
     }
 
     fn publish_due_away(&mut self, core: &Core, sink: &Notifications, now: Instant) {
-        if let Some(vin) = self
-            .away
-            .take_due(now, &core.vin(), core.session_generation())
-        {
+        let vin = core.vin();
+        if self.away.take_due(now, vin, core.session_generation()) {
             let kind = PresenceEvent::AwayConfirmed;
-            crate::keylog::log("presence", &format!("{kind} vin={vin}"));
+            crate::keylog::log(
+                "presence",
+                &format!("{kind} vin={}", vin.map_or_default(|vin| vin.to_string())),
+            );
             sink.send(&Notification::PhoneKeyEvent {
                 kind,
                 vin,
@@ -368,7 +369,7 @@ impl PhoneState {
             if *generation < core.session_generation() {
                 return false;
             }
-            self.away.observe(*kind, vin, *generation, Instant::now());
+            self.away.observe(*kind, *vin, *generation, Instant::now());
         }
         if let Notification::PhoneKeyState {
             active,
@@ -423,14 +424,11 @@ impl PhoneState {
     /// in `stopped`, i.e. whether the BLE executor must be woken.
     fn poll(&mut self, core: &Core, sink: &Notifications, stopped: &AtomicU64) -> bool {
         let mut stop_seen = false;
-        while let Some(mut event) = core.drain_phone_key_event() {
+        while let Some(event) = core.drain_phone_key_event() {
             if event.generation < core.session_generation() {
                 continue;
             }
             self.generation = event.generation;
-            if event.vin.is_empty() {
-                event.vin = core.vin();
-            }
             if event.kind == PresenceEvent::Stopped {
                 stopped.fetch_max(event.generation, Ordering::SeqCst);
                 stop_seen = true;
@@ -443,8 +441,12 @@ impl PhoneState {
                     format!("{} error={}", event.kind, event.error)
                 },
             );
-            self.away
-                .observe(event.kind, &event.vin, event.generation, Instant::now());
+            self.away.observe(
+                event.kind,
+                Some(event.vin),
+                event.generation,
+                Instant::now(),
+            );
             let (active, link, status) = match event.kind {
                 PresenceEvent::Near => (
                     Some(true),
@@ -496,7 +498,7 @@ impl PhoneState {
             };
             sink.send(&Notification::PhoneKeyEvent {
                 kind: event.kind,
-                vin: event.vin,
+                vin: Some(event.vin),
                 time,
                 error: event.error,
                 generation: event.generation,
@@ -947,7 +949,7 @@ mod tests {
     /// A core on the production protocol client over the fake Go library.
     fn fake_core(dir: &std::path::Path, vin: &str, state: crate::config::VinState) -> Core {
         crate::config::Config {
-            vin: vin.into(),
+            vin: Some(crate::ids::vin(vin)),
             vin_state: state,
             ..crate::config::Config::default()
         }
@@ -1144,7 +1146,7 @@ mod tests {
             (PresenceEvent::Stopped, false, "stopped", false),
         ] {
             client.emit_for_test(
-                vin,
+                crate::ids::vin(vin),
                 kind,
                 "diagnostic wording unrelated to state",
                 bluetooth_off,
@@ -1169,8 +1171,10 @@ mod tests {
             )),
         )
         .unwrap();
+        let vin = "5YJ3E1EA0PF200006";
+        core.set_config(vin, "", "phone", 20, 5).unwrap();
         core.protocol()
-            .emit_for_test("", PresenceEvent::Far, "", false);
+            .emit_for_test(crate::ids::vin(vin), PresenceEvent::Far, "", false);
         let (sender, receiver) = mpsc::channel();
         let sink = Notifications::default();
         let mut sender = Box::new(sender);
@@ -1194,7 +1198,7 @@ mod tests {
         phone.publish_due_away(&core, &sink, phone.away.deadline().unwrap());
         let event = receive(&receiver, "phone_key_event", Duration::from_secs(1));
         assert_eq!(event["kind"], "presence_away_confirmed");
-        assert_eq!(event["vin"], "");
+        assert_eq!(event["vin"], vin);
         assert_eq!(event["error"], "");
         assert!(event["time"].as_str().unwrap().ends_with('Z'));
         phone.publish_due_away(&core, &sink, Instant::now() + Duration::from_secs(360));

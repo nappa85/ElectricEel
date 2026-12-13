@@ -1,10 +1,7 @@
 //! Kani proofs for config validation and migration (see
-//! `docs/verification.md`). The regex-based checks (VIN, key name) are left
-//! to the unit tests: a regex engine is far beyond what a model checker can
-//! unroll.
-use super::{
-    normalize_notification_actions, valid_vehicle_address, ConfigVersion, MAX_NOTIFICATION_ACTIONS,
-};
+//! `docs/verification.md`). The typed fields (VIN, address, key name) are
+//! proved in `ids/proofs.rs`.
+use super::{normalize_notification_actions, ConfigVersion, MAX_NOTIFICATION_ACTIONS};
 use crate::cover_action::CoverAction;
 
 /// Every stored schema byte survives a load and save unchanged, and only a
@@ -56,33 +53,4 @@ fn notification_actions_keep_first_distinct_choices() {
     }
     assert_eq!(normalize_notification_actions(&output), output);
     kani::cover!(output.len() == MAX_NOTIFICATION_ACTIONS && len > MAX_NOTIFICATION_ACTIONS);
-}
-
-/// Longest address string checked: one byte past a valid address.
-const MAX_ADDRESS: usize = 18;
-
-/// `valid_vehicle_address` accepts exactly six `:`-separated octets of two
-/// uppercase hex digits each (`BlueZ`'s format), for every ASCII string up to
-/// `MAX_ADDRESS` bytes. (Non-ASCII bytes fail the same per-byte test as any
-/// other non-hex byte; decoding symbolic UTF-8 would only slow the proof.)
-#[kani::proof]
-#[kani::unwind(19)]
-fn vehicle_address_is_six_uppercase_hex_octets() {
-    let bytes: [u8; MAX_ADDRESS] = kani::any();
-    let len: usize = kani::any();
-    kani::assume(len <= MAX_ADDRESS && bytes.is_ascii());
-    let address = std::str::from_utf8(&bytes[..len]).unwrap();
-
-    // Specification: 3-byte groups "XY:", the last one without the colon.
-    let upper_hex = |c: u8| c.is_ascii_digit() || (b'A'..=b'F').contains(&c);
-    let mut well_formed = len == 17;
-    for octet in 0..6 {
-        let at = octet * 3;
-        well_formed &= at + 1 < len && upper_hex(bytes[at]) && upper_hex(bytes[at + 1]);
-        if octet < 5 {
-            well_formed &= at + 2 < len && bytes[at + 2] == b':';
-        }
-    }
-    assert_eq!(valid_vehicle_address(address), well_formed);
-    kani::cover!(valid_vehicle_address(address));
 }

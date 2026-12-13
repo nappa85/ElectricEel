@@ -3,6 +3,7 @@
 use crate::keys::PrivateKey;
 use crate::{
     commands::Command,
+    ids::{BtAddress, Vin},
     phone_key::{PresenceEvent, Proximity},
     tesla_ble::{self, Domain, ObservationKind, Operation, Session, Status, Value},
 };
@@ -22,7 +23,7 @@ use std::{
 #[derive(Clone, Debug)]
 pub(crate) struct SessionEvent {
     pub kind: PresenceEvent,
-    pub vin: String,
+    pub vin: Vin,
     pub time: String,
     pub error: String,
     /// The event was caused by the Bluetooth adapter being powered off.
@@ -117,22 +118,23 @@ fn enrollment_key(request: &Operation) -> Option<Vec<u8>> {
     }
 }
 
-type Slot = Option<(String, PrivateKey, Arc<Session>)>;
+type Slot = Option<(Vin, PrivateKey, Arc<Session>)>;
 
 /// A VIN and its vehicle's Bluetooth address.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct VehicleAddress {
-    pub vin: String,
-    pub address: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VehicleAddress {
+    pub vin: Vin,
+    pub address: BtAddress,
 }
 
 struct Inner {
     path: PathBuf,
     /// The configured VIN and its vehicle's Bluetooth address from
-    /// config.json (empty while unknown). The address is passed only to a
-    /// new Go session for that VIN, so the pending connect can start before
-    /// the vehicle is seen again; reports for any other VIN are ignored.
-    vehicle_address: Mutex<VehicleAddress>,
+    /// config.json (each `None` while unknown). The address is passed only
+    /// to a new Go session for that VIN, so the pending connect can start
+    /// before the vehicle is seen again; reports for any other VIN are
+    /// ignored.
+    vehicle_address: Mutex<(Option<Vin>, Option<BtAddress>)>,
     /// An address Go reported that differs from `vehicle_address`, with its
     /// VIN, for `Core` to save in config.json.
     reported_address: Mutex<Option<VehicleAddress>>,
@@ -194,7 +196,7 @@ impl ProtocolClient {
         Self {
             inner: Arc::new(Inner {
                 path,
-                vehicle_address: Mutex::new(VehicleAddress::default()),
+                vehicle_address: Mutex::new((None, None)),
                 reported_address: Mutex::new(None),
                 connects_by_address: AtomicBool::new(false),
                 wait_mode_changed: AtomicBool::new(false),
@@ -220,16 +222,14 @@ impl ProtocolClient {
             maintenance: Mutex::new(None),
         }
     }
-    /// The configured VIN and its saved vehicle address (empty: unknown),
+    /// The configured VIN and its saved vehicle address (`None`: unknown),
     /// for the next session. Call whenever the configured VIN changes.
-    pub fn set_vehicle_address(&self, vin: &str, address: &str) {
-        let mut current = self
+    pub(crate) fn set_vehicle_address(&self, vin: Option<Vin>, address: Option<BtAddress>) {
+        *self
             .inner
             .vehicle_address
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        vin.clone_into(&mut current.vin);
-        address.clone_into(&mut current.address);
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = (vin, address);
     }
     /// A newly reported vehicle address and its VIN, once.
     /// Whether the phone may sleep while the car is away: the Go session
@@ -241,7 +241,7 @@ impl ProtocolClient {
     pub fn take_wait_mode_changed(&self) -> bool {
         self.inner.wait_mode_changed.swap(false, Ordering::SeqCst)
     }
-    pub fn take_reported_address(&self) -> Option<VehicleAddress> {
+    pub(crate) fn take_reported_address(&self) -> Option<VehicleAddress> {
         self.inner
             .reported_address
             .lock()
@@ -249,14 +249,14 @@ impl ProtocolClient {
             .take()
     }
     /// Puts back a reported address `Core` could not save yet.
-    pub fn restore_reported_address(&self, reported: VehicleAddress) {
+    pub(crate) fn restore_reported_address(&self, reported: VehicleAddress) {
         self.inner
             .reported_address
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get_or_insert(reported);
     }
-    fn ensure(&self, vin: &str, key: &PrivateKey) -> Result<Arc<Session>, SessionError> {
+    fn ensure(&self, vin: Vin, key: &PrivateKey) -> Result<Arc<Session>, SessionError> {
         if self.inner.cancelled.load(Ordering::SeqCst) {
             return Err(SessionError::Cancelled);
         }
@@ -269,7 +269,7 @@ impl ProtocolClient {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some((old_vin, old_key, session)) = &*slot {
-                if old_vin == vin && old_key == key && !session.stopped() && !session.faulted() {
+                if *old_vin == vin && old_key == key && !session.stopped() && !session.faulted() {
                     return Ok(Arc::clone(session));
                 }
                 session.stop();
@@ -298,26 +298,31 @@ impl ProtocolClient {
             Arc::clone(library.as_ref().ok_or_else(|| failure("missing library"))?)
         };
         let scalar = key.scalar();
-        let address = {
-            let saved = self
-                .inner
-                .vehicle_address
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if saved.vin == vin {
-                saved.address.clone()
-            } else {
-                String::new()
-            }
+        let address = match *self
+            .inner
+            .vehicle_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            (Some(saved), Some(address)) if saved == vin => Some(address.to_text()),
+            _ => None,
         };
-        let session =
-            Arc::new(Session::new(library, vin, "", &scalar, address.as_bytes()).map_err(failure)?);
+        let session = Arc::new(
+            Session::new(
+                library,
+                vin.as_str(),
+                "",
+                &scalar,
+                address.as_ref().map_or(&[][..], |text| &text[..]),
+            )
+            .map_err(failure)?,
+        );
         *self
             .inner
             .session
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((vin.into(), key.clone(), Arc::clone(&session)));
+            Some((vin, key.clone(), Arc::clone(&session)));
         self.inner.connected.store(false, Ordering::SeqCst);
         let inner = Arc::clone(&self.inner);
         let session_for_worker = Arc::clone(&session);
@@ -409,7 +414,7 @@ impl ProtocolClient {
     }
     pub fn start_presence(
         &self,
-        vin: &str,
+        vin: Vin,
         key: &PrivateKey,
         connect: i32,
         command: i32,
@@ -432,7 +437,6 @@ impl ProtocolClient {
         // Drop a wake left over from an earlier stop.
         let _ = self.inner.controller_wait.try_recv();
         let inner = Arc::clone(&self.inner);
-        let vin = vin.to_string();
         let generation = self.generation();
         *self
             .controller
@@ -441,7 +445,7 @@ impl ProtocolClient {
             controller(
                 &inner,
                 &session,
-                &vin,
+                vin,
                 generation,
                 seconds(connect),
                 seconds(command),
@@ -485,7 +489,7 @@ impl ProtocolClient {
         &self,
         cmd: Command,
         operation: Operation,
-        vin: &str,
+        vin: Vin,
         key: &PrivateKey,
         connect: i32,
         command: i32,
@@ -535,7 +539,7 @@ impl ProtocolClient {
         &self,
         domain: Domain,
         operation: Operation,
-        vin: &str,
+        vin: Vin,
         key: &PrivateKey,
         connect: i32,
         command: i32,
@@ -586,7 +590,7 @@ impl ProtocolClient {
     pub fn pair(
         &self,
         public_key: &Path,
-        vin: &str,
+        vin: Vin,
         key: &PrivateKey,
         connect: i32,
         command: i32,
@@ -608,7 +612,7 @@ impl ProtocolClient {
         &self,
         request: Operation,
         public: &[u8],
-        vin: &str,
+        vin: Vin,
         key: &PrivateKey,
         connect: i32,
         command: i32,
@@ -710,7 +714,7 @@ impl Drop for ProtocolClient {
 }
 fn emit(
     inner: &Inner,
-    vin: &str,
+    vin: Vin,
     generation: u64,
     kind: PresenceEvent,
     error: &str,
@@ -718,7 +722,7 @@ fn emit(
 ) {
     let event = SessionEvent {
         kind,
-        vin: vin.into(),
+        vin,
         time: crate::keylog::utc_stamp(),
         error: error.into(),
         bluetooth_off: status == Status::BluetoothOff,
@@ -752,30 +756,27 @@ fn emit(
 /// Records an address Go reported for `Core` to save, and uses it for the
 /// next session at once. A report from a session for another VIN than the
 /// configured one (a session still running across a VIN change) is ignored.
-fn report_address(inner: &Inner, vin: &str, payload: &[u8]) {
-    let Ok(address) = std::str::from_utf8(payload) else {
+fn report_address(inner: &Inner, vin: Vin, payload: &[u8]) {
+    let Some(address) = std::str::from_utf8(payload)
+        .ok()
+        .and_then(|text| text.parse::<BtAddress>().ok())
+    else {
         return;
     };
-    if !crate::config::valid_vehicle_address(address) {
-        return;
-    }
     {
         let mut current = inner
             .vehicle_address
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if current.vin != vin || current.address == address {
+        if current.0 != Some(vin) || current.1 == Some(address) {
             return;
         }
-        address.clone_into(&mut current.address);
+        current.1 = Some(address);
     }
     *inner
         .reported_address
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(VehicleAddress {
-        vin: vin.to_string(),
-        address: address.to_string(),
-    });
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(VehicleAddress { vin, address });
     let _ = inner.ready.try_send(());
 }
 
@@ -783,7 +784,7 @@ fn report_address(inner: &Inner, vin: &str, payload: &[u8]) {
 fn controller(
     inner: &Arc<Inner>,
     session: &Arc<Session>,
-    vin: &str,
+    vin: Vin,
     generation: u64,
     connect: Duration,
     command: Duration,
@@ -1127,7 +1128,7 @@ impl ProtocolClient {
     /// Test-only: publish a phone-key event as the controller would.
     pub(crate) fn emit_for_test(
         &self,
-        vin: &str,
+        vin: Vin,
         kind: PresenceEvent,
         error: &str,
         bluetooth_off: bool,
@@ -1153,19 +1154,23 @@ mod tests {
 
     #[test]
     fn reported_vehicle_address_is_kept_once_and_validated() {
-        let vin = "5YJ3E1EA7KF000001";
+        let vin = crate::ids::vin("5YJ3E1EA7KF000001");
         let reported = |address: &str| VehicleAddress {
-            vin: vin.into(),
-            address: address.into(),
+            vin,
+            address: crate::ids::address(address),
         };
         let client = ProtocolClient::new(PathBuf::from("/unused"));
-        client.set_vehicle_address(vin, "C0:FF:EE:12:34:56");
+        client.set_vehicle_address(Some(vin), Some(crate::ids::address("C0:FF:EE:12:34:56")));
         report_address(&client.inner, vin, b"not an address");
         assert_eq!(client.take_reported_address(), None);
         report_address(&client.inner, vin, b"C0:FF:EE:12:34:56");
         assert_eq!(client.take_reported_address(), None, "unchanged address");
         // A session still running for the previous car after a VIN change.
-        report_address(&client.inner, "5YJ3E1EA7KF000002", b"C0:FF:EE:12:34:58");
+        report_address(
+            &client.inner,
+            crate::ids::vin("5YJ3E1EA7KF000002"),
+            b"C0:FF:EE:12:34:58",
+        );
         assert_eq!(client.take_reported_address(), None, "another VIN");
         report_address(&client.inner, vin, b"C0:FF:EE:12:34:57");
         assert_eq!(
@@ -1177,7 +1182,7 @@ mod tests {
         assert!(client.take_reported_address().is_some(), "put back");
         assert_eq!(
             *client.inner.vehicle_address.lock().unwrap(),
-            reported("C0:FF:EE:12:34:57")
+            (Some(vin), Some(crate::ids::address("C0:FF:EE:12:34:57")))
         );
     }
 
@@ -1229,11 +1234,18 @@ mod tests {
     fn terminal_state_is_not_lost_in_an_observation_storm() {
         let client = ProtocolClient::new(PathBuf::from("/unused"));
         for _ in 0..200 {
-            emit(&client.inner, "V", 1, PresenceEvent::AuthOk, "", Status::Ok);
+            emit(
+                &client.inner,
+                crate::ids::vin("5YJ3E1EA7KF000009"),
+                1,
+                PresenceEvent::AuthOk,
+                "",
+                Status::Ok,
+            );
         }
         emit(
             &client.inner,
-            "V",
+            crate::ids::vin("5YJ3E1EA7KF000009"),
             1,
             PresenceEvent::Stopped,
             "bug",
@@ -1242,7 +1254,7 @@ mod tests {
         for _ in 0..200 {
             emit(
                 &client.inner,
-                "V",
+                crate::ids::vin("5YJ3E1EA7KF000009"),
                 1,
                 PresenceEvent::Error,
                 "radio",
@@ -1264,7 +1276,13 @@ mod tests {
         crate::keys::write_legacy_files(&other_private, &other_public);
         let client = ProtocolClient::new(PathBuf::from("/must-not-load"));
         let error = client
-            .pair(&other_public, "5YJ3E1EA7KF000001", &key, 20, 5)
+            .pair(
+                &other_public,
+                crate::ids::vin("5YJ3E1EA7KF000001"),
+                &key,
+                20,
+                5,
+            )
             .err()
             .unwrap();
         assert!(error.to_string().contains("does not match"));
@@ -1280,7 +1298,9 @@ mod tests {
         let private = directory.path().join("private_key.pem");
         let public = directory.path().join("public_key.pem");
         let key = crate::keys::write_legacy_files(&private, &public);
-        let session = client.ensure("5YJ3E1EA7KF000001", &key).unwrap();
+        let session = client
+            .ensure(crate::ids::vin("5YJ3E1EA7KF000001"), &key)
+            .unwrap();
         let result = execute(&session, Operation::PublicKey, Duration::from_secs(1)).unwrap();
         assert_eq!(result.status, Status::Ok);
         assert_eq!(result.payload, crate::keys::public_bytes(&public).unwrap());

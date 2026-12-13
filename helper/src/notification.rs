@@ -27,7 +27,9 @@ pub(crate) enum Notification {
     },
     PhoneKeyEvent {
         kind: crate::phone_key::PresenceEvent,
-        vin: String,
+        /// `""` while no VIN is configured.
+        #[serde(serialize_with = "crate::ids::or_empty")]
+        vin: Option<crate::ids::Vin>,
         time: String,
         error: String,
         // Session identity is internal routing metadata, not a public D-Bus arg.
@@ -66,9 +68,10 @@ pub(crate) enum Notification {
         error: String,
     },
     ConfigLoaded {
-        vin: String,
+        #[serde(serialize_with = "crate::ids::or_empty")]
+        vin: Option<crate::ids::Vin>,
         model: crate::config::Model,
-        key_name: String,
+        key_name: crate::ids::KeyName,
         connect_timeout_sec: i32,
         command_timeout_sec: i32,
         has_key: bool,
@@ -119,7 +122,7 @@ mod tests {
     fn wire_tags_fields_and_private_metadata_match_qt_contract() {
         let event = Notification::PhoneKeyEvent {
             kind: crate::phone_key::PresenceEvent::AwayConfirmed,
-            vin: "VIN".into(),
+            vin: Some(crate::ids::vin("5YJ3E1EA0PF000001")),
             time: "TIME".into(),
             error: String::new(),
             generation: 42,
@@ -128,7 +131,7 @@ mod tests {
             serde_json::to_value(event).unwrap(),
             json!({
                 "type":"phone_key_event", "kind":"presence_away_confirmed",
-                "vin":"VIN", "time":"TIME", "error":""
+                "vin":"5YJ3E1EA0PF000001", "time":"TIME", "error":""
             })
         );
         let state = Notification::PhoneKeyState {

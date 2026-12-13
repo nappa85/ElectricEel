@@ -547,13 +547,12 @@
       <translation>सेटिंग्ज</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="491" />
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="336" />
       <source>Refresh</source>
       <translation>रिफ्रेश</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="495" />
+      <location filename="../qml/pages/FirstPage.qml" line="491" />
       <source>Refresh Status</source>
       <translation>स्थिती रिफ्रेश करा</translation>
     </message>
@@ -737,273 +736,258 @@
       <translation>गोठवण लोड होत आहे...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="165" />
+      <location filename="../qml/pages/SettingsPage.qml" line="161" />
       <source>Key on file</source>
       <translation>चावी आहे</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="165" />
+      <location filename="../qml/pages/SettingsPage.qml" line="161" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>अजून चावी नाही – मुख्य मेनूतून वाहन जोडा वापरा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="173" />
+      <location filename="../qml/pages/SettingsPage.qml" line="169" />
       <source>Saved</source>
       <translation>सेव्ह झाले</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="173" />
+      <location filename="../qml/pages/SettingsPage.qml" line="169" />
       <source>Save failed: %1</source>
       <translation>सेव्ह अयशस्वी: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="200" />
+      <location filename="../qml/pages/SettingsPage.qml" line="196" />
       <source>Done</source>
       <translation>झाले</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="210" />
+      <location filename="../qml/pages/SettingsPage.qml" line="206" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>%1 येथे निर्यात केले. Automagic मध्ये हे फोल्डर निवडण्यासाठी States → Import वापरा, नंतर Reload Daemon निवडा.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="211" />
+      <location filename="../qml/pages/SettingsPage.qml" line="207" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic निर्यात अयशस्वी: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="233" />
+      <location filename="../qml/pages/SettingsPage.qml" line="229" />
       <source>Settings</source>
       <translation>सेटिंग्ज</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="257" />
+      <location filename="../qml/pages/SettingsPage.qml" line="253" />
       <source>Vehicle VIN</source>
       <translation>वाहन VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="262" />
+      <location filename="../qml/pages/SettingsPage.qml" line="258" />
       <source>17-character VIN</source>
       <translation>17-अक्षरी VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="282" />
+      <location filename="../qml/pages/SettingsPage.qml" line="278" />
       <source>Front-page car model</source>
       <translation>पहिल्या पेजवर कार मॉडेल</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="283" />
+      <location filename="../qml/pages/SettingsPage.qml" line="279" />
       <source>Auto selects the model from the VIN</source>
       <translation>VINवरून मॉडेल ऑटो निवडते</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="299" />
+      <location filename="../qml/pages/SettingsPage.qml" line="295" />
       <source>Key name</source>
       <translation>चावीचे नाव</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="296" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="310" />
+      <location filename="../qml/pages/SettingsPage.qml" line="306" />
       <source>Connect timeout</source>
       <translation>कनेक्ट कालमर्यादा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="317" />
-      <location filename="../qml/pages/SettingsPage.qml" line="331" />
+      <location filename="../qml/pages/SettingsPage.qml" line="313" />
+      <location filename="../qml/pages/SettingsPage.qml" line="327" />
       <source>%1 s</source>
       <translation>%1 सेकंद</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="327" />
+      <location filename="../qml/pages/SettingsPage.qml" line="323" />
       <source>Command timeout</source>
       <translation>आदेश कालमर्यादा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="348" />
+      <location filename="../qml/pages/SettingsPage.qml" line="344" />
       <source>Cover actions</source>
       <translation>कव्हर कृती</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="353" />
+      <location filename="../qml/pages/SettingsPage.qml" line="349" />
       <source>Left action</source>
       <translation>डावी कृती</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="371" />
+      <location filename="../qml/pages/SettingsPage.qml" line="367" />
       <source>Right action</source>
       <translation>उजवी कृती</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="386" />
+      <location filename="../qml/pages/SettingsPage.qml" line="382" />
       <source>Car name</source>
       <translation>गाडीचे नाव</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="391" />
+      <location filename="../qml/pages/SettingsPage.qml" line="387" />
       <source>Name shown in the car</source>
       <translation>गाडीत दिसणारे नाव</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="392" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
       <source>Not read from the car yet</source>
       <translation>अद्याप गाडीतून वाचले नाही</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="400" />
       <source>Read from car</source>
       <translation>गाडीतून वाचा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="408" />
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
       <source>Reading name...</source>
       <translation>नाव वाचत आहे...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="412" />
+      <location filename="../qml/pages/SettingsPage.qml" line="408" />
       <source>Rename car</source>
       <translation>गाडीचे नाव बदला</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="420" />
+      <location filename="../qml/pages/SettingsPage.qml" line="416" />
       <source>Renaming car...</source>
       <translation>गाडीचे नाव बदलत आहे...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="433" />
+      <location filename="../qml/pages/SettingsPage.qml" line="429" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>गाडी जागी असताना Bluetooth द्वारे वाचले जाते. नाव बदलल्याने गाडीत आणि Tesla अ‍ॅपमध्ये नाव बदलते.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="436" />
+      <location filename="../qml/pages/SettingsPage.qml" line="432" />
       <source>Phone key</source>
       <translation>फोन चावी</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="441" />
-      <source>Keep phone awake</source>
-      <translation>फोन जागा ठेवा</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="436" />
+      <source>Let the phone sleep while the car is away</source>
+      <translation>गाडी दूर असताना फोनला झोपू द्या</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="445" />
-      <source>The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost.</source>
-      <translation>फोन चावी चालू असताना फोन कधीही स्लीपमध्ये जात नाही. हँडल ओढताच कार अनलॉक होते, पण बॅटरीचा वापर सर्वाधिक असतो.</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="442" />
+      <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
+      <translation>गाडी रेंजमध्ये येईपर्यंत फोन झोपलेला राहतो: गाडीचे Bluetooth कनेक्शन त्याला जागे करते, आणि हँडल ओढल्यावर गाडी अनलॉक होते. बंद: फोन चावी चालू असेपर्यंत फोन जागा राहतो, खूप जास्त बॅटरी खर्चासह.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="446" />
-      <source>The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once.</source>
-      <translation>कार रेंजबाहेर असताना फोन स्लीपमध्ये राहतो आणि दर 30 सेकंदांनी कार शोधतो. कारजवळ जाताना अनलॉक होण्यास अर्धा मिनिटापर्यंत लागू शकतो; कार रेंजमध्ये असताना ती लगेच अनलॉक होते.</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="443" />
+      <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
+      <translation>Bluetooth प्रायोगिक मोड आवश्यक आहे (खाली). तो चालू होईपर्यंत, फोन चावी चालू असताना फोन जागा राहतो, जेणेकरून तो गाडी शोधू शकेल.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="447" />
-      <source>The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.</source>
-      <translation>फोन नेहमीप्रमाणे स्लीपमध्ये जातो. फोन पुढे कधी जागा होतो त्यानुसार कार अनलॉक होण्यास एक मिनिट किंवा अधिक लागू शकतो.</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="456" />
+      <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
+      <translation>Bluetooth प्रायोगिक मोड बंद आहे: फोनला गाडीसाठी स्कॅन करावे लागते, त्यामुळे फोन चावी चालू असताना तो जागा राहतो. त्याला झोपू देण्यासाठी आणि गाडीची वाट पाहू देण्यासाठी, हे एकदा root (devel-su) म्हणून चालवा, नंतर ElectricEel पुन्हा उघडा. हे Bluetooth पुन्हा सुरू करते, आणि इतर प्रायोगिक BlueZ वैशिष्ट्येही लोड करू शकते.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="451" />
-      <source>Always</source>
-      <translation>नेहमी</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="466" />
+      <source>To turn it off, run this as root (devel-su).</source>
+      <translation>ते बंद करण्यासाठी, हे root (devel-su) म्हणून चालवा.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="452" />
-      <source>Battery saver</source>
-      <translation>बॅटरी बचत</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="488" />
+      <source>Copied</source>
+      <translation>कॉपी झाले</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="453" />
-      <source>Never</source>
-      <translation>कधीच नाही</translation>
+      <location filename="../qml/pages/SettingsPage.qml" line="488" />
+      <source>Copy command</source>
+      <translation>आदेश कॉपी करा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="465" />
+      <location filename="../qml/pages/SettingsPage.qml" line="455" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Bluetooth प्रायोगिक मोड चालू आहे: गाडी दूर असताना फोन स्कॅन न करता तिची वाट पाहतो, त्यामुळे जवळची इतर Bluetooth उपकरणे त्याला जागे करत नाहीत.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="466" />
-      <source>Bluetooth experimental mode is off: the phone scans for the car, and every Bluetooth device nearby wakes it. To let it wait for the car without scanning, run this once as root (devel-su). It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
-      <translation>Bluetooth प्रायोगिक मोड बंद आहे: फोन गाडीसाठी स्कॅन करतो, आणि जवळचे प्रत्येक Bluetooth उपकरण त्याला जागे करते. स्कॅन न करता गाडीची वाट पाहू देण्यासाठी, हे एकदा root म्हणून चालवा (devel-su). हे Bluetooth पुन्हा सुरू करते, आणि इतर प्रायोगिक BlueZ वैशिष्ट्येही चालू करू शकते.</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="478" />
-      <source>To turn it off, run this as root (devel-su). Tap and hold to copy</source>
-      <translation>ते बंद करण्यासाठी, हे root म्हणून चालवा (devel-su). कॉपी करण्यासाठी टॅप करून धरून ठेवा</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="479" />
-      <source>Tap and hold to copy</source>
-      <translation>कॉपी करण्यासाठी टॅप करून धरून ठेवा</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="482" />
+      <location filename="../qml/pages/SettingsPage.qml" line="495" />
       <source>Status notification</source>
       <translation>स्थिती सूचना</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="486" />
+      <location filename="../qml/pages/SettingsPage.qml" line="499" />
       <source>Show status notification</source>
       <translation>स्थिती सूचना दाखवा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="487" />
+      <location filename="../qml/pages/SettingsPage.qml" line="500" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>इव्हेंट्स दृश्यात कनेक्शन, बॅटरी आणि चार्जिंग स्थिती तसेच झटपट कृतींसह एक शांत सूचना. ElectricEel चालू असताना उपलब्ध.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="497" />
+      <location filename="../qml/pages/SettingsPage.qml" line="510" />
       <source>Quick action %1</source>
       <translation>झटपट कृती %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="502" />
+      <location filename="../qml/pages/SettingsPage.qml" line="515" />
       <source>None</source>
       <translation>काहीही नाही</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="511" />
+      <location filename="../qml/pages/SettingsPage.qml" line="524" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="520" />
+      <location filename="../qml/pages/SettingsPage.qml" line="533" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>हॉटस्पॉट फ्लो दस्तऐवजांमध्ये निर्यात करा, नंतर ते Automagic मध्ये आयात करा. Automagic, presence_inside वर हॉटस्पॉट सुरू करते आणि presence_away_confirmed वर बंद करते. presence_inside आधी न आल्यास ElectricEel, presence_far नंतर 3 मिनिटांनी दुसरी घटना पाठवते; वारंवार येणाऱ्या presence_far घटना टाइमर पुन्हा सुरू करत नाहीत. ElectricEel चालू राहणे आवश्यक आहे.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="525" />
+      <location filename="../qml/pages/SettingsPage.qml" line="538" />
       <source>Export Automagic flows</source>
       <translation>Automagic फ्लो निर्यात करा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="528" />
+      <location filename="../qml/pages/SettingsPage.qml" line="541" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic फ्लो निर्यात होत आहेत...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="540" />
+      <location filename="../qml/pages/SettingsPage.qml" line="553" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>आधीच्या आवृत्तीत Automagic फ्लो जोडा वापरले असल्यास, हे प्रीसेट आयात करण्यापूर्वी त्याचे जुने हॉटस्पॉट फ्लो अक्षम करा. Automagic आयात करताना समान ID मधील संघर्ष सोडवू देते. तुमच्या स्वतःच्या फ्लोसाठी अतिरिक्त ट्रिगर देखील आहेत, जसे की ॲप सुरू करणे.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="545" />
+      <location filename="../qml/pages/SettingsPage.qml" line="558" />
       <source>Save</source>
       <translation>सेव्ह करा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="559" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>Pairing &amp; Keys</source>
       <translation>जोडणी व चाव्या</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="563" />
+      <location filename="../qml/pages/SettingsPage.qml" line="576" />
       <source>About</source>
       <translation>विषयी</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="572" />
+      <location filename="../qml/pages/SettingsPage.qml" line="585" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>अ‍ॅप: ElectricEel %1   |   कोर: %2</translation>
     </message>

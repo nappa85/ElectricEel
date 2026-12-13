@@ -12,9 +12,11 @@ phone talks to the car directly over Bluetooth Low Energy.
   updates, keys and diagnostics — the same groups as the Tesla app.
 - Phone key: after pairing, the car unlocks on handle-pull and lets you
   drive, like a Tesla phone key. Nothing unlocks or locks by itself.
-  Settings → Keep phone awake trades unlock speed for battery: Always
-  (instant), Battery saver (sleeps while the car is away, unlock within
-  about 30 s of walking up) or Never.
+  While the phone key is on, the phone stays awake so it can find the car.
+  With Bluetooth experimental mode enabled (one root command, shown in
+  Settings → Phone key), Settings → "Let the phone sleep while the car is
+  away" lets it sleep instead: the car's Bluetooth connection wakes it when
+  you walk up.
 - Share destinations to the car navigation: from any Sailfish app via
   Share, or copy-paste (including from Android apps) into Send
   Destination. Coordinates navigate exactly; addresses are resolved by

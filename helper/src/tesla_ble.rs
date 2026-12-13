@@ -108,6 +108,9 @@ pub enum ObservationKind {
     /// The vehicle's public Bluetooth address, to pass back in the next
     /// session's config.
     VehicleAddress = 7,
+    /// `value` 1: bluetoothd offers `ConnectDevice`, so the phone may sleep
+    /// while the car is away; 0: it must stay awake to find the car.
+    ConnectByAddress = 8,
 }
 
 #[derive(Debug, Clone)]
@@ -920,6 +923,23 @@ pub(crate) mod fake {
     /// Deliver one raw observation to every live session of this VIN.
     pub(crate) fn observe(vin: &str, event: ObservationKind, status: u32) {
         observe_target(vin, event, status, 0, 0);
+    }
+
+    /// Deliver an observation carrying a `value` (e.g. `ConnectByAddress`).
+    pub(crate) fn observe_value(vin: &str, event: ObservationKind, value: u32) {
+        let handles: Vec<u64> = LIVE
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, live)| live.vin == vin && !live.stopped)
+            .map(|(handle, _)| *handle)
+            .collect();
+        for handle in handles {
+            let mut observation = message(CallbackKind::Observation, handle);
+            observation.event = event as u32;
+            observation.value = value;
+            deliver(handle, &observation);
+        }
     }
 
     /// Deliver an observation carrying a discovery target and RSSI.

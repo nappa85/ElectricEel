@@ -51,7 +51,8 @@ enum ee_command {
 enum ee_observation {
     EE_ADVERTISEMENT=1, EE_DISCONNECTED, EE_AUTHENTICATED, EE_AUTH_FAILED,
     EE_WATCH_FAILED, EE_LOG,
-    EE_VEHICLE_ADDRESS /* payload: "AA:BB:CC:DD:EE:FF", for the next ee_config */
+    EE_VEHICLE_ADDRESS, /* payload: "AA:BB:CC:DD:EE:FF", for the next ee_config */
+    EE_CONNECT_BY_ADDRESS /* value 1: bluetoothd offers ConnectDevice, the phone may sleep */
 };
 enum ee_notification { EE_COMPLETE = 1, EE_DIAGNOSTIC = 2, EE_STOPPED = 3, EE_OBSERVATION = 4 };
 

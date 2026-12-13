@@ -14,7 +14,7 @@
 # 1-second loop), which interrupts and wakeup sources fired across each resume,
 # Bluetooth interrupt/wakeup-source counters, MCE display/suspend signals, the
 # system journal, kernel log, HCI traffic (if btmon exists), ElectricEel's
-# Keep phone awake setting and whether the app is running. It takes no
+# "Let the phone sleep" setting and whether the app is running. It takes no
 # wakelock and does not keep the phone awake.
 #
 # See wake-field-test.md for the walk protocol.
@@ -45,12 +45,15 @@ find_config() {
     find "$UHOME/.config" "$UHOME/.local/share" -path '*electric*' -name config.json 2>/dev/null | head -n 1
 }
 
-keepalive_mode() {
+# "Let the phone sleep while the car is away": phone_may_sleep in config.json
+# (true/false); builds before 0.4.0-10 wrote cpu_keepalive "never" instead.
+phone_may_sleep() {
     [ -n "$CONFIG" ] && [ -f "$CONFIG" ] || CONFIG=$(find_config)
     local f=$CONFIG
     [ -n "$f" ] || { echo "config-not-found"; return; }
-    local v; v=$(grep -o '"cpu_keepalive" *: *"[a-z_]*"' "$f" | sed 's/.*"\([a-z_]*\)"$/\1/')
-    echo "${v:-always(default)}"
+    local v; v=$(grep -o '"phone_may_sleep" *: *[a-z]*' "$f" | sed 's/.*: *//')
+    [ -n "$v" ] || { grep -q '"cpu_keepalive" *: *"never"' "$f" && v=true; }
+    echo "${v:-false}"
 }
 
 app_running() { pgrep -f harbour-electric-eel >/dev/null && echo yes || echo no; }
@@ -184,8 +187,8 @@ preflight() {
         else echo "  FAIL Adapter1.ConnectDevice missing: bluetoothd is not running with -E"; ok=0; fi
     else
         [ "$(app_running)" = yes ] || { echo "  FAIL open ElectricEel first"; ok=0; }
-        echo "Keep phone awake: $(keepalive_mode)  (config: $(find_config))"
-        [ "$(keepalive_mode)" = never ] || { echo "  FAIL set ElectricEel -> Settings -> Keep phone awake -> Never"; ok=0; }
+        echo "Let the phone sleep: $(phone_may_sleep)  (config: $(find_config))"
+        [ "$(phone_may_sleep)" = true ] || { echo "  FAIL turn on ElectricEel -> Settings -> Let the phone sleep while the car is away"; ok=0; }
     fi
     echo "Bluetooth adapter powered: $(tmo 5 dbus-send --system --print-reply --dest=org.bluez "${hci:-/org/bluez/hci0}" \
         org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Powered 2>/dev/null |
@@ -226,7 +229,7 @@ sampler() {
     CONFIG=$(find_config)
     start=$(date +%s); prev=$start; last_beat=$start
     local mode app susp pol
-    mode=$(keepalive_mode); app=$(app_running); susp=$(suspend_success); pol=$(suspend_policy)
+    mode=$(phone_may_sleep); app=$(app_running); susp=$(suspend_success); pol=$(suspend_policy)
     snap_int > "$W/int.prev"; snap_ws > "$W/ws.prev"
     echo "$(ts) START keepawake=$mode app=$app suspends=$susp policy=$pol" >> "$L"
     while :; do
@@ -253,8 +256,8 @@ sampler() {
         [ "$s" != "$susp" ] && [ $gap -lt 4 ] && echo "$(ts) suspend count $susp -> $s (short suspend, under 4 s)" >> "$L"
         susp=$s
         local m a p
-        m=$(keepalive_mode); a=$(app_running)
-        [ "$m" != "$mode" ] && echo "$(ts) SETTING Keep phone awake: $mode -> $m" >> "$L"; mode=$m
+        m=$(phone_may_sleep); a=$(app_running)
+        [ "$m" != "$mode" ] && echo "$(ts) SETTING phone_may_sleep: $mode -> $m" >> "$L"; mode=$m
         [ "$a" != "$app" ] && echo "$(ts) APP running: $app -> $a" >> "$L"; app=$a
         if [ $((now - last_beat)) -ge 60 ]; then
             p=$(suspend_policy)
@@ -318,7 +321,7 @@ cmd_status() {
     echo "Running for $(( ($(date +%s) - $(cat "$STATE/start")) / 60 )) min, recording to $D"
     echo "Kernel suspends since start: $s0 -> $s1"
     echo "Resumes seen by the recorder: $resumes"
-    echo "Keep phone awake: $(keepalive_mode)   ElectricEel running: $(app_running)   MCE suspend policy: $(suspend_policy)"
+    echo "phone_may_sleep: $(phone_may_sleep)   ElectricEel running: $(app_running)   MCE suspend policy: $(suspend_policy)"
     local pid alive=0 dead=""
     for pid in "$STATE"/*.pid; do
         kill -0 "$(cat "$pid")" 2>/dev/null && alive=$((alive+1)) || dead="$dead $(basename "$pid" .pid)"

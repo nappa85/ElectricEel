@@ -66,7 +66,7 @@ type Value struct {
 }
 
 type Observation struct {
-	Kind    uint32 // 1 advertisement, 2 disconnected, 3 authenticated, 4 auth failure, 5 watch failure, 6 log, 7 vehicle address
+	Kind    uint32 // 1 advertisement, 2 disconnected, 3 authenticated, 4 auth failure, 5 watch failure, 6 log, 7 vehicle address, 8 connect by address (Value 1/0)
 	Target  uint64
 	RSSI    int32
 	Value   uint32

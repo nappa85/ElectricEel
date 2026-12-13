@@ -15,8 +15,8 @@ About 2 minutes at the car, in two short visits.
 ## At the desk
 
 1. Install the build under test, close ElectricEel fully and reopen it
-   (answer the unlock prompt after a reboot). Settings → **Keep phone awake →
-   Never**. Leave ElectricEel open for the whole test (background is fine).
+   (answer the unlock prompt after a reboot). Settings → turn on **Let the phone sleep
+   while the car is away** (needs Bluetooth experimental mode). Leave ElectricEel open for the whole test (background is fine).
 2. Charger and USB unplugged.
 3. Copy `docs/wake-field-test.sh` from the same source tree to the phone and
    start the recorder:

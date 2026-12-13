@@ -127,10 +127,10 @@ pub(crate) enum Request {
         enabled: bool,
         actions: Vec<crate::cover_action::CoverAction>,
     },
-    /// Sets whether the phone key keeps the phone awake: `always`,
-    /// `battery_saver` or `never`. Takes effect immediately.
-    SetCpuKeepalive {
-        mode: String,
+    /// Sets whether the phone may sleep while the car is away (honoured
+    /// only with bluetoothd's `ConnectDevice`). Takes effect immediately.
+    SetPhoneMaySleep {
+        enabled: bool,
     },
     GetConfig,
     ExportAutomagic {
@@ -858,13 +858,11 @@ fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut Pho
             // Success or not, show what is actually saved.
             dispatch(core, Request::GetConfig, sink, phone);
         }
-        Request::SetCpuKeepalive { mode } => {
-            let result = crate::config::CpuKeepAlive::parse(&mode)
-                .and_then(|mode| core.set_cpu_keepalive(mode).map_err(|e| e.to_string()));
-            match result {
-                Ok(()) => crate::keylog::log("core", &format!("cpu_keepalive set to {mode}")),
+        Request::SetPhoneMaySleep { enabled } => {
+            match core.set_phone_may_sleep(enabled) {
+                Ok(()) => crate::keylog::log("core", &format!("phone_may_sleep set to {enabled}")),
                 Err(error) => {
-                    crate::keylog::log("core", &format!("cpu_keepalive not saved: {error}"));
+                    crate::keylog::log("core", &format!("phone_may_sleep not saved: {error}"));
                 }
             }
             // Success or not, show what is actually saved.
@@ -888,7 +886,7 @@ fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut Pho
                 vehicle_name: core.vehicle_name(),
                 notification_enabled,
                 notification_actions,
-                cpu_keepalive: core.cpu_keepalive().as_str(),
+                phone_may_sleep: core.phone_may_sleep(),
             });
         }
         Request::PreviewDestination { request_id, text } => {
@@ -974,24 +972,24 @@ mod tests {
     }
 
     #[test]
-    fn set_cpu_keepalive_accepts_the_qt_client_payload_and_persists() {
-        // Exactly what TeslaClient::setCpuKeepAlive submits.
+    fn set_phone_may_sleep_accepts_the_qt_client_payload_and_persists() {
+        // Exactly what TeslaClient::setPhoneMaySleep submits.
         let request: Request =
-            serde_json::from_str(r#"{"op":"set_cpu_keepalive","mode":"battery_saver"}"#).unwrap();
-        let Request::SetCpuKeepalive { mode } = request else {
-            panic!("set_cpu_keepalive")
+            serde_json::from_str(r#"{"op":"set_phone_may_sleep","enabled":true}"#).unwrap();
+        let Request::SetPhoneMaySleep { enabled } = request else {
+            panic!("set_phone_may_sleep")
         };
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new(dir.path(), None).unwrap();
-        assert_eq!(core.cpu_keepalive(), crate::config::CpuKeepAlive::Always);
-        core.set_cpu_keepalive(crate::config::CpuKeepAlive::parse(&mode).unwrap())
-            .unwrap();
+        assert!(!core.phone_may_sleep());
+        core.set_phone_may_sleep(enabled).unwrap();
         let reloaded = Core::new(dir.path(), None).unwrap();
-        assert_eq!(
-            reloaded.cpu_keepalive(),
-            crate::config::CpuKeepAlive::BatterySaver
-        );
-        assert!(crate::config::CpuKeepAlive::parse("sometimes").is_err());
+        assert!(reloaded.phone_may_sleep());
+        // A string is rejected, not coerced.
+        assert!(serde_json::from_str::<Request>(
+            r#"{"op":"set_phone_may_sleep","enabled":"never"}"#
+        )
+        .is_err());
     }
 
     #[test]

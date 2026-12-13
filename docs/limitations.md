@@ -29,19 +29,35 @@ historically (see `git log` for history).
 - Only QML/JS user strings are translated; Rust/C++ diagnostics stay
   English. See `translations.md`.
 - The C ABI migration passes host/SDK tests and Harbour validation on the
-  Sailfish 5.2 target. Real-device Sailjail, NFC enrollment, passive entry,
-  reconnect and suspend/resume still require a field pass before submission.
+  Sailfish 5.2 target. Passive entry, reconnect and suspend/resume were
+  field-tested on one Jolla Phone (Sailfish 5.2, BlueZ 5.87, MediaTek
+  Bluetooth through `bluebinder`) with Bluetooth experimental mode on; other
+  devices, and NFC enrollment, still need a field pass.
 - Private key storage was tested against the real secrets daemon in the SDK
   container (store, read back, replace, locked after a daemon restart). The
   system unlock prompt needs polkit and the device lock UI, which the
   container lacks: the first-launch-after-boot prompt is untested until
   checked on a phone. The prompt must be answered within about 25 seconds
   (the D-Bus reply timeout of the Secrets C API).
-- Bluetooth traffic does not wake a suspended phone (measured on a MediaTek
-  device). With Keep phone awake set to Never, passive entry waits for an
-  unrelated wakeup, up to a minute or more; Battery saver bounds the
-  walk-up delay to its 30-second wakeup slot but keeps the phone awake
-  while the car is in range, e.g. parked near home. Battery saver's
-  wakeup cadence and range window are not yet field-tested.
+- Letting the phone sleep needs Bluetooth experimental mode: `bluetoothd -E`,
+  set up once as root with a systemd drop-in (the command is in Settings →
+  Phone key). It exposes the experimental `Adapter1.ConnectDevice`, which
+  keeps a connection to the car pending by address; when the car comes into
+  range the connection wakes the phone. Without it, BlueZ forgets the car
+  after a failed connection attempt and the phone can find it again only by
+  scanning, which needs it awake: the phone key then keeps the phone awake
+  whatever the setting says. `-E` also loads BlueZ's other experimental
+  plugins. Measured with a sleeping phone (one Jolla Phone): about a second
+  from the car appearing to the link, and the phone asleep 78–92% of the time
+  while the car was away.
+- A suspended phone is woken by the pending connection completing, not by
+  advertisements: discovery results are not delivered while it sleeps.
+- At the edge of range the link can drop within a second, with the phone
+  sometimes still indoors; the pending connection is then re-issued at once.
+  The kernel abandons a pending LE connection after 40 s of awake time; it is
+  re-issued too.
+- After an app restart the car's address comes from `config.json`; it is
+  learned on the first connection, so until then the car is found by
+  scanning.
 - The private key is read once per app start. After a reboot, the phone key
   works only once ElectricEel has been opened and the unlock prompt confirmed.

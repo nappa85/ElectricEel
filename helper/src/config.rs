@@ -202,43 +202,6 @@ pub(crate) enum VinState {
     Paired,
 }
 
-/// Whether the phone key keeps the CPU awake through MCE. Bluetooth traffic
-/// does not wake a suspended phone (measured on a `MediaTek` device), so a
-/// sleeping phone answers the car only when something else wakes it.
-/// - `Always` keeps the phone awake while the phone key is on: instant
-///   passive entry, highest battery use.
-/// - `BatterySaver` lets the phone sleep while the car is out of range, waking
-///   it every 30 seconds (the UI's background job) to listen for the car, and
-///   keeps it awake from the first advertisement until the car is gone.
-/// - `Never` lets the phone sleep: passive entry waits for a wakeup.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum CpuKeepAlive {
-    #[default]
-    Always,
-    BatterySaver,
-    Never,
-}
-
-impl CpuKeepAlive {
-    pub(crate) fn parse(value: &str) -> Result<Self, String> {
-        match value {
-            "always" => Ok(Self::Always),
-            "battery_saver" => Ok(Self::BatterySaver),
-            "never" => Ok(Self::Never),
-            other => Err(format!("unknown CPU keepalive mode {other:?}")),
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Always => "always",
-            Self::BatterySaver => "battery_saver",
-            Self::Never => "never",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Config {
     /// Schema version of this file. `Core::new` migrates older files up to
@@ -280,8 +243,16 @@ pub(crate) struct Config {
     /// Quick actions offered on the status notification, in order.
     #[serde(default)]
     pub notification_actions: Vec<CoverAction>,
+    /// Whether the phone may sleep while the car is away (Settings → "Let
+    /// the phone sleep while the car is away"). Honoured only while
+    /// bluetoothd offers the experimental `Adapter1.ConnectDevice` (`-E`):
+    /// the pending connection to the car then wakes the phone when the car
+    /// comes into range (field tests, 0.4.0-6). Without it the phone could
+    /// only find the car by scanning, which needs it awake, so it is kept
+    /// awake anyway. Replaces `cpu_keepalive` (`"never"` reads as `true`;
+    /// `"always"` and the former `"battery_saver"` as `false`).
     #[serde(default)]
-    pub cpu_keepalive: CpuKeepAlive,
+    pub phone_may_sleep: bool,
 }
 
 impl Default for Config {
@@ -300,7 +271,7 @@ impl Default for Config {
             vehicle_address: String::new(),
             notification_enabled: false,
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
-            cpu_keepalive: CpuKeepAlive::Always,
+            phone_may_sleep: false,
         }
     }
 }
@@ -362,7 +333,10 @@ impl<'de> Deserialize<'de> for Config {
             #[serde(default, deserialize_with = "cover_action::deserialize_list")]
             notification_actions: Option<Vec<CoverAction>>,
             #[serde(default)]
-            cpu_keepalive: CpuKeepAlive,
+            phone_may_sleep: Option<bool>,
+            /// Before `phone_may_sleep`: `"always"`, `"battery_saver"` or `"never"`.
+            #[serde(default)]
+            cpu_keepalive: Option<String>,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -398,7 +372,9 @@ impl<'de> Deserialize<'de> for Config {
                 || DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
                 |actions| normalize_notification_actions(&actions),
             ),
-            cpu_keepalive: raw.cpu_keepalive,
+            phone_may_sleep: raw
+                .phone_may_sleep
+                .unwrap_or(raw.cpu_keepalive.as_deref() == Some("never")),
         })
     }
 }
@@ -941,13 +917,26 @@ mod tests {
     }
 
     #[test]
-    fn cpu_keepalive_defaults_to_always_and_reads_never() {
+    fn phone_may_sleep_defaults_off_and_migrates_cpu_keepalive() {
         let base = r#"{"vin":"","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
-        let absent: Config = serde_json::from_str(&format!("{base}}}")).unwrap();
-        assert_eq!(absent.cpu_keepalive, CpuKeepAlive::Always);
-        let never: Config =
-            serde_json::from_str(&format!(r#"{base},"cpu_keepalive":"never"}}"#)).unwrap();
-        assert_eq!(never.cpu_keepalive, CpuKeepAlive::Never);
+        let read = |extra: &str| -> bool {
+            serde_json::from_str::<Config>(&format!("{base}{extra}}}"))
+                .unwrap()
+                .phone_may_sleep
+        };
+        assert!(!read(""));
+        assert!(read(r#","phone_may_sleep":true"#));
+        // The former setting: only "never" let the phone sleep. The former
+        // battery saver kept it awake most of the time and brought nothing
+        // with ConnectDevice.
+        assert!(read(r#","cpu_keepalive":"never""#));
+        assert!(!read(r#","cpu_keepalive":"always""#));
+        assert!(!read(r#","cpu_keepalive":"battery_saver""#));
+        // The new key wins, and only it is written back.
+        assert!(!read(r#","cpu_keepalive":"never","phone_may_sleep":false"#));
+        let saved = serde_json::to_string(&Config::default()).unwrap();
+        assert!(saved.contains(r#""phone_may_sleep":false"#), "{saved}");
+        assert!(!saved.contains("cpu_keepalive"), "{saved}");
     }
 
     #[test]
@@ -970,7 +959,7 @@ mod tests {
             vehicle_address: "C0:FF:EE:12:34:56".to_string(),
             notification_enabled: true,
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
-            cpu_keepalive: CpuKeepAlive::Never,
+            phone_may_sleep: true,
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();
@@ -980,7 +969,7 @@ mod tests {
         assert_eq!(restored.vehicle_address, "C0:FF:EE:12:34:56");
         assert!(restored.notification_enabled);
         assert_eq!(restored.notification_actions, cfg.notification_actions);
-        assert_eq!(restored.cpu_keepalive, CpuKeepAlive::Never);
+        assert!(restored.phone_may_sleep);
 
         let data = fs::read_to_string(&path).expect("config file not written");
         assert!(!data.is_empty(), "config file is empty");

@@ -136,6 +136,11 @@ struct Inner {
     /// An address Go reported that differs from `vehicle_address`, with its
     /// VIN, for `Core` to save in config.json.
     reported_address: Mutex<Option<VehicleAddress>>,
+    /// Whether the Go session waits for the car by address (bluetoothd
+    /// `-E`), as last reported; `wait_mode_changed` tells `Core` to let the
+    /// CPU lease thread re-evaluate.
+    connects_by_address: AtomicBool,
+    wait_mode_changed: AtomicBool,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
     /// Only ever held briefly: blocking teardown happens after the session
     /// was taken out, so `cancel` (GUI thread) never waits for Go.
@@ -191,6 +196,8 @@ impl ProtocolClient {
                 path,
                 vehicle_address: Mutex::new(VehicleAddress::default()),
                 reported_address: Mutex::new(None),
+                connects_by_address: AtomicBool::new(false),
+                wait_mode_changed: AtomicBool::new(false),
                 library: Mutex::new(None),
                 session: Mutex::new(None),
                 operation: async_lock::Mutex::new(()),
@@ -225,6 +232,15 @@ impl ProtocolClient {
         address.clone_into(&mut current.address);
     }
     /// A newly reported vehicle address and its VIN, once.
+    /// Whether the phone may sleep while the car is away: the Go session
+    /// keeps a connection to it pending by address.
+    pub fn connects_by_address(&self) -> bool {
+        self.is_presence_active() && self.inner.connects_by_address.load(Ordering::SeqCst)
+    }
+    /// Whether `connects_by_address` changed since the last call.
+    pub fn take_wait_mode_changed(&self) -> bool {
+        self.inner.wait_mode_changed.swap(false, Ordering::SeqCst)
+    }
     pub fn take_reported_address(&self) -> Option<VehicleAddress> {
         self.inner
             .reported_address
@@ -323,16 +339,6 @@ impl ProtocolClient {
     }
     /// Whether presence runs and the car is in radio range (see
     /// [`Proximity::close`]).
-    pub fn car_close(&self) -> bool {
-        self.is_presence_active()
-            && (self.inner.connected.load(Ordering::SeqCst)
-                || self
-                    .inner
-                    .proximity
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .close(Instant::now()))
-    }
     pub fn is_presence_active(&self) -> bool {
         self.inner.mode.load(Ordering::SeqCst) && self.is_alive()
     }
@@ -869,6 +875,21 @@ fn controller(
                 // Log observations are routed to diagnostics by the callback.
                 ObservationKind::Log => (),
                 ObservationKind::VehicleAddress => report_address(inner, vin, &event.payload),
+                ObservationKind::ConnectByAddress => {
+                    let by_address = event.value == 1;
+                    if inner.connects_by_address.swap(by_address, Ordering::SeqCst) != by_address {
+                        crate::keylog::log(
+                            "presence",
+                            if by_address {
+                                "waiting for the car by address: the phone may sleep"
+                            } else {
+                                "no ConnectDevice (bluetoothd without -E): the phone stays awake"
+                            },
+                        );
+                        inner.wait_mode_changed.store(true, Ordering::SeqCst);
+                        let _ = inner.ready.try_send(());
+                    }
+                }
             }
         }
         let connected = inner.connected.load(Ordering::SeqCst);

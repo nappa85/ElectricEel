@@ -4,15 +4,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::config::CpuKeepAlive as Mode;
 use crate::core::Core;
 
 const ID: &str = "harbour-electric-eel-phone-key";
 const RETRY: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
-/// How often battery saver checks for the car while the phone is awake and
-/// holds no lease.
-const BATTERY_SAVER_POLL: Duration = Duration::from_secs(1);
 
 pub(crate) struct CpuKeepAlive {
     quit: Arc<AtomicBool>,
@@ -130,24 +126,18 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
         // long deadline instead of waking 10x/sec; renewals use half the
         // granted period. Assigned fresh in every branch below.
         let mut sleep_for: Duration;
-        // Phone key on but the mode lets the phone sleep (never, or battery
-        // saver with the car out of range): no lease.
+        // Phone key on, the phone may sleep (never, while the car is waited
+        // for by address): no lease.
         let wanted = core.cpu_lease_wanted();
         let enabled = core.phone_key_enabled();
-        let mode = core.cpu_keepalive();
+        let may_sleep = core.phone_may_sleep();
         let sleeping_allowed = enabled && !wanted;
         if sleeping_allowed != released {
             released = sleeping_allowed;
             let message = if released {
-                format!(
-                    "phone key on without CPU lease (cpu_keepalive={})",
-                    mode.as_str()
-                )
+                format!("phone key on without CPU lease (phone_may_sleep={may_sleep})")
             } else if enabled {
-                format!(
-                    "car in range: CPU lease wanted (cpu_keepalive={})",
-                    mode.as_str()
-                )
+                format!("phone key on with CPU lease (phone_may_sleep={may_sleep})")
             } else {
                 String::new()
             };
@@ -254,17 +244,7 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
             next = Instant::now();
             sleep_for = Duration::from_secs(30);
         }
-        if enabled && mode == Mode::BatterySaver {
-            // The car's range is not signalled here, so poll it while awake:
-            // a background-job wakeup lasts seconds, and the lease must be
-            // taken within it. Timers do not wake a suspended phone, so this
-            // costs nothing while asleep.
-            sleep_for = sleep_for.min(if released {
-                BATTERY_SAVER_POLL
-            } else {
-                Duration::from_secs(5)
-            });
-        } else if released {
+        if released {
             // Only bounds how late after a resume the sleep is logged.
             sleep_for = sleep_for.min(Duration::from_secs(5));
         }
@@ -422,24 +402,18 @@ mod tests {
         (daemon, address, receiver, server)
     }
 
+    /// "Never" lets the phone sleep only once the Go session reports that
+    /// it waits for the car by address; without that (bluetoothd without
+    /// `-E`) the phone would never find the car, so the lease is kept.
     #[test]
-    fn opting_out_of_the_keepalive_never_takes_a_lease() {
-        no_lease_without_the_car(Mode::Never, "5YJ3E1EA0PF499999");
-    }
-
-    #[test]
-    fn battery_saver_takes_no_lease_while_the_car_is_away() {
-        no_lease_without_the_car(Mode::BatterySaver, "5YJ3E1EA0PF499998");
-    }
-
-    fn no_lease_without_the_car(mode: Mode, vin: &str) {
+    fn never_sleeps_only_while_the_car_is_waited_for_by_address() {
         let (_daemon, address, receiver, _server) = mce(60);
         let dir = tempfile::tempdir().unwrap();
-        let vin = vin.to_string();
+        let vin = "5YJ3E1EA0PF499999".to_string();
         let cfg = crate::config::Config {
             vin: vin.clone(),
             vin_state: crate::config::VinState::Paired,
-            cpu_keepalive: mode,
+            phone_may_sleep: true,
             ..crate::config::Config::default()
         };
         cfg.save(&dir.path().join("config.json")).unwrap();
@@ -447,24 +421,41 @@ mod tests {
             &dir.path().join("private_key.pem"),
             &dir.path().join("public_key.pem"),
         );
-        fake::script(
-            &vin,
-            fake::Script {
-                statuses: [(fake::WATCH_START, (fake::FAILED, "radio failure".into()))].into(),
-                ..fake::Script::default()
-            },
-        );
         let client = crate::protocol_client::ProtocolClient::with_library(fake::library());
         let core = Arc::new(Core::new(dir.path(), Some(client)).unwrap());
-        let _ = core.start_phone_key();
+        core.start_phone_key().unwrap();
         assert!(core.phone_key_enabled());
-        assert!(!core.cpu_lease_wanted());
+        assert!(core.cpu_lease_wanted(), "no ConnectDevice reported yet");
         let lease = CpuKeepAlive::at_address(Arc::clone(&core), Some(address));
-        assert!(
-            receiver.recv_timeout(Duration::from_millis(1500)).is_err(),
-            "MCE was asked for a lease although cpu_keepalive={}",
-            mode.as_str()
-        );
+        wait_for(&receiver, "period");
+        wait_for(&receiver, "start"); // Rejection.
+        wait_for(&receiver, "start"); // Retry succeeds: the lease is held.
+        fake::observe_value(&vin, fake::ObservationKind::ConnectByAddress, 1);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while core.cpu_lease_wanted() {
+            assert!(
+                Instant::now() < deadline,
+                "lease still wanted with ConnectDevice"
+            );
+            let _ = core.drain_phone_key_event();
+            thread::sleep(Duration::from_millis(20));
+        }
+        // The runtime drains on the session's wake; that wakes this thread.
+        let _ = core.drain_phone_key_event();
+        wait_for(&receiver, "stop");
+        // bluetoothd restarted without -E: the phone must stay awake again.
+        fake::observe_value(&vin, fake::ObservationKind::ConnectByAddress, 0);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !core.cpu_lease_wanted() {
+            assert!(
+                Instant::now() < deadline,
+                "lease not wanted without ConnectDevice"
+            );
+            let _ = core.drain_phone_key_event();
+            thread::sleep(Duration::from_millis(20));
+        }
+        let _ = core.drain_phone_key_event();
+        wait_for(&receiver, "start");
         drop(lease);
         core.stop_phone_key();
     }

@@ -78,8 +78,8 @@ pub(crate) enum Notification {
         vehicle_name: String,
         notification_enabled: bool,
         notification_actions: Vec<crate::cover_action::CoverAction>,
-        /// `always`, `battery_saver` or `never`.
-        cpu_keepalive: &'static str,
+        /// See `Config::phone_may_sleep`.
+        phone_may_sleep: bool,
     },
     DestinationPreviewed {
         request_id: String,

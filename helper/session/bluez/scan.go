@@ -520,6 +520,13 @@ func (w *Watcher) stopPendingConnect() {
 	abortDeviceConnect(w.bus, w.connectPath)
 }
 
+// ConnectsByAddress reports whether bluetoothd offers Adapter1.ConnectDevice
+// (bluetoothd -E), so the phone can sleep while the vehicle is away: the
+// pending connection wakes it when the vehicle appears.
+func (w *Watcher) ConnectsByAddress() bool {
+	return w.connectByAddress.Load() == cdAvailable
+}
+
 // CanConnectByAddress reports whether passive mode can start before this
 // process ever connected: bluetoothd offers ConnectDevice and the vehicle's
 // object (hence its address) is known.

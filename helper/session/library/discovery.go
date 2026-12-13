@@ -91,7 +91,16 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 	go func() {
 		defer close(done)
 		defer t.backgroundGuard()
+		// Rust keeps the phone awake unless the vehicle can be waited for by
+		// address: report it now and whenever it changes (bluetoothd
+		// restarted with or without -E).
+		byAddress := watcher.ConnectsByAddress()
+		t.observe(Observation{Kind: 8, Value: boolValue(byAddress)})
 		for watchCtx.Err() == nil {
+			if now := watcher.ConnectsByAddress(); now != byAddress {
+				byAddress = now
+				t.observe(Observation{Kind: 8, Value: boolValue(byAddress)})
+			}
 			t.watchControl.Lock()
 			connected := t.linkActive.Load()
 			if !connected {
@@ -165,4 +174,11 @@ func (t *Tesla) stopWatch() {
 	t.target++
 	clear(t.targets)
 	t.targetMu.Unlock()
+}
+
+func boolValue(b bool) uint32 {
+	if b {
+		return 1
+	}
+	return 0
 }

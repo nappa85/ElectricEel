@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::commands::Command;
-use crate::config::{Config, ConfigVersion, CpuKeepAlive, Model, VinState};
+use crate::config::{Config, ConfigVersion, Model, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
 use crate::keys::PrivateKey;
@@ -608,31 +608,31 @@ impl Core {
         self.phone_key_enabled.load(Ordering::SeqCst)
     }
 
-    /// Whether the MCE CPU lease is wanted now (see [`CpuKeepAlive`]).
+    /// Whether the MCE CPU lease is wanted now: always while the phone key
+    /// is on, unless the phone may sleep and the car is waited for by
+    /// address (see `Config::phone_may_sleep`).
     pub(crate) fn cpu_lease_wanted(&self) -> bool {
         if !self.phone_key_enabled() {
             return false;
         }
-        match self.cpu_keepalive() {
-            CpuKeepAlive::Always => true,
-            CpuKeepAlive::Never => false,
-            CpuKeepAlive::BatterySaver => {
-                self.session.as_ref().is_some_and(ProtocolClient::car_close)
-            }
-        }
+        !(self.phone_may_sleep()
+            && self
+                .session
+                .as_ref()
+                .is_some_and(ProtocolClient::connects_by_address))
     }
 
-    pub(crate) fn cpu_keepalive(&self) -> CpuKeepAlive {
-        lock(&self.cfg).cpu_keepalive
+    pub(crate) fn phone_may_sleep(&self) -> bool {
+        lock(&self.cfg).phone_may_sleep
     }
 
-    /// Persists the CPU keepalive mode and wakes the lease thread so it
+    /// Persists whether the phone may sleep and wakes the lease thread so it
     /// takes or drops the lease at once. Never touches the BLE session.
-    pub(crate) fn set_cpu_keepalive(&self, mode: CpuKeepAlive) -> Result<(), OperationError> {
+    pub(crate) fn set_phone_may_sleep(&self, enabled: bool) -> Result<(), OperationError> {
         {
             let _gate = lock(&self.phone_key_gate);
             let mut candidate = lock(&self.cfg).clone();
-            candidate.cpu_keepalive = mode;
+            candidate.phone_may_sleep = enabled;
             candidate
                 .save(&self.config_path())
                 .map_err(OperationError::Persist)?;
@@ -654,6 +654,11 @@ impl Core {
     /// Event observation is independent of lifecycle locks and radio I/O.
     pub(crate) fn drain_phone_key_event(&self) -> Option<SessionEvent> {
         let session = self.session.as_ref()?;
+        if session.take_wait_mode_changed() {
+            let mut generation = lock(&self.keepalive_wakeup.0);
+            *generation = generation.wrapping_add(1);
+            self.keepalive_wakeup.1.notify_all();
+        }
         let due = lock(&self.vehicle_address_retry_at).is_none_or(|at| Instant::now() >= at);
         if due {
             if let Some(reported) = session.take_reported_address() {

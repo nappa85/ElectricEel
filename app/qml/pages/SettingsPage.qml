@@ -104,23 +104,19 @@ Page {
         teslaClient.setNotificationSettings(notificationSwitch.checked, page.chosenNotificationActions())
     }
 
-    // Order of keepAwakeField's menu items.
-    readonly property var keepAwakeModes: ["always", "battery_saver", "never"]
-
     function loadKeepAwake() {
         var wasLoading = page.loadingConfig
         page.loadingConfig = true
-        var index = page.keepAwakeModes.indexOf(teslaClient.cpuKeepAlive)
-        keepAwakeField.currentIndex = index < 0 ? 0 : index
+        sleepSwitch.checked = teslaClient.phoneMaySleep
         page.loadingConfig = wasLoading
     }
 
     // Applies at once, like the notification settings; Rust echoes the saved
-    // mode back through cpuKeepAliveChanged.
+    // value back through phoneMaySleepChanged.
     function applyKeepAwake() {
         if (page.loadingConfig)
             return
-        teslaClient.setCpuKeepAlive(page.keepAwakeModes[keepAwakeField.currentIndex])
+        teslaClient.setPhoneMaySleep(sleepSwitch.checked)
     }
 
     function chosenNotificationActions() {
@@ -192,7 +188,7 @@ Page {
             }
         }
         onNotificationSettingsChanged: page.loadNotificationSettings()
-        onCpuKeepAliveChanged: page.loadKeepAwake()
+        onPhoneMaySleepChanged: page.loadKeepAwake()
         onCommandFinished: {
             if (requestId !== page.nameRequestId)
                 return
@@ -435,23 +431,17 @@ Page {
 
             SectionHeader { text: qsTr("Phone key") }
 
-            ComboBox {
-                id: keepAwakeField
-                width: parent.width
-                label: qsTr("Keep phone awake")
-                currentIndex: 0
-                enabled: page.configReady
-                description: [
-                    qsTr("The phone never sleeps while the phone key is on. The car unlocks as soon as you pull the handle, at the highest battery cost."),
-                    qsTr("The phone sleeps while the car is out of range and checks for it every 30 seconds. Walking up to the car can take up to half a minute before it unlocks; once the car is in range, it unlocks at once."),
-                    qsTr("The phone sleeps normally. The car may need a minute or more to unlock, depending on when the phone next wakes.")
-                ][currentIndex]
-                onCurrentIndexChanged: page.applyKeepAwake()
-                menu: ContextMenu {
-                    MenuItem { text: qsTr("Always") }
-                    MenuItem { text: qsTr("Battery saver") }
-                    MenuItem { text: qsTr("Never") }
-                }
+            TextSwitch {
+                id: sleepSwitch
+                text: qsTr("Let the phone sleep while the car is away")
+                // Only meaningful with ConnectDevice: without it the phone
+                // must stay awake to scan for the car, and Rust keeps it
+                // awake whatever this says.
+                enabled: page.configReady && page.bluetoothWaitMode === "address"
+                description: page.bluetoothWaitMode === "address"
+                             ? qsTr("The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.")
+                             : qsTr("Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.")
+                onCheckedChanged: page.applyKeepAwake()
             }
 
             Label {
@@ -463,20 +453,43 @@ Page {
                 visible: page.bluetoothWaitMode.length > 0
                 text: page.bluetoothWaitMode === "address"
                       ? qsTr("Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.")
-                      : qsTr("Bluetooth experimental mode is off: the phone scans for the car, and every Bluetooth device nearby wakes it. To let it wait for the car without scanning, run this once as root (devel-su). It restarts Bluetooth, and it may load other experimental BlueZ features too.")
+                      : qsTr("Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.")
             }
 
-            TextArea {
-                width: parent.width
-                visible: page.bluetoothWaitMode.length > 0
-                readOnly: true
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: page.bluetoothWaitMode === "address"
+                wrapMode: Text.Wrap
+                color: Theme.secondaryHighlightColor
                 font.pixelSize: Theme.fontSizeExtraSmall
+                text: qsTr("To turn it off, run this as root (devel-su).")
+            }
+
+            Label {
+                id: experimentalCommandLabel
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: page.bluetoothWaitMode.length > 0
+                wrapMode: Text.WrapAnywhere
+                font.family: "monospace"
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.highlightColor
                 text: page.bluetoothWaitMode === "address"
                       ? page.experimentalUndoCommand
                       : page.experimentalCommand
-                label: page.bluetoothWaitMode === "address"
-                       ? qsTr("To turn it off, run this as root (devel-su). Tap and hold to copy")
-                       : qsTr("Tap and hold to copy")
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: page.bluetoothWaitMode.length > 0
+                // "Copied" until the command shown changes.
+                property string copied: ""
+                text: copied === experimentalCommandLabel.text ? qsTr("Copied") : qsTr("Copy command")
+                onClicked: {
+                    Clipboard.text = experimentalCommandLabel.text
+                    copied = experimentalCommandLabel.text
+                }
             }
 
             SectionHeader { text: qsTr("Status notification") }

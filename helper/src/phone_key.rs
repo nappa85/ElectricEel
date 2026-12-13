@@ -35,16 +35,10 @@ pub(crate) const ENTER_RSSI: i32 = -90;
 /// Between the two thresholds a sample only keeps an already-near vehicle
 /// near (hysteresis), so a beacon hovering around one threshold cannot flap.
 pub(crate) const EXIT_RSSI: i32 = -95;
-/// How long after the last advertisement the car still counts as in range.
-/// Spans several advertising intervals, so a missed packet or two does not
-/// let the phone fall asleep while the owner walks up.
-pub(crate) const CLOSE_WINDOW: Duration = Duration::from_secs(60);
 
 pub(crate) struct Proximity {
     pub near: bool,
     last_seen: Option<Instant>,
-    /// Last advertisement at any strength, or last moment connected.
-    heard: Option<Instant>,
     pub target: u64,
     pub target_at: Option<Instant>,
     pub retry_at: Option<Instant>,
@@ -56,7 +50,6 @@ impl Default for Proximity {
         Self {
             near: false,
             last_seen: None,
-            heard: None,
             target: 0,
             target_at: None,
             retry_at: None,
@@ -67,7 +60,6 @@ impl Default for Proximity {
 
 impl Proximity {
     pub fn advertisement(&mut self, now: Instant, target: u64, rssi: i32) {
-        self.heard = Some(now);
         if rssi >= ENTER_RSSI {
             self.near = true;
         } else if rssi < EXIT_RSSI {
@@ -88,7 +80,6 @@ impl Proximity {
         if connected {
             self.near = true;
             self.last_seen = Some(now);
-            self.heard = Some(now);
             return false;
         }
         if self.near
@@ -104,14 +95,6 @@ impl Proximity {
             return true;
         }
         false
-    }
-    /// Whether the car is in radio range: near, or heard at any strength
-    /// within [`CLOSE_WINDOW`]. Battery saver keeps the phone awake meanwhile.
-    pub fn close(&self, now: Instant) -> bool {
-        self.near
-            || self
-                .heard
-                .is_some_and(|heard| now.saturating_duration_since(heard) <= CLOSE_WINDOW)
     }
     pub fn can_connect(&self, now: Instant) -> bool {
         self.near
@@ -202,22 +185,6 @@ impl AwayDeadline {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn any_advertisement_keeps_the_car_close_for_a_minute() {
-        let mut state = Proximity::default();
-        let now = Instant::now();
-        assert!(!state.close(now));
-        // Too weak to count as near, but the car is in radio range.
-        state.advertisement(now, 1, EXIT_RSSI - 10);
-        assert!(!state.near);
-        assert!(state.close(now + CLOSE_WINDOW));
-        assert!(!state.close(now + CLOSE_WINDOW + Duration::from_secs(1)));
-        // A live link counts as close however long the car stays silent.
-        let later = now + Duration::from_secs(600);
-        state.tick(later, true);
-        assert!(state.close(later));
-    }
-
     use super::*;
     #[test]
     fn connected_link_survives_missing_advertisements_and_stale_target_cannot_reconnect() {

@@ -194,17 +194,43 @@ vehicle beacon is near and answers VCSEC `AuthenticationRequest` messages,
 so handle-pull unlock and drive work without tapping. Only genuine
 authentication requests are queued for passive entry (newest wins); a
 replaced request is logged as a diagnostic, not a fault. Nearness uses RSSI
-hysteresis (`helper/src/phone_key.rs`): entering near needs 2 consecutive
-samples at or above -88 dBm within 5 s; a sample weaker than -95 dBm resets
-that streak; samples between -95 and -88 dBm only keep an already-near
-vehicle near. The vehicle's beacon name is derived from the VIN locally in
+hysteresis (`helper/src/phone_key.rs`): one sample at or above -90 dBm enters
+near (discovery reports the car about once per scan session, so waiting for
+a second sample cost 20–30 s of handle pulling in field tests); a sample
+weaker than -95 dBm never refreshes presence; samples in between only keep
+an already-near vehicle near. A link that comes up by itself (see below)
+counts as near. The vehicle's beacon name is derived from the VIN locally in
 `helper/session/bluez` (the library no longer links go-ble or logxi).
 `ErrKeyNotPaired` and inactive-key responses are reported as authentication
 failures. It never locks/unlocks proactively; walk-away locking
 stays the vehicle's own setting.
 
-Disconnected discovery is continuous and event-driven: an independent BlueZ
-signal subscription receives new devices and advertisement property updates.
+While disconnected, the watcher (`helper/session/bluez/scan.go`) waits for the
+car in one of two ways:
+
+- **By address** (passive mode), once the car's address is known (seen this
+  run, or `vehicle_address` from `config.json`): discovery stops and a
+  connection to the car stays pending. With bluetoothd's experimental
+  `Adapter1.ConnectDevice` (`-E`) the call needs no BlueZ device object, so it
+  survives BlueZ deleting the unpaired car after a failed attempt; an attempt
+  the kernel ends (40 s of awake time) is re-issued at once, fast failures back
+  off and eventually fall back to discovery. Without `-E` the same is done with
+  `Device1.Connect`, which works only until BlueZ deletes the object; then the
+  watcher falls back to discovery. For a pending LE connection the controller
+  scans with an accept list holding only the car, so other devices do not wake
+  the phone, and the completed connection wakes it (field tests). The link is
+  handed to presence as auto-connected and adopted without a second connect;
+  one that drops before its GATT services resolve goes straight back to the
+  watcher. Go reports whether `ConnectDevice` is available (observation
+  kind 8) and the car's address after a connection (kind 7, saved by `Core`
+  in `config.json`, cleared with the VIN).
+- **Discovery** otherwise: continuous and event-driven. An independent BlueZ
+  signal subscription receives new devices and advertisement property updates.
+  Discovery results are not delivered while the phone is suspended.
+
+BlueZ renames the car's object after connecting (its GAP Device Name, the
+owner's name for the car); the watcher keeps the car by object path, which is
+derived from the address.
 With `DuplicateData` BlueZ signals every advertisement of every nearby device,
 so once the vehicle's object is known the property subscription narrows to
 that object (plus the adapter's own state); `InterfacesAdded` stays subscribed
@@ -233,26 +259,26 @@ retry after one second. Renewal needs neither a GUI timer nor a Qt event loop.
 `req_cpu_keepalive_stop` releases the lease when mode is off or on shutdown.
 Sailjail's base permission already permits MCE access.
 
-Display blanking remains enabled. This trades increased screen-off power use
-for prompt passive entry by default. Settings → Phone key → Keep phone awake
-(`cpu_keepalive` in `config.json`) chooses the trade-off:
+Display blanking remains enabled. Settings → Phone key → "Let the phone sleep
+while the car is away" (`phone_may_sleep` in `config.json`) chooses:
 
-- `always` (default): the lease is held whenever the phone key is on.
-- `battery_saver`: the lease is held only while the car is in radio range
-  (connected, near, or any advertisement in the last 60 s:
-  `Proximity::close`). Otherwise the phone may suspend; a QML
-  `BackgroundJob` (Nemo.KeepAlive, 30-second slot) wakes it and stays awake
-  for 8 s, during which the Bluetooth chip delivers what it heard and the
-  lease thread, polling every second while awake, takes the lease once the
-  car is in range. Walk-up unlock can wait up to about 30 s; a parked car
-  within range keeps the lease held.
-- `never`: no lease; the phone suspends normally.
+- off (default): the lease is held whenever the phone key is on.
+- on: no lease while Go reports that it waits for the car by address
+  (`ConnectDevice`, observation kind 8). Without that the lease is held
+  anyway: the phone could only find the car by scanning, and discovery
+  results are not delivered while it sleeps. The switch is disabled in
+  Settings until bluetoothd offers `ConnectDevice`.
 
-A field test on a MediaTek phone (Bluetooth through `bluebinder`) showed why a
-wakeup source is needed: with the lease released the GATT link survived
-suspend, but neither the car's authentication request nor its advertisements
-woke the phone (the driver's `btevent_eint` wakeup source never fired), so a
-handle pull waited up to a minute for an unrelated wakeup. After every resume
+`phone_may_sleep` replaces the former `cpu_keepalive` setting: `"never"` reads
+as on; `"always"` and `"battery_saver"` (a 30-second background job keeping
+the phone awake 8 s to scan) read as off. Battery saver only added wakeups
+with `ConnectDevice`, and without it it was never field-tested.
+
+Field tests on a MediaTek phone (Bluetooth through `bluebinder`) showed that
+advertisements do not wake a suspended phone, while a pending LE connection
+completing does: with `ConnectDevice` the link came up about a second after the
+car appeared, and the phone was asleep 78–92% of the time while the car was
+away. After every resume
 the phone-key log gets a `suspend` line with the time asleep and the Bluetooth
 driver's wakeup-source event counts (`suspendlog.rs`); the suspend count and
 wakeup IRQ read `?` inside Sailjail. Daily phone-key logs record the granted period, first
@@ -285,6 +311,22 @@ Runtime completion channels carry the serializable `Notification` enum, with
 typed link states and internal session-generation metadata. JSON serialization
 happens only when delivering a notification through the Qt C ABI; internal
 dispatch does not use string tags or `serde_json::Value` lookups.
+
+## Bluetooth experimental mode
+
+Letting the phone sleep needs bluetoothd started with `-E`, which exposes
+`Adapter1.ConnectDevice` (and also loads BlueZ's other experimental plugins).
+Settings → Phone key detects it by introspecting the first adapter and shows
+the root command (`devel-su`) to enable or undo it. The command writes a
+systemd drop-in, `/etc/systemd/system/bluetooth.service.d/electriceel-experimental.conf`,
+that repeats the stock `ExecStart` (Sailfish 5.2, BlueZ 5.87) with `-E`, then
+reloads systemd and restarts Bluetooth. A drop-in rather than
+`Experimental = true` in `main.conf`: on Sailfish every `/etc/bluetooth` file
+belongs to the device adaptation package without being marked `%config`, so
+an OS update would silently replace it, and BlueZ reads no `main.conf.d`.
+Undo by deleting the drop-in and restarting Bluetooth. ElectricEel must be
+reopened after either change: the Go watcher probes for `ConnectDevice` when
+it starts (and notices it disappearing at the next failed call).
 
 ## Source layout
 

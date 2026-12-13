@@ -161,7 +161,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     QStringList notificationActions;
     for (const QJsonValue &action : event.value("notification_actions").toArray())
         notificationActions.append(action.toString());
-    const QString cpuKeepAlive = event.value("cpu_keepalive").toString(QStringLiteral("always"));
+    const bool phoneMaySleep = event.value("phone_may_sleep").toBool();
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -172,7 +172,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const bool vehicleNameChanged = m_vehicleName != vehicleName;
     const bool notificationChanged = m_notificationEnabled != notificationEnabled
         || m_notificationActions != notificationActions;
-    const bool cpuKeepAliveChanged = m_cpuKeepAlive != cpuKeepAlive;
+    const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -184,7 +184,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_vehicleName = vehicleName;
     m_notificationEnabled = notificationEnabled;
     m_notificationActions = notificationActions;
-    m_cpuKeepAlive = cpuKeepAlive;
+    m_phoneMaySleep = phoneMaySleep;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -192,7 +192,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (coverChanged) emit coverActionsChanged();
     if (vehicleNameChanged) emit this->vehicleNameChanged();
     if (notificationChanged) emit notificationSettingsChanged();
-    if (cpuKeepAliveChanged) emit this->cpuKeepAliveChanged();
+    if (phoneMaySleepChanged) emit this->phoneMaySleepChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -241,9 +241,9 @@ void TeslaClient::setNotificationSettings(bool enabled, const QStringList &actio
             {"actions", QJsonArray::fromStringList(actions)}});
 }
 
-void TeslaClient::setCpuKeepAlive(const QString &mode)
+void TeslaClient::setPhoneMaySleep(bool enabled)
 {
-    submit({{"op", "set_cpu_keepalive"}, {"mode", mode}});
+    submit({{"op", "set_phone_may_sleep"}, {"enabled", enabled}});
 }
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }

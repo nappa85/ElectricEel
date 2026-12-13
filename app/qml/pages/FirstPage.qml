@@ -488,10 +488,6 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { teslaClient: teslaClient })
             }
             MenuItem {
-                text: qsTr("Refresh")
-                onClicked: teslaClient.refreshConfig()
-            }
-            MenuItem {
                 text: qsTr("Refresh Status")
                 visible: page.hasKey && page.vin.length > 0
                 onClicked: page.refreshStatus()

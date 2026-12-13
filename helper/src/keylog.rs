@@ -140,26 +140,19 @@ pub(crate) fn log(tag: &str, message: &str) {
 }
 
 pub(crate) fn utc_stamp() -> String {
-    // SAFETY: libc writes only into these stack-owned time structures.
-    unsafe {
-        let mut tv = libc::timeval {
-            tv_sec: 0,
-            tv_usec: 0,
-        };
-        libc::gettimeofday(&raw mut tv, std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::gmtime_r(&raw const tv.tv_sec, &raw mut tm);
-        format!(
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-            tm.tm_year + 1900,
-            tm.tm_mon + 1,
-            tm.tm_mday,
-            tm.tm_hour,
-            tm.tm_min,
-            tm.tm_sec,
-            tv.tv_usec / 1000
-        )
-    }
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let seconds = since_epoch.as_secs();
+    let (y, m, d) = civil_from_days(i64::try_from(seconds / 86_400).unwrap_or(0));
+    let time = seconds % 86_400;
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
+        time / 3600,
+        time / 60 % 60,
+        time % 60,
+        since_epoch.subsec_millis()
+    )
 }
 
 fn local_stamp() -> String {
@@ -185,10 +178,13 @@ fn local_stamp() -> String {
 fn local_day_string() -> String {
     // SAFETY: see local_stamp.
     unsafe {
-        let mut ts: libc::time_t = 0;
-        libc::time(&raw mut ts);
+        let mut tv = libc::timeval {
+            tv_sec: 0,
+            tv_usec: 0,
+        };
+        libc::gettimeofday(&raw mut tv, std::ptr::null_mut());
         let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&raw const ts, &raw mut tm);
+        libc::localtime_r(&raw const tv.tv_sec, &raw mut tm);
         format!(
             "{:04}-{:02}-{:02}",
             tm.tm_year + 1900,
@@ -250,6 +246,20 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> Result<i64, ()> {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     Ok(era * 146_097 + doe - 719_468)
+}
+
+/// The civil date (year, month, day) of a day count from 1970-01-01: the
+/// inverse of [`days_from_civil`] (Howard Hinnant's `civil_from_days`).
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
 #[cfg(kani)]
@@ -365,6 +375,7 @@ mod tests {
     /// Exhaustive over every accepted year, so a proof rather than a sample:
     /// 1970-01-01 is day 0 and each real date is one day after the previous
     /// one. (Too much 64-bit division for Kani to do symbolically.)
+    #[cfg_attr(miri, ignore = "too slow under Miri")]
     #[test]
     fn days_from_civil_counts_every_calendar_day() {
         let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
@@ -380,6 +391,7 @@ mod tests {
                 };
                 for d in 1..=days {
                     assert_eq!(days_from_civil(y, m, d), Ok(expected), "{y}-{m}-{d}");
+                    assert_eq!(civil_from_days(expected), (y, m, d));
                     expected += 1;
                 }
             }

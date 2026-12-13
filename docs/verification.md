@@ -1,9 +1,10 @@
 # Formal verification
 
-Two tools, for two kinds of question: [Kani](#kani-the-code) proves
+Three tools, for three kinds of question: [Kani](#kani-the-code) proves
 properties of the Rust code itself, function by function; [Quint](#quint-the-phone-key-lifecycle)
 checks the design of the phone-key lifecycle, where several threads
-interact.
+interact; [Miri](#miri-the-unsafe-code) runs the unit tests looking for
+undefined behaviour in the `unsafe` code.
 
 ## Kani: the code
 
@@ -38,6 +39,7 @@ report `SATISFIED`.
 | Proof | Property |
 | --- | --- |
 | `phone_key::proofs::proximity_policy` | Over every sequence of 6 calls, any timing and any argument: a connection is only allowed to the target of the latest advertisement, if it was not "far" and is at most 4 s old; retries back off 1, 2, 4, … 60 s; "near" needs a strong advertisement or a live link first and lasts at most 15 s past the latest presence; departure is reported only for a near car and never early; no target is kept while away. |
+| `phone_key::proofs::proximity_invariant_holds_at_start`, `proximity_invariant_is_inductive` | The same policy without a bound on the number of calls, by induction: a new `Proximity` satisfies an invariant (no target while away, a near car has been seen, no stored time in the future, a retry pending exactly while there is a backoff of 1, 2, 4 … 60 s), and any call at any later time keeps it. Each call also keeps its promise: a car not seen for 15 s always departs, departure is reported only for a near car, and no connection is allowed within 1 s of a failure. |
 | `phone_key::proofs::away_deadline_matches_specification` | `AwayDeadline` matches a specification written over the whole call history (with and without a VIN, two generations, 5 calls): a departure is confirmed 180 s after the first `Far`, never early, never twice, never for another session, never after `Inside`, `Stopped` or `Restarted`. |
 | `phone_key::proofs::inside_needs_settled_link_and_fresh_report` | "Inside" needs a link up for 45 s and a fresh (≤ 30 s) positive vehicle report. |
 | `lifecycle::proofs::start_decisions`, `maintenance_decisions` | The lifecycle rules: presence is left alone only while it runs, never started without a paired VIN and key, and retired first exactly when it was started but died; only a `Stopped` of the current generation counts, and a restart needs the phone key on, a due retry and presence not running. |
@@ -65,7 +67,8 @@ much as Kani and runs faster than the SAT solver: that every date from
 
 - **Bounded.** Call sequences, list lengths and strings are bounded (the
   constants at the top of each proof). Properties beyond the bound are
-  covered by the unit tests, not proved.
+  covered by the unit tests, not proved, except where an inductive proof
+  removes the bound (`proximity_invariant_is_inductive`).
 - **Time.** `Proximity` and `AwayDeadline` are generic over a `Moment`
   (`Instant` in the app) so the proofs can use a symbolic clock; the clock
   mirrors `Instant`'s overflow panic and saturating `duration_since`.
@@ -177,3 +180,44 @@ was repeated on it.
   the lease thread, events other than `Stopped`, the vault, vehicle
   addresses and the add-key-request restart inside `ProtocolClient::run`
   are left out. Lock ordering (deadlocks) is not modelled.
+
+## Miri: the unsafe code
+
+[Miri](https://github.com/rust-lang/miri) runs the unit tests in an
+interpreter that checks every memory access: dangling and misaligned
+pointers, reads of uninitialized memory, data races, leaks, and the
+aliasing rules (Stacked Borrows) that `unsafe` code must keep. It covers
+the C ABI glue in `tesla_ble.rs` (callbacks, raw pointers, the fake Go
+library), `ffi.rs`, `protocol_client.rs` and the libc calls in
+`keylog.rs`.
+
+```sh
+rustup toolchain install nightly-2026-11-24 --component miri,rust-src   # once; pinned, as in CI
+cargo install --locked cargo-nextest@0.9.152                            # once; pinned, as in CI
+cd helper
+MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-11-24 miri nextest run --all-features --lib \
+    -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
+```
+
+nextest runs each test in its own process, so the interpreted tests run on
+every core at once instead of one after the other.
+
+Only the modules with `unsafe` code, or calling into it, are run: Miri
+interprets every instruction, and the whole suite takes well over half an
+hour, most of it in code where it would only re-check the standard
+library.
+
+Miri found that a `Session` kept its callback state in a `Box` while Go's
+callback thread read the same state through a raw pointer: a `Box` claims
+unique access, so the compiler could have assumed nothing else touched
+it. The state is now an `Arc`, with Go holding a reference of its own
+until `destroy` returns.
+
+Tests Miri cannot run are marked `#[cfg_attr(miri, ignore = "...")]` with
+the reason: `async-io` timers (Miri has no `timerfd`), loading a shared
+library, the kernel clocks and `/sys` of the suspend log, and tests too
+slow under the interpreter. The CPU keepalive tests, which start a D-Bus
+daemon, are outside the modules above. `fsync` is skipped under Miri
+(`config::sync`), which only affects durability, not memory. Out of reach
+are the C side of the vault (`keyvault.c`), the Go library and Qt.
+

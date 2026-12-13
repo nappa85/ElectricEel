@@ -178,6 +178,94 @@ fn proximity_policy() {
     }
 }
 
+/// Every backoff `failed` can produce, and zero.
+const BACKOFFS: [u64; 8] = [0, 1, 2, 4, 8, 16, 32, 60];
+
+/// What holds of a `Proximity` at time `now`, after any calls at earlier
+/// times: no target while away; a near car has been seen; no time stored
+/// is in the future; a retry is pending exactly while there is a backoff,
+/// at most one backoff ahead, and the backoff is one `failed` can produce.
+fn invariant(proximity: &Proximity<Clock>, now: Clock) -> bool {
+    let past = |at: Option<Clock>| at.is_none_or(|at| at <= now);
+    (proximity.near || (proximity.target == 0 && proximity.target_at.is_none()))
+        && (!proximity.near || proximity.last_seen.is_some())
+        && (proximity.target == 0 || proximity.target_at.is_some())
+        && past(proximity.last_seen)
+        && past(proximity.target_at)
+        && BACKOFFS.contains(&proximity.backoff.as_secs())
+        && proximity.backoff.subsec_nanos() == 0
+        && proximity.retry_at.is_some() == !proximity.backoff.is_zero()
+        && proximity
+            .retry_at
+            .is_none_or(|retry| retry <= now + proximity.backoff)
+}
+
+fn any_time(limit: Clock) -> Option<Clock> {
+    kani::any::<bool>().then(|| {
+        let at = any_clock();
+        kani::assume(at <= limit + Duration::from_secs(60));
+        at
+    })
+}
+
+/// Base case: a new `Proximity` satisfies the invariant.
+#[kani::proof]
+fn proximity_invariant_holds_at_start() {
+    assert!(invariant(&Proximity::default(), any_clock()));
+}
+
+/// Inductive step: from any state satisfying the invariant, one call of
+/// any kind, with any arguments, at any later time, keeps it. With the base
+/// case this proves the invariant after any number of calls, unlike
+/// `proximity_policy`, which follows sequences of up to six. Each call also
+/// keeps its promise:
+/// - a tick without a link leaves a near car near only within 15 s of its
+///   last sighting, so a car that left always departs;
+/// - a departure is only reported for a near car;
+/// - after a failure, no connection is allowed for at least 1 s.
+#[kani::proof]
+fn proximity_invariant_is_inductive() {
+    let before = any_clock();
+    let mut proximity = Proximity::<Clock> {
+        near: kani::any(),
+        last_seen: any_time(before),
+        target: kani::any(),
+        target_at: any_time(before),
+        retry_at: any_time(before),
+        backoff: Duration::from_secs(kani::any()),
+    };
+    kani::assume(invariant(&proximity, before));
+    kani::cover!(
+        proximity.near && proximity.target != 0 && proximity.backoff.as_secs() == 60,
+        "near, with a target, after many failures"
+    );
+    // Any later time: up to ~34 years after `before`.
+    let now = before + any_duration(1 << 30);
+    let was_near = proximity.near;
+    match kani::any() {
+        ProximityCall::Advertisement { target, rssi } => {
+            proximity.advertisement(now, target, rssi);
+        }
+        ProximityCall::Tick { connected } => {
+            let departed = proximity.tick(now, connected);
+            assert!(!departed || (was_near && !proximity.near));
+            kani::cover!(departed, "a near car departs");
+            if !connected && proximity.near {
+                let seen = proximity.last_seen.unwrap();
+                assert!(now.duration_since(seen) <= Duration::from_secs(15));
+            }
+        }
+        ProximityCall::Failed => {
+            proximity.failed(now);
+            let soon = any_duration(1);
+            kani::assume(soon < Duration::from_secs(1));
+            assert!(!proximity.can_connect(now + soon));
+        }
+        ProximityCall::Connected => proximity.connected(),
+    }
+    assert!(invariant(&proximity, now));
+}
+
 /// "Inside" needs a link settled for 45 s and a vehicle report at most 30 s
 /// old saying the phone is present; connecting earlier never undoes it.
 #[kani::proof]

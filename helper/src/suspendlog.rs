@@ -103,6 +103,7 @@ fn asleep() -> Option<Duration> {
 mod tests {
     use super::*;
 
+    #[cfg_attr(miri, ignore = "reads kernel clocks and /sys, outside Miri")]
     #[test]
     fn suspended_time_is_readable_and_never_shrinks() {
         let first = asleep().expect("clocks readable");
@@ -110,6 +111,7 @@ mod tests {
         assert!(second + Duration::from_millis(5) >= first);
     }
 
+    #[cfg_attr(miri, ignore = "reads kernel clocks and /sys, outside Miri")]
     #[test]
     fn a_check_without_sleep_logs_nothing_and_keeps_counting() {
         let mut log = SuspendLog::new();

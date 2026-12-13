@@ -419,7 +419,8 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
         if context.is_null() || message.is_null() {
             return;
         }
-        // SAFETY: library callback contract and Session's boxed state lifetime.
+        // SAFETY: library callback contract; the context is Go's reference to
+        // the state (`Session::new`), alive until destroy returns.
         let state = unsafe { &*context.cast::<CallbackState>() };
         let message = unsafe { &*message };
         if message.size as usize != std::mem::size_of::<Message>()
@@ -487,7 +488,10 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
 pub struct Session {
     library: Arc<Library>,
     handle: u64,
-    state: std::mem::ManuallyDrop<Box<CallbackState>>,
+    /// Shared with Go's callbacks, which hold a reference of their own (the
+    /// callback context) until `destroy` returns. Shared, not boxed: a `Box`
+    /// would claim unique access while Go's thread reads the same state.
+    state: Arc<CallbackState>,
     stopped: async_channel::Receiver<()>,
     diagnostics: async_channel::Receiver<String>,
     next_id: AtomicU64,
@@ -510,7 +514,7 @@ impl Session {
         let (stop_tx, stopped) = async_channel::bounded(1);
         let (log_tx, diagnostics) = async_channel::bounded(64);
         let (event_ready, event_wait) = async_channel::bounded(1);
-        let mut state = Box::new(CallbackState {
+        let state = Arc::new(CallbackState {
             handle: AtomicU64::new(0),
             pending: Mutex::new(HashMap::new()),
             stopped: stop_tx,
@@ -530,24 +534,29 @@ impl Session {
             vehicle_address: Bytes::borrowed(vehicle_address),
         };
         let mut handle = 0;
-        // SAFETY: borrowed config lives through create; boxed state remains stable
-        // until destroy; Go copies all configuration/key bytes before returning.
+        // Go's reference to the state, released by `drop` after destroy.
+        let context = Arc::into_raw(Arc::clone(&state));
+        // SAFETY: borrowed config lives through create; the state stays alive
+        // through Go's reference until destroy; Go copies all configuration/key
+        // bytes before returning.
         let status = unsafe {
             (library.create)(
                 &raw mut config,
                 callback,
-                (&raw mut *state).cast(),
+                context.cast_mut().cast(),
                 &raw mut handle,
             )
         };
         if status != 0 {
+            // SAFETY: a failed create keeps no context: take Go's reference back.
+            drop(unsafe { Arc::from_raw(context) });
             return Err(Error::Rejected(status.into()));
         }
         state.handle.store(handle, Ordering::SeqCst);
         Ok(Self {
             library,
             handle,
-            state: std::mem::ManuallyDrop::new(state),
+            state,
             stopped,
             diagnostics,
             next_id: AtomicU64::new(1),
@@ -783,14 +792,15 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.stop();
         // SAFETY: stop precedes destroy, no methods can race Rust destruction,
-        // and the callback box is retained until Go returns from its barrier.
+        // and Go's reference keeps the state alive until its barrier returns.
         let status = unsafe { (self.library.destroy)(self.handle) };
         if status == 0 {
-            // SAFETY: Go's successful destroy proves no callback retains it.
-            unsafe { std::mem::ManuallyDrop::drop(&mut self.state) };
+            // SAFETY: Go's successful destroy proves no callback retains its
+            // reference, created by `Arc::into_raw` in `new`.
+            unsafe { Arc::decrement_strong_count(Arc::as_ptr(&self.state)) };
         } else {
             // An ABI bug cannot authorize freeing memory still owned by Go.
-            // Keep the box alive for diagnosis rather than risk use-after-free.
+            // Keep Go's reference for diagnosis rather than risk use-after-free.
             eprintln!(
                 "Tesla BLE destroy failed: {:?}; retaining callback context",
                 Status::from(status)
@@ -1090,6 +1100,7 @@ mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
 
+    #[cfg_attr(miri, ignore = "dlopen is outside Miri")]
     #[test]
     fn missing_library_is_an_explicit_error() {
         assert!(matches!(

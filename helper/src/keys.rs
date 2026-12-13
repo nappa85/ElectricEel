@@ -87,11 +87,11 @@ pub(crate) fn scrub_file(path: &Path) -> std::io::Result<()> {
         file.write_all(&zeros[..chunk])?;
         left -= chunk as u64;
     }
-    file.sync_all()?;
+    crate::config::sync(&file)?;
     drop(file);
     std::fs::remove_file(path)?;
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        std::fs::File::open(dir)?.sync_all()?;
+        crate::config::sync(&std::fs::File::open(dir)?)?;
     }
     Ok(())
 }

@@ -37,6 +37,10 @@ fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
 // child" rationale in the comment only applied to the removed subprocess.
 // Desired: only VIN or timeout changes retire the session; cosmetic or
 // identical saves keep the running presence session (same generation).
+#[cfg_attr(
+    miri,
+    ignore = "async-io timers need timerfd, which Miri cannot emulate"
+)]
 #[test]
 fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,6 +79,10 @@ fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
 // replayed to the controller when presence later starts on the same session.
 // Desired: observations are drained/discarded while presence is off, so an
 // idle session stays healthy no matter how many link drops it has seen.
+#[cfg_attr(
+    miri,
+    ignore = "async-io timers need timerfd, which Miri cannot emulate"
+)]
 #[test]
 fn idle_session_survives_link_drops_while_phone_key_is_off() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,6 +148,10 @@ fn typed_argument_errors_are_reported_as_invalid_arguments() {
 // trimming, so a value the gatekeeper approved fails afterwards (and, per the
 // previous finding, as "session unavailable").
 // Desired: anything `Core::run` validates is executed; "21 C" means 21 °C.
+#[cfg_attr(
+    miri,
+    ignore = "async-io timers need timerfd, which Miri cannot emulate"
+)]
 #[test]
 fn temperature_accepted_by_validator_is_accepted_by_typed_parser() {
     let dir = tempfile::tempdir().unwrap();
@@ -249,6 +261,10 @@ fn address_destinations_never_contain_control_characters() {
 // the whole teardown (forever if Go's teardown is stuck).
 // Desired: teardown happens after the session leaves its slot; `cancel()`
 // returns promptly.
+#[cfg_attr(
+    miri,
+    ignore = "async-io timers need timerfd, which Miri cannot emulate"
+)]
 #[test]
 fn cancel_does_not_wait_for_a_session_teardown() {
     use std::time::Instant;

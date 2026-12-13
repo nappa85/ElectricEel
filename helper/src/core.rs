@@ -1186,6 +1186,10 @@ mod tests {
         assert_eq!(loaded.vin, cfg.vin, "a bad address never costs the VIN");
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn renaming_the_car_caches_the_trimmed_name_and_rejects_bad_names() {
         let dir = tempfile::tempdir().unwrap();
@@ -1231,6 +1235,10 @@ mod tests {
         }
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn stale_stopped_generation_cannot_retire_a_replacement_session() {
         let dir = tempfile::tempdir().unwrap();
@@ -1253,6 +1261,10 @@ mod tests {
     /// died just before pairing, and its `Stopped` was still waiting for the
     /// executor when pairing restarted presence. That restart must run in a
     /// new generation, or the stale `Stopped` retires it.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn stopped_before_pairing_cannot_retire_presence_started_by_pairing() {
         let dir = tempfile::tempdir().unwrap();
@@ -1278,6 +1290,10 @@ mod tests {
         core.stop_phone_key();
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn concurrent_phone_key_starts_share_one_confirmed_service() {
         use std::sync::{Arc, Barrier};
@@ -1306,6 +1322,10 @@ mod tests {
         core.stop_phone_key();
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn phone_key_loss_restarts_and_failed_retries_keep_the_lease_without_spinning() {
         let dir = tempfile::tempdir().unwrap();
@@ -1350,6 +1370,10 @@ mod tests {
         assert!(core.phone_key_retry_deadline().is_none());
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn failed_initial_start_retains_cpu_lease_intent_until_stop() {
         let dir = tempfile::tempdir().unwrap();
@@ -1368,6 +1392,10 @@ mod tests {
         );
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn schedules_with_signed_coordinates_and_end_only_time_are_sent() {
         let dir = tempfile::tempdir().unwrap();
@@ -1399,6 +1427,7 @@ mod tests {
     }
 
     // Regression: generate_key used to lock cfg twice on the same thread.
+    #[cfg_attr(miri, ignore = "key generation outlasts its 5 s deadline under Miri")]
     #[test]
     fn test_generate_key_does_not_deadlock() {
         let dir = tempfile::tempdir().unwrap();

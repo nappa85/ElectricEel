@@ -1039,6 +1039,10 @@ mod tests {
         }
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn blocked_ble_keeps_control_and_presence_responsive_and_shutdown_skips_queue() {
         let dir = tempfile::tempdir().unwrap();
@@ -1206,6 +1210,10 @@ mod tests {
         sink.observe(None);
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn blocked_key_generation_does_not_hold_the_configuration_lock() {
         let dir = tempfile::tempdir().unwrap();
@@ -1284,6 +1292,10 @@ mod tests {
         sink.send(&Notification::Initialized { ok: true });
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn cover_preferences_default_save_publish_and_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
@@ -1322,6 +1334,10 @@ mod tests {
         }
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn commands_and_delayed_refresh_are_rust_driven_and_callbacks_detach() {
         let dir = tempfile::tempdir().unwrap();
@@ -1380,6 +1396,10 @@ mod tests {
         assert!(receiver.try_recv().is_err());
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn preview_and_share_failures_publish_empty_results() {
         let dir = tempfile::tempdir().unwrap();
@@ -1418,6 +1438,10 @@ mod tests {
         drop(runtime);
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn failed_start_is_retried_without_a_ui_poll() {
         let dir = tempfile::tempdir().unwrap();
@@ -1458,6 +1482,10 @@ mod tests {
     // (within ~100 ms) overwrites it with `error`, re-published every 5 s.
     // Desired: a start failure classified as Bluetooth-off publishes
     // `link: "bluetooth-off"`.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
     #[test]
     fn review_round3_bluetooth_off_start_failure_publishes_bluetooth_off_link() {
         let dir = tempfile::tempdir().unwrap();

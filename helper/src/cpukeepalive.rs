@@ -321,6 +321,29 @@ mod tests {
         }
     }
 
+    /// Waits for `method` while draining presence events, as the runtime's
+    /// control loop does on every session wake. The controller reports the
+    /// wait-mode change after the state `cpu_lease_wanted` reads, so a
+    /// single drain can come too early to wake the lease thread.
+    fn wait_for_draining(core: &Core, receiver: &mpsc::Receiver<(String, String)>, method: &str) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let _ = core.drain_phone_key_event();
+            match receiver.recv_timeout(Duration::from_millis(20)) {
+                Ok((call, id)) => {
+                    assert_eq!(id, ID);
+                    if call == method {
+                        return;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    assert!(Instant::now() < deadline, "no {method} call");
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+
     #[test]
     fn rust_lease_renews_during_failed_start_and_stops_without_any_ui() {
         exercise_lease(2);
@@ -441,8 +464,7 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         // The runtime drains on the session's wake; that wakes this thread.
-        let _ = core.drain_phone_key_event();
-        wait_for(&receiver, "stop");
+        wait_for_draining(&core, &receiver, "stop");
         // bluetoothd restarted without -E: the phone must stay awake again.
         fake::observe_value(&vin, fake::ObservationKind::ConnectByAddress, 0);
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -454,8 +476,7 @@ mod tests {
             let _ = core.drain_phone_key_event();
             thread::sleep(Duration::from_millis(20));
         }
-        let _ = core.drain_phone_key_event();
-        wait_for(&receiver, "start");
+        wait_for_draining(&core, &receiver, "start");
         drop(lease);
         core.stop_phone_key();
     }

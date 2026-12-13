@@ -7,6 +7,7 @@ name: CI
 #          `app-entry` feature set), cargo test, committed C header in sync
 #   Kani : bounded model-checking proofs of the Rust core (docs/verification.md)
 #   Quint: bounded model check of the phone-key lifecycle (docs/verification.md)
+#   Miri : the unit tests under Miri, for undefined behaviour (docs/verification.md)
 #   FFI  : host-built Go libteslable.so + ignored Rust<->Go integration tests
 #          + C ABI smoke test
 #   Go   : gofmt, go vet, go test -race (session + patched vehicle-command)
@@ -64,6 +65,8 @@ jobs:
         working-directory: helper
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
+        run: rustup toolchain install
       - name: Install Kani (version pinned here and in docs/verification.md)
         # Kani brings its own nightly toolchain; rust-toolchain.toml only
         # builds the cargo-kani binary.
@@ -72,6 +75,36 @@ jobs:
           cargo kani setup
       - name: Every proof harness (see docs/verification.md)
         run: cargo kani -j "$(nproc)" --output-format terse
+
+  miri:
+    name: Undefined behaviour in unsafe code (Miri)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: helper
+    env:
+      # Miri only ships with nightly; pinned here and in docs/verification.md.
+      MIRI_TOOLCHAIN: nightly-2026-11-24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Install the pinned nightly with Miri
+        run: rustup toolchain install "$MIRI_TOOLCHAIN" --profile minimal --component miri,rust-src
+      - name: Install cargo-nextest (version pinned here and in docs/verification.md)
+        # Runs every test in its own process, so Miri uses every core.
+        run: cargo install --locked cargo-nextest@0.9.152
+      - name: Tests of the modules with unsafe code (see docs/verification.md)
+        env:
+          # Tests use temporary files and the clock.
+          MIRIFLAGS: -Zmiri-disable-isolation
+        # Modules without unsafe code are left out: Miri is slow, and there
+        # it would only re-check the standard library. Tests Miri cannot run
+        # are marked cfg_attr(miri, ignore).
+        run: >-
+          cargo +"$MIRI_TOOLCHAIN" miri nextest run --locked --all-features --lib
+          -j "$(nproc)"
+          -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
 
   quint:
     name: Phone-key lifecycle model (Quint)

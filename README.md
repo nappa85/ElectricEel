@@ -73,7 +73,7 @@ Technical details live in `docs/`:
 
 - [architecture.md](docs/architecture.md): how the app is built
 - [build.md](docs/build.md): building, testing, pinned toolchains and releasing
-- [verification.md](docs/verification.md): Kani proofs of the Rust core and the Quint model of the phone-key lifecycle
+- [verification.md](docs/verification.md): Kani proofs of the Rust core, the Quint model of the phone-key lifecycle and Miri
 - [translations.md](docs/translations.md): localization workflow
 - [navigation-share.md](docs/navigation-share.md): destination sharing
 - [phone-key-events.md](docs/phone-key-events.md): D-Bus integration events for other apps

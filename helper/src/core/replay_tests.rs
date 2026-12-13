@@ -354,6 +354,10 @@ fn replay(path: &Path) {
     replay.core.stop_phone_key();
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "async-io timers need timerfd, which Miri cannot emulate"
+)]
 #[test]
 fn code_follows_the_lifecycle_model() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("model/traces");

@@ -475,9 +475,19 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     tmp.as_file()
         .set_permissions(fs::Permissions::from_mode(0o600))?;
     tmp.write_all(data)?;
-    tmp.as_file().sync_all()?;
+    sync(tmp.as_file())?;
     tmp.persist(path)?;
-    fs::File::open(dir)?.sync_all()
+    sync(&fs::File::open(dir)?)
+}
+
+/// Flushes `file` (or a directory) to disk. Under Miri, which cannot
+/// emulate `fsync` and has no disk to lose, it does nothing.
+pub(crate) fn sync(file: &fs::File) -> io::Result<()> {
+    if cfg!(miri) {
+        Ok(())
+    } else {
+        file.sync_all()
+    }
 }
 
 /// Preserve an unparseable config for forensics instead of silently dropping

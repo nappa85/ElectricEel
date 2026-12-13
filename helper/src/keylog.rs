@@ -94,7 +94,34 @@ fn resolve_log_dir() -> PathBuf {
 }
 
 /// Append one line to today's `phone-key-YYYY-MM-DD.log`. Never panics.
+/// Bluetooth addresses, bare (`C0:FF:EE:12:34:56`) or in `BlueZ` object paths
+/// (`dev_C0_FF_EE_12_34_56`), and VINs (17 characters, no I, O or Q). Logs
+/// get shared for diagnosis, and either value lets a reader recognise the
+/// car (its Bluetooth name derives from the VIN), so neither reaches a log
+/// whole: addresses are hidden, VINs keep their last 4 characters.
+static IDENTIFIERS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b|dev(?:_[0-9a-f]{2}){6}\b|\b[A-HJ-NPR-Z0-9]{17}\b",
+    )
+    .expect("valid identifier pattern")
+});
+
+/// `message` with every Bluetooth address hidden and every VIN shortened.
+pub(crate) fn redact(message: &str) -> std::borrow::Cow<'_, str> {
+    IDENTIFIERS.replace_all(message, |found: &regex::Captures<'_>| {
+        let found = &found[0];
+        if found.starts_with("dev") && found.contains('_') {
+            "dev_[address]".to_string()
+        } else if found.contains(':') {
+            "[address]".to_string()
+        } else {
+            format!("…{}", &found[found.len() - 4..])
+        }
+    })
+}
+
 pub(crate) fn log(tag: &str, message: &str) {
+    let message = redact(message);
     let dir = log_dir();
     let mut log = DAILY_LOG
         .lock()
@@ -214,6 +241,32 @@ fn civil_ord(day: &str) -> Result<i64, ()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn addresses_are_hidden_and_vins_shortened() {
+        use super::redact;
+        assert_eq!(
+            redact(r#"watcher subscribed device="/org/bluez/hci1/dev_C0_FF_EE_12_34_56""#),
+            r#"watcher subscribed device="/org/bluez/hci1/dev_[address]""#
+        );
+        assert_eq!(
+            redact("connect failed for c0:ff:ee:12:34:56: Input/output error"),
+            "connect failed for [address]: Input/output error"
+        );
+        assert_eq!(
+            redact("phone-key start vin=5YJ3E1EA7KF000001 connect=20s"),
+            "phone-key start vin=…0001 connect=20s"
+        );
+        // Clock times, the adapter path and other values stay.
+        for kept in [
+            "08:11:07.858 resumed",
+            "adapter=/org/bluez/hci1",
+            "ATT error: 0x0e",
+            "elapsed=2.351s polls=17",
+        ] {
+            assert_eq!(redact(kept), kept);
+        }
+    }
+
     use super::*;
 
     #[test]

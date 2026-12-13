@@ -1,4 +1,4 @@
-//! Safe owner of the in-process Go protocol library (ABI v2, see
+//! Safe owner of the in-process Go protocol library (ABI v3, see
 //! `helper/session/abi/tesla_ble.h`), driven by `protocol_client.rs`.
 //!
 //! Submission is non-blocking; completion callbacks copy into Rust channels.
@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const ABI_VERSION: u32 = 2;
+const ABI_VERSION: u32 = 3;
 const MAX_CALLBACK_BYTES: usize = 1024 * 1024;
 
 #[repr(C)]
@@ -40,6 +40,7 @@ struct Config {
     vin: Bytes,
     adapter: Bytes,
     private_scalar: Bytes,
+    vehicle_address: Bytes,
 }
 
 #[repr(C)]
@@ -104,6 +105,9 @@ pub enum ObservationKind {
     AuthFailed = 4,
     WatchFailed = 5,
     Log = 6,
+    /// The vehicle's public Bluetooth address, to pass back in the next
+    /// session's config.
+    VehicleAddress = 7,
 }
 
 #[derive(Debug, Clone)]
@@ -114,6 +118,8 @@ pub struct Observation {
     pub value: u32,
     pub status: Status,
     pub error: String,
+    /// `VehicleAddress` only: the address.
+    pub payload: Vec<u8>,
 }
 
 #[repr(C)]
@@ -353,6 +359,11 @@ impl CallbackState {
             return;
         };
         let error = unsafe { copy_bytes(message.error) }.unwrap_or_default();
+        let payload = if kind == ObservationKind::VehicleAddress {
+            unsafe { copy_bytes(message.payload) }.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let event = Observation {
             kind,
             target: message.target,
@@ -360,6 +371,7 @@ impl CallbackState {
             value: message.value,
             status: message.status.into(),
             error: String::from_utf8_lossy(&error).into_owned(),
+            payload,
         };
         if event.kind == ObservationKind::Log {
             self.diagnose(event.error);
@@ -490,6 +502,7 @@ impl Session {
         vin: &str,
         adapter: &str,
         private_scalar: &[u8; 32],
+        vehicle_address: &[u8],
     ) -> Result<Self, Error> {
         let (stop_tx, stopped) = async_channel::bounded(1);
         let (log_tx, diagnostics) = async_channel::bounded(64);
@@ -511,6 +524,7 @@ impl Session {
             vin: Bytes::borrowed(vin.as_bytes()),
             adapter: Bytes::borrowed(adapter.as_bytes()),
             private_scalar: Bytes::borrowed(private_scalar),
+            vehicle_address: Bytes::borrowed(vehicle_address),
         };
         let mut handle = 0;
         // SAFETY: borrowed config lives through create; boxed state remains stable
@@ -1058,10 +1072,10 @@ mod tests {
         let mut scalar = [0; 32];
         scalar[31] = 1;
         assert!(matches!(
-            Session::new(Arc::clone(&library), "invalid", "", &scalar),
+            Session::new(Arc::clone(&library), "invalid", "", &scalar, &[]),
             Err(Error::Rejected(Status::Invalid))
         ));
-        let session = Session::new(library, "5YJ3E1EA7KF000001", "", &scalar).unwrap();
+        let session = Session::new(library, "5YJ3E1EA7KF000001", "", &scalar, &[]).unwrap();
         scalar.fill(0);
         futures_lite::future::block_on(async {
             let key = session

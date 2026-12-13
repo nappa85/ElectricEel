@@ -87,8 +87,9 @@ func (s *sink) Observe(event library.Observation) {
 	message.session = C.uint64_t(s.handle)
 	message.status, message.event = C.uint32_t(event.Status), C.uint32_t(event.Kind)
 	message.rssi, message.target, message.value = C.int32_t(event.RSSI), C.uint64_t(event.Target), C.uint32_t(event.Value)
-	message.error = cBytes([]byte(event.Error))
+	message.error, message.payload = cBytes([]byte(event.Error)), cBytes(event.Payload)
 	defer C.free(unsafe.Pointer(message.error.data))
+	defer C.free(unsafe.Pointer(message.payload.data))
 	C.ee_deliver(s.callback, s.context, message)
 }
 
@@ -103,7 +104,7 @@ func bytes(view C.ee_bytes, limit uint64) ([]byte, bool) {
 }
 
 //export ee_abi_version
-func ee_abi_version() C.uint32_t { return 2 }
+func ee_abi_version() C.uint32_t { return 3 }
 
 //export ee_session_create
 func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsafe.Pointer, handle *C.uint64_t) (status C.uint32_t) {
@@ -112,7 +113,7 @@ func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsa
 		return C.EE_INVALID
 	}
 	*handle = 0
-	if config == nil || config.size != C.sizeof_ee_config || config.version != 2 || callback == nil {
+	if config == nil || config.size != C.sizeof_ee_config || config.version != 3 || callback == nil {
 		return C.EE_INVALID
 	}
 	vin, ok := bytes(config.vin, 17)
@@ -127,11 +128,17 @@ func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsa
 	if !ok {
 		return C.EE_INVALID
 	}
+	address, ok := bytes(config.vehicle_address, 17)
+	if !ok {
+		return C.EE_INVALID
+	}
 	backend, err := library.NewTesla(string(vin), string(adapter), key)
 	clear(key)
 	if err != nil {
 		return C.EE_INVALID
 	}
+	// An invalid address is not an error: the vehicle is found by scanning.
+	_ = backend.RestoreVehicleAddress(address)
 	registry.Lock()
 	defer registry.Unlock()
 	registry.next++

@@ -80,34 +80,57 @@ func tryConnect(ctx context.Context, bus dbusBus, adapterID, vin string, target 
 	if err != nil {
 		return nil, true, err
 	}
-	// Device.Connect while Discovering is the Sailfish/BlueZ source of
-	// le-connection-abort-by-local: the adapter cancels the LE create-
-	// connection when the scanner is still running. Presence's Watcher
-	// restarts discovery on the next Peek if this attempt fails.
-	bus.logf("connect stopping discovery before Device1.Connect")
-	stopDiscovery(ctx, bus, adapterPath)
-	if err := waitDiscoveryStopped(ctx, bus, adapterPath, discoveryStopGrace); err != nil {
-		return nil, true, err
-	}
-	// Do not let completion of an old Disconnect tear down the new link.
-	if connected, err := deviceConnected(ctx, bus, devPath); err == nil && connected {
-		abortDeviceConnect(bus, devPath)
-		if err := waitDeviceDisconnected(ctx, bus, devPath); err != nil {
-			return nil, true, err
+	adopt := false
+	if target.AutoConnected {
+		connected, err := deviceConnected(ctx, bus, devPath)
+		adopt = err == nil && connected
+		bus.logf("connect adopting auto-connected link: connected=%v", adopt)
+		if !adopt {
+			// The link came from the watcher's pending connect and is gone.
+			// A Device1.Connect now competes with the ConnectDevice that
+			// bluetoothd may still be running for it and fails with
+			// Input/output error until the deadline (field log, 0.4.0-5):
+			// let the watcher's pending connect bring the link back.
+			return nil, false, ErrLinkLost
 		}
 	}
-	// BlueZ's Discovering property can change before the controller settles.
-	select {
-	case <-ctx.Done():
-		return nil, true, ctx.Err()
-	case <-time.After(150 * time.Millisecond):
+	if !adopt {
+		// Device.Connect while Discovering is the Sailfish/BlueZ source of
+		// le-connection-abort-by-local: the adapter cancels the LE create-
+		// connection when the scanner is still running. Presence's Watcher
+		// restarts discovery on the next Peek if this attempt fails.
+		bus.logf("connect stopping discovery before Device1.Connect")
+		stopDiscovery(ctx, bus, adapterPath)
+		if err := waitDiscoveryStopped(ctx, bus, adapterPath, discoveryStopGrace); err != nil {
+			return nil, true, err
+		}
+		// Do not let completion of an old Disconnect tear down the new link.
+		if connected, err := deviceConnected(ctx, bus, devPath); err == nil && connected {
+			abortDeviceConnect(bus, devPath)
+			if err := waitDeviceDisconnected(ctx, bus, devPath); err != nil {
+				return nil, true, err
+			}
+		}
+		// BlueZ's Discovering property can change before the controller settles.
+		select {
+		case <-ctx.Done():
+			return nil, true, ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
 	}
-	bus.logf("connect Device1.Connect begin")
-	if err := connectDevice(ctx, bus, devPath); err != nil {
-		abortDeviceConnect(bus, devPath)
-		return nil, true, err
+	if adopt {
+		// No Device1.Connect: a pending Device1.Connect from the watcher may
+		// still be in flight for this very link, and a second one fails with
+		// org.bluez.Error.InProgress (field log, 0.4.0-2).
+		bus.logf("connect adopted link; waiting for ServicesResolved")
+	} else {
+		bus.logf("connect Device1.Connect begin")
+		if err := connectDevice(ctx, bus, devPath); err != nil {
+			abortDeviceConnect(bus, devPath)
+			return nil, true, err
+		}
+		bus.logf("connect Device1.Connect ok; waiting for ServicesResolved")
 	}
-	bus.logf("connect Device1.Connect ok; waiting for ServicesResolved")
 	// GATT objects only materialize once the remote services are resolved.
 	if err := waitServicesResolved(ctx, bus, devPath); err != nil {
 		// The connect deadline has usually expired here. Probe with a fresh,
@@ -115,7 +138,9 @@ func tryConnect(ctx context.Context, bus dbusBus, adapterID, vin string, target 
 		// unresponsive bluetoothd before Disconnect changes the state.
 		logDeviceState(bus, devPath, "services wait failed")
 		abortDeviceConnect(bus, devPath)
-		return nil, true, err
+		// A dropped link is not retried here: the watcher's pending connect
+		// (or the next scan) brings it back sooner than a new Device1.Connect.
+		return nil, !errors.Is(err, ErrLinkLost), err
 	}
 	bus.logf("connect services resolved; finding GATT characteristics")
 	svcPath, txPath, rxPath, err := discoverGATT(ctx, bus, devPath)
@@ -264,6 +289,10 @@ func abortDeviceConnect(bus dbusBus, devPath dbus.ObjectPath) {
 	bus.logf("connect cleanup Disconnect duration=%s error=%s", time.Since(started).Round(time.Millisecond), dbusDetail(err))
 }
 
+// ErrLinkLost reports that the vehicle link dropped before its GATT services
+// were resolved.
+var ErrLinkLost = errors.New("bluez: vehicle link dropped before services resolved")
+
 // waitServicesResolved polls Device1.ServicesResolved until the remote GATT
 // database is available.
 func waitServicesResolved(ctx context.Context, bus dbusBus, devPath dbus.ObjectPath) error {
@@ -282,11 +311,23 @@ func waitServicesResolved(ctx context.Context, bus dbusBus, devPath dbus.ObjectP
 			bus.logf("connect services wait complete elapsed=%s polls=%d", time.Since(started).Round(time.Millisecond), polls)
 			return nil
 		}
+		// The link was up when the wait began (Device1.Connect returned or
+		// an auto-connected link was adopted), so Connected=false means it
+		// dropped. Waiting out the deadline on a dead link left the phone
+		// idle for 20 s of awake time, about 90 s of wall time with the
+		// phone suspending, while the user stood at the car (field log,
+		// 0.4.0-3); returning now lets the watcher re-arm its pending connect.
+		connected, connErr := obj.getProp(ctx, deviceIface, "Connected")
+		if connErr == nil {
+			if value, ok := variantBool(connected); ok && !value {
+				bus.logf("connect services wait: link dropped elapsed=%s polls=%d", time.Since(started).Round(time.Millisecond), polls)
+				return ErrLinkLost
+			}
+		}
 		if time.Since(lastProgress) >= 3*time.Second {
 			lastProgress = time.Now()
-			connected, err := obj.getProp(ctx, deviceIface, "Connected")
-			if err != nil {
-				bus.logf("connect services pending elapsed=%s polls=%d connectedError=%s", time.Since(started).Round(time.Millisecond), polls, dbusDetail(err))
+			if connErr != nil {
+				bus.logf("connect services pending elapsed=%s polls=%d connectedError=%s", time.Since(started).Round(time.Millisecond), polls, dbusDetail(connErr))
 			} else {
 				value, ok := variantBool(connected)
 				bus.logf("connect services pending elapsed=%s polls=%d connected=%v valid=%v", time.Since(started).Round(time.Millisecond), polls, value, ok)

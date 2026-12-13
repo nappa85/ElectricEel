@@ -33,6 +33,8 @@ const (
 	objMgrIface = "org.freedesktop.DBus.ObjectManager"
 	propsIface  = "org.freedesktop.DBus.Properties"
 
+	introspectIface = "org.freedesktop.DBus.Introspectable"
+
 	adapterIface = "org.bluez.Adapter1"
 	deviceIface  = "org.bluez.Device1"
 	gattSvcIface = "org.bluez.GattService1"

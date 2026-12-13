@@ -47,13 +47,13 @@ static void wait_for(struct state *state, int *flag)
 
 int main(void)
 {
-    assert(ee_abi_version() == 2);
+    assert(ee_abi_version() == 3);
     assert(ee_session_stop(0) == EE_INVALID_HANDLE);
     uint8_t scalar[32] = {0};
     scalar[31] = 1;
     const char *vin = "5YJ3E1EA7KF000001";
     ee_config config = {
-        .size = sizeof(config), .version = 2,
+        .size = sizeof(config), .version = 3,
         .vin = {(const uint8_t *)vin, strlen(vin)},
         .private_scalar = {scalar, sizeof(scalar)}
     };

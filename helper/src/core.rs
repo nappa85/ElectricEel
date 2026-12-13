@@ -118,6 +118,9 @@ impl Core {
                 eprintln!("Core: could not persist config migration: {e}");
             }
         }
+        if let Some(session) = &session {
+            session.set_vehicle_address(&cfg.vehicle_address);
+        }
         Ok(Core {
             cfg: Mutex::new(cfg),
             vault,
@@ -639,7 +642,37 @@ impl Core {
 
     /// Event observation is independent of lifecycle locks and radio I/O.
     pub(crate) fn drain_phone_key_event(&self) -> Option<SessionEvent> {
-        self.session.as_ref().and_then(ProtocolClient::poll_event)
+        let session = self.session.as_ref()?;
+        if let Some(reported) = session.take_reported_address() {
+            self.remember_vehicle_address(session, reported);
+        }
+        session.poll_event()
+    }
+
+    /// Saves the car's Bluetooth address reported by the protocol session.
+    /// Never waits for the lifecycle gate: while it is busy the address is
+    /// put back and saved on a later drain. An address for another VIN than
+    /// the configured one is dropped.
+    fn remember_vehicle_address(&self, session: &ProtocolClient, reported: (String, String)) {
+        let Ok(_gate) = self.phone_key_gate.try_lock() else {
+            session.restore_reported_address(reported);
+            return;
+        };
+        let (vin, address) = reported;
+        let mut candidate = lock(&self.cfg).clone();
+        if candidate.vin != vin || candidate.vehicle_address == address {
+            return;
+        }
+        candidate.vehicle_address = address;
+        match candidate.save(&self.config_path()) {
+            Ok(()) => {
+                *lock(&self.cfg) = candidate;
+                crate::keylog::log("core", "vehicle address saved");
+            }
+            Err(error) => {
+                crate::keylog::log("core", &format!("vehicle address not saved: {error}"));
+            }
+        }
     }
 
     pub(crate) async fn wait_phone_key_event(&self) {
@@ -783,8 +816,9 @@ impl Core {
         }
         if vin_changed {
             candidate.vin_state = VinState::Unpaired;
-            // A different car: its name has to be read again.
+            // A different car: its name and address have to be learned again.
             candidate.vehicle_name.clear();
+            candidate.vehicle_address.clear();
         }
         // The gate serializes writers, so the save needs no cfg lock.
         candidate
@@ -792,8 +826,13 @@ impl Core {
             .map_err(OperationError::Persist)?;
         eprintln!(
             "Core: set_config(vin={}, model={:?}, keyName={:?}, connectTimeout={}s, commandTimeout={}s)",
-            candidate.vin, candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
+            crate::keylog::redact(&candidate.vin), candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
         );
+        if vin_changed {
+            if let Some(session) = &self.session {
+                session.set_vehicle_address("");
+            }
+        }
         *lock(&self.cfg) = candidate;
         if !session_changed {
             return Ok(());
@@ -988,6 +1027,50 @@ mod tests {
         .unwrap();
         crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
         Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
+    }
+
+    #[test]
+    fn vehicle_address_is_saved_for_its_vin_and_cleared_with_the_vin() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100009";
+        let core = fake_core(dir.path(), vin, VinState::Paired);
+        let session = core.session.as_ref().unwrap();
+        let saved = || {
+            Config::load(&dir.path().join("config.json"))
+                .unwrap()
+                .vehicle_address
+        };
+        // An address reported for another VIN is dropped.
+        core.remember_vehicle_address(
+            session,
+            ("5YJ3E1EA0PF100010".into(), "C0:FF:EE:12:34:56".into()),
+        );
+        assert_eq!(saved(), "");
+        core.remember_vehicle_address(session, (vin.into(), "C0:FF:EE:12:34:56".into()));
+        assert_eq!(saved(), "C0:FF:EE:12:34:56");
+        // While the lifecycle gate is busy it is kept for a later drain.
+        {
+            let _gate = core.phone_key_gate.lock().unwrap();
+            core.remember_vehicle_address(session, (vin.into(), "C0:FF:EE:12:34:57".into()));
+        }
+        assert_eq!(saved(), "C0:FF:EE:12:34:56");
+        assert!(session.take_reported_address().is_some());
+        // A different car: the address goes with the VIN.
+        core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5).unwrap();
+        assert_eq!(saved(), "");
+    }
+
+    #[test]
+    fn invalid_vehicle_address_in_config_is_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut cfg = Config {
+            vin: "5YJ3E1EA0PF100009".into(),
+            ..Config::default()
+        };
+        cfg.vehicle_address = "c0:ff:ee:12:34:56".into();
+        cfg.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap().vehicle_address, "");
     }
 
     #[test]

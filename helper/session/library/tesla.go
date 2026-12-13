@@ -50,6 +50,14 @@ type Tesla struct {
 	lastTarget   *bluez.ScanResult
 	targetAt     time.Time
 	targets      map[uint64]discoveryTarget
+	// autoArmed is set once this process has connected to the vehicle: its
+	// identity is known, so while disconnected the watcher keeps a
+	// connection pending instead of running continuous discovery.
+	autoArmed atomic.Bool
+	// vehicleAddress is the vehicle's public Bluetooth address last
+	// restored or reported (see vehicle_address.go), so an unchanged one is
+	// not reported again. Owned by the operation worker.
+	vehicleAddress string
 }
 
 type discoveryTarget struct {
@@ -98,6 +106,36 @@ func NewTesla(vin, adapter string, scalar []byte) (*Tesla, error) {
 	return &Tesla{vin: vin, adapter: adapter, key: key}, nil
 }
 
+// RestoreVehicleAddress takes the vehicle's address saved by an earlier run.
+// An invalid one is ignored: the vehicle is then found by scanning. Call
+// before the session starts.
+func (t *Tesla) RestoreVehicleAddress(raw []byte) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	address, err := parseVehicleAddress(raw)
+	if err != nil {
+		return err
+	}
+	t.vehicleAddress = address
+	return nil
+}
+
+// reportVehicleAddress tells Rust the vehicle's address when it differs from
+// the saved one (observation kind 7). Random addresses are not reported.
+func (t *Tesla) reportVehicleAddress() {
+	if t.watcher == nil {
+		return
+	}
+	address, addressType := t.watcher.VehicleAddress()
+	if address == "" || addressType != "public" || address == t.vehicleAddress {
+		return
+	}
+	t.vehicleAddress = address
+	t.observe(Observation{Kind: 7, Payload: []byte(address)})
+	t.diagnostic("vehicle address reported for saving")
+}
+
 func classify(err error) Result {
 	if err == nil {
 		return Result{Status: OK}
@@ -113,7 +151,7 @@ func classify(err error) Result {
 		status = Cancelled
 	case errors.Is(err, context.DeadlineExceeded):
 		status = TimedOut
-	case errors.Is(err, protocol.ErrNotConnected) || name == "org.bluez.Error.NotConnected" || name == "org.freedesktop.DBus.Error.UnknownObject":
+	case errors.Is(err, protocol.ErrNotConnected) || errors.Is(err, bluez.ErrLinkLost) || name == "org.bluez.Error.NotConnected" || name == "org.freedesktop.DBus.Error.UnknownObject":
 		status = NotConnected
 	case bluez.IsBluetoothOff(err):
 		status = BluetoothOff
@@ -148,6 +186,7 @@ func (t *Tesla) Close() {
 	if t.bus != nil {
 		_ = t.bus.Close()
 		t.bus = nil
+		t.autoArmed.Store(false)
 	}
 	t.key = nil
 }
@@ -240,9 +279,13 @@ func (t *Tesla) connect(ctx context.Context, domain uint32, token uint64) error 
 			return err
 		}
 		t.startLinkObserver()
-		if bz, ok := conn.(*bluez.Connection); ok {
-			_ = bz.SetAutoConnect(ctx, false)
+		if !t.autoArmed.Swap(true) {
+			t.diagnostic("pending connect armed: no continuous discovery while disconnected")
 		}
+		if t.watcher != nil {
+			t.watcher.ClearPassiveFailure()
+		}
+		t.reportVehicleAddress()
 	}
 	return t.authenticate(ctx, domain, fresh)
 }

@@ -66,12 +66,13 @@ type Value struct {
 }
 
 type Observation struct {
-	Kind   uint32 // 1 advertisement, 2 disconnected, 3 authenticated, 4 auth failure, 5 watch failure
-	Target uint64
-	RSSI   int32
-	Value  uint32
-	Status Status
-	Error  string
+	Kind    uint32 // 1 advertisement, 2 disconnected, 3 authenticated, 4 auth failure, 5 watch failure, 6 log, 7 vehicle address
+	Target  uint64
+	RSSI    int32
+	Value   uint32
+	Status  Status
+	Error   string
+	Payload []byte // kind 7: the vehicle's public Bluetooth address, AA:BB:CC:DD:EE:FF
 }
 
 type observationSink interface{ Observe(Observation) }

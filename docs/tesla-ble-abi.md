@@ -3,7 +3,7 @@
 Public header: `helper/session/abi/tesla_ble.h`.
 
 The production Harbour application uses the private Go library through the Rust
-wrapper. ABI v2 covers operations, observations and diagnostics. The former
+wrapper. ABI v3 covers operations, observations and diagnostics. The former
 standalone daemon and its legacy transport have been removed.
 
 ## Current operations
@@ -21,8 +21,16 @@ standalone daemon and its legacy transport have been removed.
 
 There is no automatic connection on a query, idle timer, proximity state machine,
 key-file I/O, presence controller or application reconnect schedule in the new
-library. Rust supplies a VIN, optional adapter identifier and a 32-byte big-endian
-P-256 private scalar. Go copies and validates those inputs before create returns.
+library. Rust supplies a VIN, optional adapter identifier, a 32-byte big-endian
+P-256 private scalar and the car's saved Bluetooth address. Go copies and
+validates those inputs before create returns.
+
+The vehicle address (v3) is the car's public Bluetooth address
+(`AA:BB:CC:DD:EE:FF`). Go reports it with the `EE_VEHICLE_ADDRESS` observation
+after a successful connection when it changed; Rust saves it in `config.json`
+(cleared when the VIN changes) and passes it back in `ee_config.vehicle_address`.
+With bluetoothd's experimental `Adapter1.ConnectDevice`, it lets the pending
+connect start before the car is rediscovered. An invalid address is ignored.
 
 Rust's `protocol_client.rs` owns the controller/retry/idle threads and pairing
 orchestration. `phone_key.rs` holds pure proximity/inside policy;

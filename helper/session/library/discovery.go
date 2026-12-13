@@ -73,6 +73,10 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 		return err
 	}
 	t.watcher = watcher
+	if t.vehicleAddress != "" {
+		// Lets passive mode start before the vehicle is seen again.
+		watcher.SeedVehicle(t.vehicleAddress, "public")
+	}
 	root := t.root
 	if root == nil {
 		root = context.Background()
@@ -91,6 +95,9 @@ func (t *Tesla) startWatch(ctx context.Context) error {
 			t.watchControl.Lock()
 			connected := t.linkActive.Load()
 			if !connected {
+				// Passive once connected before, or right away when
+				// bluetoothd can connect by address (bluetoothd -E).
+				watcher.SetPassive(t.autoArmed.Load() || watcher.CanConnectByAddress())
 				watcher.Resume()
 			}
 			t.watchControl.Unlock()

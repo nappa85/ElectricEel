@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-/* ABI v2. Rust owns policy, queuing, key files and callback context.
+/* ABI v3. Rust owns policy, queuing, key files and callback context.
  * Input bytes are copied before calls return. Callback bytes are borrowed only
  * during that callback. No Go pointers cross this ABI. Callbacks are serialized
  * per session, run on Go threads, and must not block or re-enter the library.
@@ -50,7 +50,8 @@ enum ee_command {
 };
 enum ee_observation {
     EE_ADVERTISEMENT=1, EE_DISCONNECTED, EE_AUTHENTICATED, EE_AUTH_FAILED,
-    EE_WATCH_FAILED, EE_LOG
+    EE_WATCH_FAILED, EE_LOG,
+    EE_VEHICLE_ADDRESS /* payload: "AA:BB:CC:DD:EE:FF", for the next ee_config */
 };
 enum ee_notification { EE_COMPLETE = 1, EE_DIAGNOSTIC = 2, EE_STOPPED = 3, EE_OBSERVATION = 4 };
 
@@ -61,6 +62,7 @@ typedef struct ee_config {
     ee_bytes vin;
     ee_bytes adapter;
     ee_bytes private_scalar; /* 32-byte, big-endian P-256 private scalar */
+    ee_bytes vehicle_address; /* last EE_VEHICLE_ADDRESS payload; may be empty */
 } ee_config;
 /* Typed command parameters: 0 omitted, 1 integer/enum/bool, 2 double, 3 bytes.
  * Numeric values are already parsed/normalized by Rust. */

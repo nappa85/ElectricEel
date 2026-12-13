@@ -1,5 +1,6 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Nemo.DBus 2.0
 import "../js/VehicleState.js" as VState
 import "../js/CoverActions.js" as CoverActions
 import "../js/CommandText.js" as CommandText
@@ -28,6 +29,40 @@ Page {
     property bool keyNameDirty: false
     property bool connectTimeoutDirty: false
     property bool commandTimeoutDirty: false
+    // "address": bluetoothd offers Adapter1.ConnectDevice (started with -E),
+    // so the phone key waits for the car without scanning. "scan": it does
+    // not. "": not known yet or BlueZ unreachable.
+    property string bluetoothWaitMode: ""
+    readonly property string experimentalCommand:
+        "mkdir -p /etc/systemd/system/bluetooth.service.d && " +
+        "printf '[Service]\\nExecStart=\\nExecStart=/usr/libexec/bluetooth/bluetoothd -n -E $TRACING\\n' " +
+        "> /etc/systemd/system/bluetooth.service.d/electriceel-experimental.conf && " +
+        "systemctl daemon-reload && systemctl restart bluetooth"
+
+    DBusInterface {
+        id: bluezIntrospect
+        bus: DBus.SystemBus
+        service: "org.bluez"
+        path: "/org/bluez"
+        iface: "org.freedesktop.DBus.Introspectable"
+    }
+
+    // ConnectDevice is an experimental BlueZ method: it is only on the
+    // adapter when bluetoothd runs with -E.
+    function probeBluetoothWaitMode() {
+        bluezIntrospect.path = "/org/bluez"
+        bluezIntrospect.typedCall("Introspect", [], function(xml) {
+            var adapter = /<node name="(hci[0-9]+)"/.exec(xml)
+            if (!adapter) {
+                page.bluetoothWaitMode = ""
+                return
+            }
+            bluezIntrospect.path = "/org/bluez/" + adapter[1]
+            bluezIntrospect.typedCall("Introspect", [], function(adapterXml) {
+                page.bluetoothWaitMode = adapterXml.indexOf('"ConnectDevice"') >= 0 ? "address" : "scan"
+            }, function() { page.bluetoothWaitMode = "" })
+        }, function() { page.bluetoothWaitMode = "" })
+    }
     property bool coverLeftDirty: false
     property bool coverRightDirty: false
     property bool vehicleNameDirty: false
@@ -169,6 +204,7 @@ Page {
         // TeslaClient already holds the last configuration: show it at once.
         page.loadNotificationSettings()
         page.loadKeepAwake()
+        page.probeBluetoothWaitMode()
         vehicleNameField.text = teslaClient.vehicleName
         teslaClient.refreshConfig()
     }
@@ -404,6 +440,27 @@ Page {
                     MenuItem { text: qsTr("Battery saver") }
                     MenuItem { text: qsTr("Never") }
                 }
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                color: Theme.secondaryHighlightColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+                visible: page.bluetoothWaitMode.length > 0
+                text: page.bluetoothWaitMode === "address"
+                      ? qsTr("Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.")
+                      : qsTr("Bluetooth experimental mode is off: the phone scans for the car, and every Bluetooth device nearby wakes it. To let it wait for the car without scanning, run this once as root (devel-su). It restarts Bluetooth, and it may load other experimental BlueZ features too.")
+            }
+
+            TextArea {
+                width: parent.width
+                visible: page.bluetoothWaitMode === "scan"
+                readOnly: true
+                font.pixelSize: Theme.fontSizeExtraSmall
+                text: page.experimentalCommand
+                label: qsTr("Tap and hold to copy")
             }
 
             SectionHeader { text: qsTr("Status notification") }

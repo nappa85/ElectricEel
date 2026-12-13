@@ -34,6 +34,19 @@ pub(crate) fn normalize_notification_actions(actions: &[CoverAction]) -> Vec<Cov
 
 /// Trims a vehicle name and checks it is 1..=`MAX_VEHICLE_NAME_LEN`
 /// characters without control characters.
+/// Whether `address` is a Bluetooth address as `BlueZ` writes it
+/// (`AA:BB:CC:DD:EE:FF`, uppercase).
+pub(crate) fn valid_vehicle_address(address: &str) -> bool {
+    address.len() == 17
+        && address.bytes().enumerate().all(|(i, c)| {
+            if i % 3 == 2 {
+                c == b':'
+            } else {
+                c.is_ascii_digit() || (b'A'..=b'F').contains(&c)
+            }
+        })
+}
+
 pub(crate) fn validate_vehicle_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_VEHICLE_NAME_LEN {
@@ -256,6 +269,11 @@ pub(crate) struct Config {
     /// the vehicle. Empty until the car reported one.
     #[serde(default)]
     pub vehicle_name: String,
+    /// The car's Bluetooth address, learned on the first connection, so the
+    /// phone key can wait for it after a restart without scanning first.
+    /// Cleared with the VIN. Empty until known.
+    #[serde(default)]
+    pub vehicle_address: String,
     /// Whether the persistent status notification is shown.
     #[serde(default)]
     pub notification_enabled: bool,
@@ -279,6 +297,7 @@ impl Default for Config {
             cover_right_action: None,
             vin_state: VinState::Unpaired,
             vehicle_name: String::new(),
+            vehicle_address: String::new(),
             notification_enabled: false,
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
             cpu_keepalive: CpuKeepAlive::Always,
@@ -337,6 +356,8 @@ impl<'de> Deserialize<'de> for Config {
             #[serde(default)]
             vehicle_name: String,
             #[serde(default)]
+            vehicle_address: String,
+            #[serde(default)]
             notification_enabled: bool,
             #[serde(default, deserialize_with = "cover_action::deserialize_list")]
             notification_actions: Option<Vec<CoverAction>>,
@@ -371,6 +392,7 @@ impl<'de> Deserialize<'de> for Config {
             cover_right_action: raw.cover_right_action,
             vin_state,
             vehicle_name: raw.vehicle_name,
+            vehicle_address: raw.vehicle_address,
             notification_enabled: raw.notification_enabled,
             notification_actions: raw.notification_actions.map_or_else(
                 || DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
@@ -459,6 +481,10 @@ impl Config {
             self.vin = String::new();
         } else {
             self.vin = vin_trimmed;
+        }
+        if !self.vehicle_address.is_empty() && !valid_vehicle_address(&self.vehicle_address) {
+            eprintln!("electric-eel: config.json vehicle_address fails validation, clearing");
+            self.vehicle_address = String::new();
         }
         let key_name_trimmed = self.key_name.trim().to_string();
         if key_name_trimmed.len() > MAX_KEY_NAME_LEN || !KEY_NAME_RE.is_match(&key_name_trimmed) {
@@ -941,6 +967,7 @@ mod tests {
             cover_left_action: Some(CoverAction::FlashLights),
             cover_right_action: Some(CoverAction::Unlock),
             vehicle_name: "Eel".to_string(),
+            vehicle_address: "C0:FF:EE:12:34:56".to_string(),
             notification_enabled: true,
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
             cpu_keepalive: CpuKeepAlive::Never,
@@ -950,6 +977,7 @@ mod tests {
         assert_eq!(restored.cover_left_action, cfg.cover_left_action);
         assert_eq!(restored.cover_right_action, cfg.cover_right_action);
         assert_eq!(restored.vehicle_name, "Eel");
+        assert_eq!(restored.vehicle_address, "C0:FF:EE:12:34:56");
         assert!(restored.notification_enabled);
         assert_eq!(restored.notification_actions, cfg.notification_actions);
         assert_eq!(restored.cpu_keepalive, CpuKeepAlive::Never);

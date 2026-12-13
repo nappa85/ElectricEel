@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/godbus/dbus"
@@ -59,6 +60,9 @@ type Connection struct {
 	// authenticated session instead of sitting on a zombie Connection.
 	dropped     chan struct{}
 	droppedOnce sync.Once
+	// remoteDropped records that BlueZ reported Connected=false: the vehicle
+	// (or the radio) ended the link, so Close has nothing to disconnect.
+	remoteDropped atomic.Bool
 
 	// RX reassembly state. Touched only by the rxLoop goroutine (the single
 	// writer), so it needs no lock of its own.
@@ -111,11 +115,10 @@ func (c *Connection) DeviceConnected(ctx context.Context) (bool, error) {
 	return connected, nil
 }
 
-// SetAutoConnect sets whether bluetoothd reconnects when the vehicle
-// advertises, within the caller's operation deadline. Uses Properties.Set
-// (Device1 has no SetProperty method).
-func (c *Connection) SetAutoConnect(ctx context.Context, enabled bool) error {
-	return c.bus.object(bluezService, c.devPath).setProp(ctx, deviceIface, "AutoConnect", enabled)
+// RemoteDropped reports whether the link ended on the vehicle's or the
+// radio's side rather than through Close.
+func (c *Connection) RemoteDropped() bool {
+	return c.remoteDropped.Load()
 }
 
 func (c *Connection) PreferredAuthMethod() connector.AuthMethod {
@@ -239,7 +242,9 @@ func (c *Connection) Close() {
 		defer cancel()
 		// Best-effort: the link is going away regardless.
 		_, _ = c.bus.object(bluezService, c.rxPath).call(ctx, gattChrIface+".StopNotify")
-		_, _ = c.bus.object(bluezService, c.devPath).call(ctx, deviceIface+".Disconnect")
+		if !c.remoteDropped.Load() {
+			_, _ = c.bus.object(bluezService, c.devPath).call(ctx, deviceIface+".Disconnect")
+		}
 		_ = c.bus.removeMatch(c.match...)
 		if len(c.deviceMatch) > 0 {
 			_ = c.bus.removeMatch(c.deviceMatch...)
@@ -315,6 +320,7 @@ func (c *Connection) handleDeviceSignal(sig *dbus.Signal) {
 	}
 	connected, ok := variantBool(v)
 	if ok && !connected {
+		c.remoteDropped.Store(true)
 		c.notifyDropped()
 	}
 }

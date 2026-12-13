@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/godbus/dbus"
 )
@@ -14,6 +15,19 @@ import (
 // dispatched by name against a small device/state model, and tests can pump
 // PropertiesChanged signals (e.g. GATT notification Values) to subscribers.
 type fakeBluez struct {
+	// mu serializes method calls and property access, which background
+	// goroutines (the watcher's pending connect) make concurrently. Tests
+	// read fields through locked() while such goroutines may run.
+	mu sync.Mutex
+	// connectBlock, when set, keeps Device1.Connect pending until it is
+	// closed (then the device connects) or the caller's context ends.
+	connectBlock chan struct{}
+	// connectDeviceMode selects Adapter1.ConnectDevice behaviour: "" means
+	// bluetoothd without -E (UnknownMethod, not in introspection).
+	connectDeviceMode string
+	// connectDeviceErr, when set, is ConnectDevice's reply.
+	connectDeviceErr error
+
 	adapterID              string
 	powered                bool
 	discovering            bool
@@ -21,20 +35,24 @@ type fakeBluez struct {
 	rejectDiscoveryConnect bool
 	mtu                    uint16
 
-	dev                 *fakeDevice
-	deviceVisible       bool // device present in GetManagedObjects (turn on after discovery)
-	deviceAppearCall    int  // 0 = ignore; when >0, include dev after this many GetManagedObjects calls
-	managedCalls        int
-	servicesResolved    bool
-	connected           bool
-	gattReady           bool
-	startedNotify       bool
-	stoppedNotify       bool
-	failLargeWrites     bool  // fail WriteValue when the chunk exceeds 20 bytes (ATT MTU 23)
-	startDiscoveryErr   error // when set, StartDiscovery returns this error
-	rejectCancelledStop bool  // model D-Bus rejecting a StopDiscovery with an expired context
-	connectErr          error // when set, Device1.Connect returns this error
-	setPoweredErr       error // when set, Properties.Set(Powered) returns this error
+	dev              *fakeDevice
+	deviceVisible    bool // device present in GetManagedObjects (turn on after discovery)
+	deviceAppearCall int  // 0 = ignore; when >0, include dev after this many GetManagedObjects calls
+	managedCalls     int
+	servicesResolved bool
+	connected        bool
+	// dropAfterConnectedReads, when >0, makes Connected read false after
+	// that many reads: a link that drops while services are resolving.
+	dropAfterConnectedReads int
+	connectedReads          int
+	gattReady               bool
+	startedNotify           bool
+	stoppedNotify           bool
+	failLargeWrites         bool  // fail WriteValue when the chunk exceeds 20 bytes (ATT MTU 23)
+	startDiscoveryErr       error // when set, StartDiscovery returns this error
+	rejectCancelledStop     bool  // model D-Bus rejecting a StopDiscovery with an expired context
+	connectErr              error // when set, Device1.Connect returns this error
+	setPoweredErr           error // when set, Properties.Set(Powered) returns this error
 	// extraAdapters are additional Adapter1 objects keyed by id ("hci1").
 	// The value is the Powered flag. Used to test powered-adapter preference.
 	extraAdapters map[string]bool
@@ -131,7 +149,7 @@ func (f *fakeBluez) devPath() dbus.ObjectPath {
 	if f.dev != nil {
 		return f.dev.path
 	}
-	return dbus.ObjectPath("/org/bluez/" + f.adapterID + "/dev_AABBCCDDEEFF")
+	return dbus.ObjectPath("/org/bluez/" + f.adapterID + "/dev_AA_BB_CC_DD_EE_FF")
 }
 
 // svcPath/txPath/rxPath derive the GATT paths under the device path, matching
@@ -207,9 +225,61 @@ type fakeCaller struct {
 	path dbus.ObjectPath
 }
 
+// locked runs fn with the fake's lock held.
+func (f *fakeBluez) locked(fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn()
+}
+
 func (fc *fakeCaller) call(ctx context.Context, method string, args ...interface{}) ([]interface{}, error) {
+	fc.b.mu.Lock()
+	defer fc.b.mu.Unlock()
+	if method == adapterIface+".ConnectDevice" && fc.b.connectDeviceMode != "" && fc.b.connectDeviceErr == nil && fc.b.connectBlock != nil {
+		block := fc.b.connectBlock
+		fc.b.calls = append(fc.b.calls, method)
+		fc.b.mu.Unlock()
+		select {
+		case <-block:
+			fc.b.mu.Lock()
+			fc.b.connected = true
+			return []interface{}{fc.b.devPath()}, nil
+		case <-ctx.Done():
+			fc.b.mu.Lock()
+			return nil, ctx.Err()
+		}
+	}
+	if method == deviceIface+".Connect" && fc.b.connectBlock != nil {
+		block := fc.b.connectBlock
+		fc.b.calls = append(fc.b.calls, method)
+		fc.b.mu.Unlock()
+		select {
+		case <-block:
+			fc.b.mu.Lock()
+			fc.b.connected = true
+			return nil, nil
+		case <-ctx.Done():
+			fc.b.mu.Lock()
+			return nil, ctx.Err()
+		}
+	}
 	fc.b.calls = append(fc.b.calls, method)
 	switch method {
+	case introspectIface + ".Introspect":
+		xml := `<node><interface name="org.bluez.Adapter1"><method name="StartDiscovery"></method>`
+		if fc.b.connectDeviceMode != "" {
+			xml += `<method name="ConnectDevice"><arg name="properties" type="a{sv}" direction="in"/></method>`
+		}
+		return []interface{}{xml + `</interface></node>`}, nil
+	case adapterIface + ".ConnectDevice":
+		if fc.b.connectDeviceMode == "" {
+			return nil, dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownMethod"}
+		}
+		if fc.b.connectDeviceErr != nil {
+			return nil, fc.b.connectDeviceErr
+		}
+		fc.b.connected = true
+		return []interface{}{fc.b.devPath()}, nil
 	case objMgrIface + ".GetManagedObjects":
 		return []interface{}{fc.b.managedObjects()}, nil
 	case adapterIface + ".SetDiscoveryFilter":
@@ -275,6 +345,8 @@ func (fc *fakeCaller) call(ctx context.Context, method string, args ...interface
 }
 
 func (fc *fakeCaller) getProp(ctx context.Context, iface, prop string) (dbus.Variant, error) {
+	fc.b.mu.Lock()
+	defer fc.b.mu.Unlock()
 	switch prop {
 	case "Powered":
 		return dbus.MakeVariant(fc.b.powered), nil
@@ -297,6 +369,10 @@ func (fc *fakeCaller) getProp(ctx context.Context, iface, prop string) (dbus.Var
 	case "ServicesResolved":
 		return dbus.MakeVariant(fc.b.servicesResolved), nil
 	case "Connected":
+		fc.b.connectedReads++
+		if fc.b.dropAfterConnectedReads > 0 && fc.b.connectedReads > fc.b.dropAfterConnectedReads {
+			fc.b.connected = false
+		}
 		return dbus.MakeVariant(fc.b.connected), nil
 	case "RSSI":
 		if fc.b.dev != nil && !fc.b.dev.omitRSSI {
@@ -307,11 +383,15 @@ func (fc *fakeCaller) getProp(ctx context.Context, iface, prop string) (dbus.Var
 		return dbus.MakeVariant(fc.b.trusted), nil
 	case "AutoConnect":
 		return dbus.MakeVariant(fc.b.autoConnect), nil
+	case "AddressType":
+		return dbus.MakeVariant("public"), nil
 	}
 	return dbus.Variant{}, fmt.Errorf("unexpected property %q", prop)
 }
 
 func (fc *fakeCaller) setProp(ctx context.Context, iface, prop string, value interface{}) error {
+	fc.b.mu.Lock()
+	defer fc.b.mu.Unlock()
 	switch prop {
 	case "Powered":
 		if fc.b.setPoweredErr != nil {

@@ -56,7 +56,8 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   C ABI via cbindgen `electriceelcore.h`: `runtime_submit`,
   `runtime_observe`, `core_version` and `electric_eel_app_main` only):
   config and public key (`config.json`, `public_key.pem` under the app data
-  dir), the private key (Sailfish Secrets, held in memory; see
+  dir; `config.json` also keeps the car's Bluetooth address, learned on the
+  first connection and cleared with the VIN), the private key (Sailfish Secrets, held in memory; see
   [Private key](#private-key)), command catalog (`commands.rs`), destination
   parser (`share.rs`) and the single command-argument validator
   (`protocol_commands::parse`, ranges/arity/units). Key handling lives in
@@ -83,7 +84,7 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
 
 ## Asynchronous protocol ABI
 
-`helper/session/abi/tesla_ble.h` defines ABI v2. Rust checks the private library's
+`helper/session/abi/tesla_ble.h` defines ABI v3. Rust checks the private library's
 version and symbols before creating sessions. The Go runtime remains loaded for
 process lifetime; session replacement never unloads it.
 

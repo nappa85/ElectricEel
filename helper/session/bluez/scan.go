@@ -46,6 +46,11 @@ type ScanResult struct {
 	// Cached Device1 objects linger after the vehicle stops advertising, but
 	// without a fresh RSSI; presence polling must not treat those as live.
 	HasRSSI bool
+	// AutoConnected marks a link the watcher's pending connect already
+	// established. There was no advertisement, so RSSI is a stand-in (0: the
+	// vehicle is in range); connect adopts the link instead of tearing it
+	// down.
+	AutoConnected bool
 }
 
 // vehicleBeaconName returns the advertising local name the vehicle exposes
@@ -150,11 +155,64 @@ type Watcher struct {
 	// reads while nothing suggests discovery stopped.
 	adapterChanged atomic.Bool
 	checkedAt      time.Time
+	// passive (signalMu) replaces continuous discovery with a pending
+	// Device1.Connect once the vehicle is known (see pendingConnect).
+	// passiveFailed (signalMu) falls back to discovery when pending connects
+	// keep failing at once. passiveStopped, connectCancel, connectDone and
+	// connectPath (discoveryMu) own the pending-connect goroutine.
+	passive         bool
+	passiveFailed   bool
+	passiveStopped  bool
+	connectCancel   context.CancelFunc
+	connectDone     chan struct{}
+	connectPath     dbus.ObjectPath
+	connectInFlight atomic.Bool
+	// connectByAddress records whether bluetoothd offers the experimental
+	// Adapter1.ConnectDevice (cdUnknown, cdAvailable, cdUnavailable). When it
+	// does, the pending connect goes by address and survives BlueZ deleting
+	// the vehicle's object (it does so whenever a connect to an unpaired
+	// device fails). connectViaAdapter is set while such a call is in flight:
+	// bluetoothd cannot be told to abandon it.
+	connectByAddress  atomic.Int32
+	connectViaAdapter atomic.Bool
+	// addressType (discoveryMu) caches the vehicle's Device1.AddressType,
+	// since the object may be gone when the next ConnectDevice is issued.
+	addressType string
 }
+
+const (
+	cdUnknown int32 = iota
+	cdAvailable
+	cdUnavailable
+)
 
 // discoveryRecheck bounds how long the watcher trusts that discovery is still
 // running without an adapter signal saying otherwise.
 const discoveryRecheck = 10 * time.Second
+
+// Passive mode keeps a Device1.Connect to the vehicle pending while it is
+// away. For a pending LE connection the kernel scans passively with an accept
+// list holding only the vehicle (filter policy "ignore not in accept list",
+// seen in a field capture), so the controller reports no other device and
+// wakes the phone only when the vehicle appears and the link comes up. A call
+// that ends (kernel or bluetoothd timeout) is reissued after
+// pendingConnectRetry; calls that keep failing within pendingConnectFastFail
+// fall back to discovery after pendingConnectMaxFast attempts. Variables so
+// tests can shorten them.
+//
+// With Adapter1.ConnectDevice the same holds without a Device1 object, so a
+// failed attempt no longer strands passive mode: an attempt the kernel ends
+// (40 s of awake time, L2CAP_CONN_TIMEOUT) is reissued at once, and fast
+// failures (bluetoothd still finishing an abandoned attempt) back off up to
+// pendingConnectMaxBackoff before falling back after pendingConnectMaxFastCD.
+var (
+	pendingConnectTimeout    = 5 * time.Minute
+	pendingConnectRetry      = 2 * time.Second
+	pendingConnectFastFail   = 5 * time.Second
+	pendingConnectMaxFast    = 5
+	pendingConnectMaxFastCD  = 20
+	pendingConnectMaxBackoff = 30 * time.Second
+)
 
 // newWatcher starts discovery on adapterID (or the first available adapter)
 // and returns a Watcher ready for repeated Wait calls. Callers must call
@@ -199,6 +257,7 @@ func newWatcher(ctx context.Context, bus dbusBus, adapterID, vin string) (*Watch
 		w.devicePath = initial.Path
 	}
 	go w.observeRSSIUpdates()
+	w.probeConnectDevice(ctx)
 	if err == nil {
 		err = startDiscovery(ctx, bus, adapterPath)
 	}
@@ -263,10 +322,13 @@ func (w *Watcher) observeRSSIUpdates() {
 			name, named := advertisedName(changed, w.name)
 			w.signalMu.Lock()
 			previous := w.devicePath
+			// Once identified, the vehicle keeps its object: the path is
+			// derived from its address. After a GATT connection BlueZ
+			// replaces Name with the GAP Device Name, the vehicle's
+			// user-set name (field capture, 0.4.0-5), which must not make
+			// the watcher forget the vehicle.
 			if named && name == w.name {
 				w.devicePath = path
-			} else if named && name != w.name && path == w.devicePath {
-				w.devicePath = ""
 			}
 			moved := w.devicePath != previous
 			target := path == w.devicePath && !w.paused
@@ -278,6 +340,12 @@ func (w *Watcher) observeRSSIUpdates() {
 			if !target {
 				continue
 			}
+			if connected, ok := variantBool(changed["Connected"]); ok && connected {
+				// Not paused, so the link came from the pending connect
+				// (or another client): hand it to presence.
+				w.recordAutoConnected(path)
+				continue
+			}
 			if rssi, ok := variantInt16(changed["RSSI"]); ok {
 				w.record(path, rssi)
 			} else if advertisementUpdate(changed) && w.rssiReading.CompareAndSwap(false, true) {
@@ -285,7 +353,7 @@ func (w *Watcher) observeRSSIUpdates() {
 				// reorders signals once a subscriber channel is full.
 				go w.readRSSI(path)
 			}
-			// Connected/Trusted alone cannot revive cached RSSI.
+			// Trusted alone cannot revive cached RSSI.
 		}
 	}
 }
@@ -324,6 +392,324 @@ func (w *Watcher) record(path dbus.ObjectPath, rssi int16) {
 	w.pending = &ScanResult{Path: path, LocalName: w.name, RSSI: rssi, HasRSSI: true}
 	w.signalMu.Unlock()
 	w.wake()
+}
+
+// recordAutoConnected publishes a link that came up without presence asking
+// for it (the pending connect).
+func (w *Watcher) recordAutoConnected(path dbus.ObjectPath) {
+	w.signalMu.Lock()
+	if w.paused || path != w.devicePath {
+		w.signalMu.Unlock()
+		return
+	}
+	w.pendingAt = time.Now()
+	w.pending = &ScanResult{Path: path, LocalName: w.name, HasRSSI: true, AutoConnected: true}
+	w.signalMu.Unlock()
+	w.bus.logf("watcher vehicle connected (pending connect)")
+	w.wake()
+}
+
+// SetPassive switches between continuous discovery (off) and keeping a
+// connection to the vehicle pending (on).
+func (w *Watcher) SetPassive(on bool) {
+	w.signalMu.Lock()
+	changed := w.passive != on
+	w.passive = on
+	w.signalMu.Unlock()
+	if !changed {
+		return
+	}
+	w.discoveryMu.Lock()
+	w.checkedAt = time.Time{}
+	w.discoveryMu.Unlock()
+	w.bus.logf("watcher passive=%v", on)
+	w.wake()
+}
+
+// ClearPassiveFailure lets passive mode run again after it fell back to
+// discovery, e.g. once a connection succeeded.
+func (w *Watcher) ClearPassiveFailure() {
+	w.signalMu.Lock()
+	failed := w.passiveFailed
+	w.passiveFailed = false
+	w.signalMu.Unlock()
+	if failed {
+		w.wake()
+	}
+}
+
+// startPendingConnect stops continuous discovery and keeps a Device1.Connect
+// pending. Caller holds discoveryMu.
+func (w *Watcher) startPendingConnect() {
+	if w.connectDone != nil {
+		select {
+		case <-w.connectDone:
+			w.connectCancel, w.connectDone = nil, nil
+		default:
+			return // still pending
+		}
+	}
+	w.signalMu.Lock()
+	path := w.devicePath
+	w.signalMu.Unlock()
+	if path == "" {
+		return
+	}
+	if w.connectByAddress.Load() != cdUnavailable && w.addressType == "" {
+		w.addressType = readAddressType(w.bus, path)
+	}
+	if !w.passiveStopped {
+		w.passiveStopped = true
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		stopDiscovery(ctx, w.bus, w.adapterPath)
+		cancel()
+		w.bus.logf("watcher passive: continuous discovery stopped, connection to %s kept pending", path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	w.connectCancel, w.connectDone, w.connectPath = cancel, done, path
+	go w.pendingConnect(ctx, path, w.addressType, done)
+}
+
+// stopPendingConnect ends the pending connection. An attempt still in flight
+// is aborted in bluetoothd too, unless the link just came up. Caller holds
+// discoveryMu.
+func (w *Watcher) stopPendingConnect() {
+	w.passiveStopped = false
+	if w.connectCancel == nil {
+		return
+	}
+	inFlight := w.connectInFlight.Load()
+	viaAdapter := w.connectViaAdapter.Load()
+	w.connectCancel()
+	<-w.connectDone
+	w.connectCancel, w.connectDone = nil, nil
+	if !inFlight {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	connected, err := deviceConnected(ctx, w.bus, w.connectPath)
+	cancel()
+	if err == nil && connected {
+		return
+	}
+	if viaAdapter {
+		// bluetoothd tracks a ConnectDevice attempt by address only; it ends
+		// when the vehicle connects or the kernel gives up.
+		w.bus.logf("watcher pending connect: ConnectDevice attempt left to bluetoothd")
+		return
+	}
+	abortDeviceConnect(w.bus, w.connectPath)
+}
+
+// CanConnectByAddress reports whether passive mode can start before this
+// process ever connected: bluetoothd offers ConnectDevice and the vehicle's
+// object (hence its address) is known.
+func (w *Watcher) CanConnectByAddress() bool {
+	w.signalMu.Lock()
+	known := w.devicePath != ""
+	w.signalMu.Unlock()
+	return known && w.connectByAddress.Load() == cdAvailable
+}
+
+// SeedVehicle restores the vehicle's address saved by an earlier run, so
+// passive mode can keep a ConnectDevice pending before the vehicle is seen
+// again. BlueZ names a device object after its address, so the path is known
+// even while BlueZ holds no object for it. Only used with ConnectDevice: a
+// pending Device1.Connect needs the object itself. Returns whether the
+// address was taken.
+func (w *Watcher) SeedVehicle(address, addressType string) bool {
+	if w.connectByAddress.Load() != cdAvailable || len(address) != 17 {
+		return false
+	}
+	path := w.adapterPath + dbus.ObjectPath("/dev_"+strings.ReplaceAll(address, ":", "_"))
+	if deviceAddress(path) != address {
+		return false
+	}
+	w.signalMu.Lock()
+	if w.devicePath != "" {
+		w.signalMu.Unlock()
+		return false
+	}
+	w.devicePath = path
+	w.signalMu.Unlock()
+	w.discoveryMu.Lock()
+	if w.addressType == "" {
+		w.addressType = addressType
+	}
+	w.discoveryMu.Unlock()
+	w.bus.logf("watcher vehicle address restored from the config")
+	w.wake()
+	return true
+}
+
+// VehicleAddress returns the vehicle's address and address type, or "" while
+// the vehicle is unknown.
+func (w *Watcher) VehicleAddress() (address, addressType string) {
+	w.signalMu.Lock()
+	path := w.devicePath
+	w.signalMu.Unlock()
+	address = deviceAddress(path)
+	if address == "" {
+		return "", ""
+	}
+	w.discoveryMu.Lock()
+	addressType = w.addressType
+	w.discoveryMu.Unlock()
+	if addressType == "" {
+		addressType = readAddressType(w.bus, path)
+	}
+	return address, addressType
+}
+
+// probeConnectDevice checks once whether bluetoothd exposes the experimental
+// Adapter1.ConnectDevice (bluetoothd -E). A failed probe leaves it unknown:
+// the first pending connect then finds out by trying.
+func (w *Watcher) probeConnectDevice(ctx context.Context) {
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	body, err := w.bus.object(bluezService, w.adapterPath).call(probeCtx, introspectIface+".Introspect")
+	if err != nil || len(body) != 1 {
+		w.bus.logf("watcher ConnectDevice probe failed: %s", dbusDetail(err))
+		return
+	}
+	xml, _ := body[0].(string)
+	if strings.Contains(xml, `"ConnectDevice"`) {
+		w.connectByAddress.Store(cdAvailable)
+		w.bus.logf("watcher ConnectDevice available: pending connect by address")
+	} else {
+		w.connectByAddress.Store(cdUnavailable)
+		w.bus.logf("watcher ConnectDevice unavailable (bluetoothd without -E): pending Device1.Connect")
+	}
+}
+
+// readAddressType returns the vehicle's Device1.AddressType, or "public"
+// (what Tesla vehicles use) when the object cannot be read.
+func readAddressType(bus dbusBus, path dbus.ObjectPath) string {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	v, err := bus.object(bluezService, path).getProp(ctx, deviceIface, "AddressType")
+	if t, ok := variantString(v); err == nil && ok && (t == "public" || t == "random") {
+		return t
+	}
+	bus.logf("watcher vehicle AddressType unreadable (%s); assuming public", dbusDetail(err))
+	return "public"
+}
+
+// deviceAddress turns /org/bluez/hciN/dev_AA_BB_CC_DD_EE_FF into
+// AA:BB:CC:DD:EE:FF.
+func deviceAddress(path dbus.ObjectPath) string {
+	s := string(path)
+	i := strings.LastIndex(s, "/dev_")
+	if i < 0 {
+		return ""
+	}
+	addr := strings.ReplaceAll(s[i+len("/dev_"):], "_", ":")
+	if len(addr) != 17 {
+		return ""
+	}
+	return addr
+}
+
+// connectDeviceByAddress issues Adapter1.ConnectDevice, which needs no
+// Device1 object and returns the device's object path once connected.
+func connectDeviceByAddress(ctx context.Context, bus dbusBus, adapterPath dbus.ObjectPath, address, addressType string) (dbus.ObjectPath, error) {
+	body, err := bus.object(bluezService, adapterPath).call(ctx, adapterIface+".ConnectDevice", map[string]dbus.Variant{
+		"Address":     dbus.MakeVariant(address),
+		"AddressType": dbus.MakeVariant(addressType),
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(body) == 1 {
+		if path, ok := body[0].(dbus.ObjectPath); ok {
+			return path, nil
+		}
+	}
+	return "", nil
+}
+
+// pendingConnect keeps a connection to the vehicle outstanding until it
+// connects or ctx ends: Adapter1.ConnectDevice when bluetoothd offers it,
+// Device1.Connect otherwise.
+func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addressType string, done chan struct{}) {
+	defer close(done)
+	fast := 0
+	backoff := pendingConnectRetry
+	address := deviceAddress(path)
+	for ctx.Err() == nil {
+		if connected, err := deviceConnected(ctx, w.bus, path); err == nil && connected {
+			w.recordAutoConnected(path)
+			return
+		}
+		byAddress := address != "" && w.connectByAddress.Load() != cdUnavailable
+		started := time.Now()
+		callCtx, cancel := context.WithTimeout(ctx, pendingConnectTimeout)
+		w.connectViaAdapter.Store(byAddress)
+		w.connectInFlight.Store(true)
+		var err error
+		if byAddress {
+			var linked dbus.ObjectPath
+			linked, err = connectDeviceByAddress(callCtx, w.bus, w.adapterPath, address, addressType)
+			if err == nil && linked != "" {
+				path = linked
+			}
+		} else {
+			_, err = w.bus.object(bluezService, path).call(callCtx, deviceIface+".Connect")
+		}
+		w.connectInFlight.Store(false)
+		cancel()
+		elapsed := time.Since(started)
+		if byAddress && isUnknownMethod(err) {
+			w.connectByAddress.Store(cdUnavailable)
+			w.bus.logf("watcher ConnectDevice unavailable (bluetoothd without -E): pending Device1.Connect")
+			continue
+		}
+		if byAddress && err == nil {
+			w.connectByAddress.Store(cdAvailable)
+		}
+		if err == nil {
+			w.bus.logf("watcher pending connect: vehicle connected after %s (byAddress=%v)", elapsed.Round(time.Millisecond), byAddress)
+			w.recordAutoConnected(path)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		w.bus.logf("watcher pending connect ended after %s (byAddress=%v): %s", elapsed.Round(time.Millisecond), byAddress, dbusDetail(err))
+		if elapsed >= pendingConnectFastFail {
+			// The kernel ended a long attempt: the vehicle is away. Reissue
+			// at once so no window passes without a request pending.
+			fast, backoff = 0, pendingConnectRetry
+			continue
+		}
+		fast++
+		limit := pendingConnectMaxFast
+		if byAddress {
+			limit = pendingConnectMaxFastCD
+		}
+		if fast >= limit {
+			w.signalMu.Lock()
+			w.passiveFailed = true
+			w.signalMu.Unlock()
+			w.bus.logf("watcher pending connect keeps failing; back to discovery")
+			w.wake()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff *= 2; backoff > pendingConnectMaxBackoff {
+			backoff = pendingConnectMaxBackoff
+		}
+	}
+}
+
+// isUnknownMethod reports whether bluetoothd lacks the called method.
+func isUnknownMethod(err error) bool {
+	return DBusErrorName(err) == "org.freedesktop.DBus.Error.UnknownMethod"
 }
 
 func advertisedName(props map[string]dbus.Variant, want string) (string, bool) {
@@ -443,10 +829,18 @@ func (w *Watcher) ensureDiscovering(ctx context.Context) error {
 	w.discoveryMu.Lock()
 	defer w.discoveryMu.Unlock()
 	w.signalMu.Lock()
-	paused := w.paused
+	paused, passive := w.paused, w.passive && !w.passiveFailed
 	w.signalMu.Unlock()
 	if paused {
 		return nil
+	}
+	if passive {
+		w.startPendingConnect()
+		return nil
+	}
+	if w.connectCancel != nil || w.passiveStopped {
+		w.stopPendingConnect()
+		w.checkedAt = time.Time{}
 	}
 	if !w.adapterChanged.Swap(false) && !w.checkedAt.IsZero() && time.Since(w.checkedAt) < discoveryRecheck {
 		return nil
@@ -482,6 +876,7 @@ func (w *Watcher) Stop(ctx context.Context) {
 		w.discoveryMu.Lock()
 		defer w.discoveryMu.Unlock()
 		w.stopped = true
+		w.stopPendingConnect()
 		_ = w.bus.removeMatch(w.deviceMatch...)
 		_ = w.bus.removeMatch(w.adapterMatch...)
 		_ = w.bus.removeMatch(w.ifaceMatch...)
@@ -505,6 +900,7 @@ func (w *Watcher) Pause(ctx context.Context) {
 	w.paused = true
 	w.pending = nil
 	w.signalMu.Unlock()
+	w.stopPendingConnect()
 	// Resume must restart discovery on the next Wait, not trust the cache.
 	w.checkedAt = time.Time{}
 	stopDiscovery(ctx, w.bus, w.adapterPath)

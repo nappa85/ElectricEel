@@ -121,6 +121,13 @@ type Slot = Option<(String, PrivateKey, Arc<Session>)>;
 
 struct Inner {
     path: PathBuf,
+    /// The vehicle's Bluetooth address from config.json, passed to each new
+    /// Go session so the pending connect can start before the vehicle is
+    /// seen again (empty while unknown).
+    vehicle_address: Mutex<String>,
+    /// An address Go reported that differs from `vehicle_address`, with its
+    /// VIN, for `Core` to save in config.json.
+    reported_address: Mutex<Option<(String, String)>>,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
     /// Only ever held briefly: blocking teardown happens after the session
     /// was taken out, so `cancel` (GUI thread) never waits for Go.
@@ -174,6 +181,8 @@ impl ProtocolClient {
         Self {
             inner: Arc::new(Inner {
                 path,
+                vehicle_address: Mutex::new(String::new()),
+                reported_address: Mutex::new(None),
                 library: Mutex::new(None),
                 session: Mutex::new(None),
                 operation: async_lock::Mutex::new(()),
@@ -195,6 +204,32 @@ impl ProtocolClient {
             controller: Mutex::new(None),
             maintenance: Mutex::new(None),
         }
+    }
+    /// The saved vehicle address for the next session (empty: unknown).
+    pub fn set_vehicle_address(&self, address: &str) {
+        address.clone_into(
+            &mut self
+                .inner
+                .vehicle_address
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+    }
+    /// A newly reported vehicle address and its VIN, once.
+    pub fn take_reported_address(&self) -> Option<(String, String)> {
+        self.inner
+            .reported_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+    /// Puts back a reported address `Core` could not save yet.
+    pub fn restore_reported_address(&self, reported: (String, String)) {
+        self.inner
+            .reported_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert(reported);
     }
     fn ensure(&self, vin: &str, key: &PrivateKey) -> Result<Arc<Session>, SessionError> {
         if self.inner.cancelled.load(Ordering::SeqCst) {
@@ -238,7 +273,15 @@ impl ProtocolClient {
             Arc::clone(library.as_ref().ok_or_else(|| failure("missing library"))?)
         };
         let scalar = key.scalar();
-        let session = Arc::new(Session::new(library, vin, "", &scalar).map_err(failure)?);
+        let address = self
+            .inner
+            .vehicle_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let session = Arc::new(
+            Session::new(library, vin, "", &scalar, address.as_bytes()).map_err(failure)?,
+        );
         *self
             .inner
             .session
@@ -686,6 +729,32 @@ fn emit(
     let _ = inner.ready.try_send(());
 }
 
+/// Records an address Go reported for `Core` to save, and uses it for the
+/// next session at once.
+fn report_address(inner: &Inner, vin: &str, payload: &[u8]) {
+    let Ok(address) = std::str::from_utf8(payload) else {
+        return;
+    };
+    if !crate::config::valid_vehicle_address(address) {
+        return;
+    }
+    {
+        let mut current = inner
+            .vehicle_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *current == address {
+            return;
+        }
+        address.clone_into(&mut current);
+    }
+    *inner
+        .reported_address
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((vin.to_string(), address.to_string()));
+    let _ = inner.ready.try_send(());
+}
+
 #[allow(clippy::too_many_lines)] // Single owner for the phone-key transition loop.
 fn controller(
     inner: &Arc<Inner>,
@@ -781,6 +850,7 @@ fn controller(
                 }
                 // Log observations are routed to diagnostics by the callback.
                 ObservationKind::Log => (),
+                ObservationKind::VehicleAddress => report_address(inner, vin, &event.payload),
             }
         }
         let connected = inner.connected.load(Ordering::SeqCst);
@@ -1041,6 +1111,26 @@ impl ProtocolClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reported_vehicle_address_is_kept_once_and_validated() {
+        let client = ProtocolClient::new(PathBuf::from("/unused"));
+        report_address(&client.inner, "5YJ3E1EA7KF000001", b"not an address");
+        assert_eq!(client.take_reported_address(), None);
+        client.set_vehicle_address("C0:FF:EE:12:34:56");
+        report_address(&client.inner, "5YJ3E1EA7KF000001", b"C0:FF:EE:12:34:56");
+        assert_eq!(client.take_reported_address(), None, "unchanged address");
+        report_address(&client.inner, "5YJ3E1EA7KF000001", b"C0:FF:EE:12:34:57");
+        let reported = client.take_reported_address();
+        assert_eq!(
+            reported,
+            Some(("5YJ3E1EA7KF000001".into(), "C0:FF:EE:12:34:57".into()))
+        );
+        assert_eq!(client.take_reported_address(), None, "taken once");
+        client.restore_reported_address(reported.unwrap());
+        assert!(client.take_reported_address().is_some(), "put back");
+        assert_eq!(*client.inner.vehicle_address.lock().unwrap(), "C0:FF:EE:12:34:57");
+    }
 
     #[test]
     fn presence_payload_validates_protocol_enum_and_decodes_escapes() {

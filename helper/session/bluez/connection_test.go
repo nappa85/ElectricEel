@@ -301,7 +301,7 @@ func TestCloseIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestDeviceConnectedAndAutoConnect(t *testing.T) {
+func TestDeviceConnected(t *testing.T) {
 	bus := newFakeBluez()
 	c := newTestConnection(bus)
 	ctx := context.Background()
@@ -310,12 +310,6 @@ func TestDeviceConnectedAndAutoConnect(t *testing.T) {
 	connected, err := c.DeviceConnected(ctx)
 	if err != nil || !connected {
 		t.Fatalf("DeviceConnected = %v, %v; want true, nil", connected, err)
-	}
-	if err := c.SetAutoConnect(ctx, true); err != nil {
-		t.Fatalf("SetAutoConnect: %v", err)
-	}
-	if !bus.autoConnect {
-		t.Fatal("expected AutoConnect=true on fake")
 	}
 }
 

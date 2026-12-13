@@ -35,9 +35,11 @@ pub(crate) const IMMEDIATE_RSSI: i32 = -80;
 /// only keeps an already-near vehicle near (hysteresis), so a beacon hovering
 /// around one threshold cannot flap.
 pub(crate) const EXIT_RSSI: i32 = -95;
-/// Consecutive strong samples needed to enter "near"; a single reflection
-/// spike must not trigger a connection attempt.
-pub(crate) const ENTER_CONFIRMATIONS: u32 = 2;
+/// Consecutive strong samples needed to enter "near". `BlueZ` discovery reports
+/// the car about once per scan session (~10 s of awake time): requiring two
+/// samples cost 20-30 s of handle pulling in field tests (0.4.0-2), more than
+/// an occasional connection attempt on a reflection spike costs.
+pub(crate) const ENTER_CONFIRMATIONS: u32 = 1;
 /// A strong sample older than this no longer counts toward the streak. The
 /// car advertises every ~4.5-7 s, so this must span more than one interval.
 pub(crate) const CONFIRMATION_WINDOW: Duration = Duration::from_secs(15);
@@ -273,38 +275,29 @@ mod tests {
     }
 
     #[test]
-    fn entering_near_needs_consecutive_strong_samples() {
+    fn one_strong_sample_enters_near_but_band_and_far_samples_do_not() {
         let now = Instant::now();
+        // Samples in the hysteresis band or below never enter "near".
         let mut state = Proximity::default();
-        state.advertisement(now, 1, ENTER_RSSI);
-        assert!(!state.near, "one sample is not a confirmation streak");
-        // A stale first sample does not combine with a fresh one.
-        let later = now + CONFIRMATION_WINDOW + Duration::from_secs(1);
-        state.advertisement(later, 1, ENTER_RSSI);
-        assert!(!state.near);
-        // Samples in the hysteresis band neither confirm nor reset.
-        state.advertisement(later, 1, EXIT_RSSI);
-        assert!(!state.near);
-        state.advertisement(later + Duration::from_secs(1), 1, ENTER_RSSI);
-        assert!(state.near);
-        assert!(state.can_connect(later + Duration::from_secs(1)));
-        // A far sample resets a pending streak.
-        let mut state = Proximity::default();
-        state.advertisement(now, 1, ENTER_RSSI);
+        state.advertisement(now, 1, EXIT_RSSI);
+        state.advertisement(now, 1, ENTER_RSSI - 1);
         state.advertisement(now, 1, EXIT_RSSI - 1);
-        state.advertisement(now, 1, ENTER_RSSI);
         assert!(!state.near);
+        // A single sample at the entry threshold does.
+        state.advertisement(now, 1, ENTER_RSSI);
+        assert!(state.near);
+        assert!(state.can_connect(now));
     }
 
     #[test]
     fn field_advertising_cadence_enters_near() {
-        // Recorded arrivals: strong samples ~5.2 s apart, the second only
-        // just above the band, and a lone sample right next to the car.
+        // Recorded arrivals (0.4.0-2): -98 then -87 dBm 8 s later, then
+        // nothing for 20 s. The -87 sample alone must start the connection.
         let now = Instant::now();
         let mut state = Proximity::default();
-        state.advertisement(now, 1, -90);
+        state.advertisement(now, 1, -98);
         assert!(!state.near);
-        state.advertisement(now + Duration::from_millis(5226), 1, -89);
+        state.advertisement(now + Duration::from_secs(8), 1, -87);
         assert!(state.near);
         let mut state = Proximity::default();
         state.advertisement(now, 1, -53);
@@ -336,9 +329,11 @@ mod tests {
         assert!(!state.can_connect(at));
         assert!(state.tick(at, false));
         assert!(!state.near);
-        // Re-entering needs a fresh confirmation streak.
-        state.advertisement(at, 4, ENTER_RSSI);
+        // Re-entering needs a strong sample again, not a band one.
+        state.advertisement(at, 4, ENTER_RSSI - 1);
         assert!(!state.near);
+        state.advertisement(at, 4, ENTER_RSSI);
+        assert!(state.near);
     }
 
     #[test]

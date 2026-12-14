@@ -481,6 +481,54 @@ mod tests {
         core.stop_phone_key();
     }
 
+    /// While the phone may sleep, a car that is near while the connection
+    /// keeps failing takes the lease: the retry backoff is a timer, which does
+    /// not run while the phone is suspended (field test, 0.5.2).
+    #[test]
+    fn a_near_car_keeps_the_phone_awake_for_retries() {
+        let (_daemon, address, receiver, _server) = mce(60);
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF499998".to_string();
+        let cfg = crate::config::Config {
+            vin: Some(crate::ids::vin(&vin)),
+            vin_state: crate::config::VinState::Paired,
+            phone_may_sleep: true,
+            ..crate::config::Config::default()
+        };
+        cfg.save(&dir.path().join("config.json")).unwrap();
+        crate::keys::write_legacy_files(
+            &dir.path().join("private_key.pem"),
+            &dir.path().join("public_key.pem"),
+        );
+        fake::script(
+            &vin,
+            fake::Script {
+                statuses: [(fake::CONNECT, (fake::FAILED, "link dropped".into()))].into(),
+                ..fake::Script::default()
+            },
+        );
+        let client = crate::protocol_client::ProtocolClient::with_library(fake::library());
+        let core = Arc::new(Core::new(dir.path(), Some(client)).unwrap());
+        core.start_phone_key().unwrap();
+        let lease = CpuKeepAlive::at_address(Arc::clone(&core), Some(address));
+        wait_for(&receiver, "period");
+        wait_for(&receiver, "start"); // Rejection.
+        wait_for(&receiver, "start"); // Retry succeeds: the lease is held.
+        fake::observe_value(&vin, fake::ObservationKind::ConnectByAddress, 1);
+        wait_for_draining(&core, &receiver, "stop");
+        assert!(!core.cpu_lease_wanted(), "car away: the phone may sleep");
+
+        // The car's link comes up but the connection fails: retries pending.
+        fake::observe_target(&vin, fake::ObservationKind::Advertisement, 0, 7, 0);
+        wait_for_draining(&core, &receiver, "start");
+        assert!(core.cpu_lease_wanted());
+
+        // Stopping the phone key releases it.
+        core.stop_phone_key();
+        assert!(!core.cpu_lease_wanted());
+        drop(lease);
+    }
+
     fn exercise_lease(period: i32) {
         let (_daemon, address, receiver, _server) = mce(period);
         let dir = tempfile::tempdir().unwrap();

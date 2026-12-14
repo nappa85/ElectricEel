@@ -55,7 +55,10 @@ historically (see `git log` for history).
 - At the edge of range the link can drop within a second, with the phone
   sometimes still indoors; the pending connection is then re-issued at once.
   The kernel abandons a pending LE connection after 40 s of awake time; it is
-  re-issued too.
+  re-issued too. Each such link keeps the phone awake for retries for up to
+  about 15 s, and an approach that keeps failing for up to 60 s.
+- Bluetooth "ATT error: 0x0e" in the log is BlueZ failing a request that was
+  still outstanding when the link dropped, not an answer from the car.
 - After an app restart the car's address comes from `config.json`; it is
   learned on the first connection, so until then the car is found by
   scanning.

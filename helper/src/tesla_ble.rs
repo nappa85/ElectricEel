@@ -823,6 +823,7 @@ pub(crate) mod fake {
     use std::time::Duration;
 
     /// Operation codes from `tesla_ble.h`.
+    pub(crate) const CONNECT: u32 = 1;
     pub(crate) const WATCH_START: u32 = 6;
     pub(crate) const WATCH_STOP: u32 = 7;
     pub(crate) const VEHICLE_COMMAND: u32 = 10;

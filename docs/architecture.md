@@ -271,7 +271,14 @@ while the car is away" (`phone_may_sleep` in `config.json`) chooses:
   (`ConnectDevice`, observation kind 8). Without that the lease is held
   anyway: the phone could only find the car by scanning, and discovery
   results are not delivered while it sleeps. The switch is disabled in
-  Settings until bluetoothd offers `ConnectDevice`.
+  Settings until bluetoothd offers `ConnectDevice`. Even when on, the lease
+  is held while the car is near and the key is not connected
+  (`phone_key::RetryAwake`), for at most 60 s per approach. Once the car's
+  link is up, nothing is left pending to wake the phone, and the retry backoff
+  is a timer, which does not run while the phone is suspended. In a field test
+  (0.5.2) the retry waited 40 s for the phone to be taken out of a pocket. An
+  approach ends when the car is far (15 s unseen) or the key connects; the cap
+  stops a car hovering at the edge of range from keeping the phone awake.
 
 `phone_may_sleep` replaces the former `cpu_keepalive` setting: `"never"` reads
 as on; `"always"` and `"battery_saver"` (a 30-second background job keeping

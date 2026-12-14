@@ -1,8 +1,12 @@
 //! Kani proofs for the phone-key policy (run with `cargo kani`, see
 //! `docs/verification.md`). Each harness drives the real `Proximity` /
-//! `AwayDeadline` code through every bounded sequence of calls, with every
-//! timing and every argument value, and checks a property after each call.
-use super::{inside, AwayDeadline, Moment, PresenceEvent, Proximity, ENTER_RSSI, EXIT_RSSI};
+//! `AwayDeadline` / `RetryAwake` code through every bounded sequence of
+//! calls, with every timing and every argument value, and checks a property
+//! after each call.
+use super::{
+    inside, AwayDeadline, Moment, PresenceEvent, Proximity, RetryAwake, ENTER_RSSI, EXIT_RSSI,
+    RETRY_AWAKE_CAP,
+};
 use crate::ids::Vin;
 use std::ops::Add;
 use std::time::Duration;
@@ -264,6 +268,94 @@ fn proximity_invariant_is_inductive() {
         ProximityCall::Connected => proximity.connected(),
     }
     assert!(invariant(&proximity, now));
+}
+
+const RETRY_AWAKE_STEPS: usize = 6;
+
+/// Over every sequence of `RETRY_AWAKE_STEPS` calls, with any timing and any
+/// inputs, checked against the call history. An approach is a run of calls
+/// with the car near and the key not connected; any other call ends it.
+/// - the phone is kept awake only during an approach, and only within
+///   `RETRY_AWAKE_CAP` of the approach's first call;
+/// - the first call of every approach keeps it awake;
+/// - once released within an approach, it stays released until the approach
+///   ends;
+/// - nothing panics.
+#[kani::proof]
+#[kani::unwind(8)]
+fn retry_awake_policy() {
+    let mut now = any_clock();
+    let mut awake = RetryAwake::<Clock>::default();
+    // The first call of the current approach, and whether the phone was
+    // released during it.
+    let mut approach: Option<Clock> = None;
+    let mut released = false;
+
+    for _ in 0..RETRY_AWAKE_STEPS {
+        now = now + any_duration(MAX_GAP_SECS);
+        let near: bool = kani::any();
+        let connected: bool = kani::any();
+        let wanted = awake.wanted(now, near, connected);
+
+        if near && !connected {
+            let start = *approach.get_or_insert(now);
+            if start == now {
+                assert!(wanted, "an approach starts awake");
+            }
+            if wanted {
+                assert!(
+                    now.duration_since(start) < RETRY_AWAKE_CAP,
+                    "awake past the cap"
+                );
+                assert!(!released, "awake again within one approach");
+                kani::cover!(start != now, "still awake later in an approach");
+            } else {
+                kani::cover!(true, "released by the cap");
+                released = true;
+            }
+        } else {
+            assert!(!wanted, "awake while far or connected");
+            approach = None;
+            released = false;
+        }
+    }
+}
+
+/// The same policy without a bound on the number of calls, by induction.
+/// Invariant: the stored approach start is not in the future. From any state
+/// satisfying it, one call with any inputs at any later time keeps it, and:
+/// - the phone is kept awake only while near and not connected, within
+///   `RETRY_AWAKE_CAP` of the stored start;
+/// - a call continuing an approach keeps its start, so the start is always
+///   the approach's first call and the cap counts from there;
+/// - any other call clears it, so the next approach gets a full cap.
+#[kani::proof]
+fn retry_awake_is_inductive() {
+    let before = any_clock();
+    let start = any_time(before);
+    kani::assume(start.is_none_or(|at| at <= before));
+    let mut awake = RetryAwake::<Clock> { since: start };
+    let now = before + any_duration(1 << 30);
+    let near: bool = kani::any();
+    let connected: bool = kani::any();
+    let wanted = awake.wanted(now, near, connected);
+
+    assert!(
+        awake.since.is_none_or(|at| at <= now),
+        "a start in the future"
+    );
+    if near && !connected {
+        let since = awake.since.expect("an approach without a start");
+        assert!(start.is_none_or(|at| at == since), "an approach restarted");
+        assert_eq!(wanted, now.duration_since(since) < RETRY_AWAKE_CAP);
+        kani::cover!(start.is_some() && wanted, "awake later in an approach");
+        kani::cover!(start.is_some() && !wanted, "released by the cap");
+    } else {
+        assert!(
+            !wanted && awake.since.is_none(),
+            "an approach outlived its end"
+        );
+    }
 }
 
 /// "Inside" needs a link settled for 45 s and a vehicle report at most 30 s

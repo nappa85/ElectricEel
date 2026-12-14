@@ -139,9 +139,12 @@ struct Inner {
     /// VIN, for `Core` to save in config.json.
     reported_address: Mutex<Option<VehicleAddress>>,
     /// Whether the Go session waits for the car by address (bluetoothd
-    /// `-E`), as last reported; `wait_mode_changed` tells `Core` to let the
-    /// CPU lease thread re-evaluate.
+    /// `-E`), as last reported, and whether the phone must stay awake for a
+    /// deferred connection retry (`phone_key::RetryAwake`);
+    /// `wait_mode_changed` tells `Core` to let the CPU lease thread
+    /// re-evaluate either.
     connects_by_address: AtomicBool,
+    retry_awake: AtomicBool,
     wait_mode_changed: AtomicBool,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
     /// Only ever held briefly: blocking teardown happens after the session
@@ -199,6 +202,7 @@ impl ProtocolClient {
                 vehicle_address: Mutex::new((None, None)),
                 reported_address: Mutex::new(None),
                 connects_by_address: AtomicBool::new(false),
+                retry_awake: AtomicBool::new(false),
                 wait_mode_changed: AtomicBool::new(false),
                 library: Mutex::new(None),
                 session: Mutex::new(None),
@@ -237,7 +241,14 @@ impl ProtocolClient {
     pub fn connects_by_address(&self) -> bool {
         self.is_presence_active() && self.inner.connects_by_address.load(Ordering::SeqCst)
     }
-    /// Whether `connects_by_address` changed since the last call.
+    /// Whether the phone must stay awake for a deferred connection retry:
+    /// the car is near, the key not connected, and the per-approach cap
+    /// (`phone_key::RETRY_AWAKE_CAP`) has not run out.
+    pub fn retry_awake(&self) -> bool {
+        self.is_presence_active() && self.inner.retry_awake.load(Ordering::SeqCst)
+    }
+    /// Whether `connects_by_address` or `retry_awake` changed since the last
+    /// call.
     pub fn take_wait_mode_changed(&self) -> bool {
         self.inner.wait_mode_changed.swap(false, Ordering::SeqCst)
     }
@@ -450,6 +461,7 @@ impl ProtocolClient {
                 seconds(connect),
                 seconds(command),
             );
+            set_retry_awake(&inner, false);
         }));
         Ok(())
     }
@@ -793,6 +805,7 @@ fn controller(
     let mut status_at = None;
     let mut present = false;
     let mut inside = false;
+    let mut retry_awake = crate::phone_key::RetryAwake::default();
     while inner.mode.load(Ordering::SeqCst)
         && !inner.cancelled.load(Ordering::SeqCst)
         && generation == inner.generation.load(Ordering::SeqCst)
@@ -1003,6 +1016,14 @@ fn controller(
                 Status::Ok,
             );
         }
+        let near = inner
+            .proximity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .near;
+        let awake =
+            retry_awake.wanted(Instant::now(), near, inner.connected.load(Ordering::SeqCst));
+        set_retry_awake(inner, awake);
         // Advertisements, link changes and stops wake the loop; the tick only
         // drives the time-based transitions (departure, retry backoff, status
         // polls), all of which have second-scale windows. Sleeping in 100 ms
@@ -1017,6 +1038,24 @@ fn controller(
         ));
     }
     inner.mode.store(false, Ordering::SeqCst);
+}
+
+/// Publishes whether the phone must stay awake for a connection retry and,
+/// on a change, wakes `Core` so the CPU lease thread re-evaluates.
+fn set_retry_awake(inner: &Inner, awake: bool) {
+    if inner.retry_awake.swap(awake, Ordering::SeqCst) == awake {
+        return;
+    }
+    crate::keylog::log(
+        "presence",
+        if awake {
+            "car near, key not connected: phone kept awake for retries"
+        } else {
+            "phone no longer kept awake for retries"
+        },
+    );
+    inner.wait_mode_changed.store(true, Ordering::SeqCst);
+    let _ = inner.ready.try_send(());
 }
 
 /// Longest the presence controller sleeps without an event.

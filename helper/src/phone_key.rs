@@ -136,6 +136,42 @@ impl<T: Moment> Proximity<T> {
     }
 }
 
+/// Longest the phone is kept awake per approach while the car is near but the
+/// phone key is not connected (see [`RetryAwake`]).
+pub(crate) const RETRY_AWAKE_CAP: Duration = Duration::from_secs(60);
+
+/// Whether the phone must stay awake so a deferred connection retry runs.
+///
+/// While the phone may sleep, only the pending connection completing wakes
+/// it. Once the car's link is up there is nothing left to complete, and the
+/// retry backoff is a timer, which does not run while the phone is suspended:
+/// a field test (0.5.2) had the car linked, the retry due 4 s later and the
+/// phone asleep until it was taken out of the pocket 40 s later. An episode
+/// starts when the car is near and the key not connected, and ends when the
+/// car is far or the key connects. The lease is wanted for at most
+/// [`RETRY_AWAKE_CAP`] of each episode, so a car hovering at the edge of
+/// range cannot keep the phone awake indefinitely.
+pub(crate) struct RetryAwake<T = Instant> {
+    since: Option<T>,
+}
+
+impl<T> Default for RetryAwake<T> {
+    fn default() -> Self {
+        Self { since: None }
+    }
+}
+
+impl<T: Moment> RetryAwake<T> {
+    pub fn wanted(&mut self, now: T, near: bool, connected: bool) -> bool {
+        if !near || connected {
+            self.since = None;
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        now.duration_since(since) < RETRY_AWAKE_CAP
+    }
+}
+
 pub(crate) fn inside<T: Moment>(connected: T, status_at: T, now: T, present: bool) -> bool {
     present
         && now.duration_since(connected) >= Duration::from_secs(45)
@@ -215,6 +251,42 @@ impl<T: Moment> AwayDeadline<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_awake_is_capped_per_approach() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut awake = RetryAwake::default();
+        assert!(!awake.wanted(at(0), false, false), "car away");
+        assert!(
+            awake.wanted(at(1), true, false),
+            "car near, key not connected"
+        );
+        assert!(awake.wanted(at(60), true, false));
+        assert!(!awake.wanted(at(61), true, false), "capped after 60 s");
+        assert!(
+            !awake.wanted(at(200), true, false),
+            "still the same approach"
+        );
+        assert!(!awake.wanted(at(201), false, false), "car far ends it");
+        assert!(awake.wanted(at(202), true, false), "a new approach");
+    }
+
+    #[test]
+    fn retry_awake_ends_once_the_key_connects() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut awake = RetryAwake::default();
+        assert!(awake.wanted(at(0), true, false));
+        assert!(
+            !awake.wanted(at(5), true, true),
+            "connected: the phone may sleep"
+        );
+        assert!(!awake.wanted(at(3600), true, true));
+        // The link drops while the car is still near: retries need the CPU.
+        assert!(awake.wanted(at(3601), true, false));
+        assert!(!awake.wanted(at(3662), true, false));
+    }
 
     fn car() -> Vin {
         "5YJ3E1EA0PF000001".parse().unwrap()

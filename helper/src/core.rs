@@ -657,16 +657,17 @@ impl Core {
 
     /// Whether the MCE CPU lease is wanted now: always while the phone key
     /// is on, unless the phone may sleep and the car is waited for by
-    /// address (see `Config::phone_may_sleep`).
+    /// address (see `Config::phone_may_sleep`). Even then, briefly while the
+    /// car is near and a connection retry is pending
+    /// (`phone_key::RetryAwake`).
     pub(crate) fn cpu_lease_wanted(&self) -> bool {
         if !self.phone_key_enabled() {
             return false;
         }
-        !(self.phone_may_sleep()
-            && self
-                .session
-                .as_ref()
-                .is_some_and(ProtocolClient::connects_by_address))
+        let Some(session) = self.session.as_ref() else {
+            return true;
+        };
+        !(self.phone_may_sleep() && session.connects_by_address()) || session.retry_awake()
     }
 
     pub(crate) fn phone_may_sleep(&self) -> bool {

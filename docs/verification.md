@@ -41,6 +41,8 @@ report `SATISFIED`.
 | `phone_key::proofs::proximity_policy` | Over every sequence of 6 calls, any timing and any argument: a connection is only allowed to the target of the latest advertisement, if it was not "far" and is at most 4 s old; retries back off 1, 2, 4, … 60 s; "near" needs a strong advertisement or a live link first and lasts at most 15 s past the latest presence; departure is reported only for a near car and never early; no target is kept while away. |
 | `phone_key::proofs::proximity_invariant_holds_at_start`, `proximity_invariant_is_inductive` | The same policy without a bound on the number of calls, by induction: a new `Proximity` satisfies an invariant (no target while away, a near car has been seen, no stored time in the future, a retry pending exactly while there is a backoff of 1, 2, 4 … 60 s), and any call at any later time keeps it. Each call also keeps its promise: a car not seen for 15 s always departs, departure is reported only for a near car, and no connection is allowed within 1 s of a failure. |
 | `phone_key::proofs::away_deadline_matches_specification` | `AwayDeadline` matches a specification written over the whole call history (with and without a VIN, two generations, 5 calls): a departure is confirmed 180 s after the first `Far`, never early, never twice, never for another session, never after `Inside`, `Stopped` or `Restarted`. |
+| `phone_key::proofs::retry_awake_policy` | Over every sequence of 6 calls, any timing and any inputs, against the call history: the phone is kept awake for retries only while the car is near and the key not connected, and at most 60 s from the first call of that approach; every approach starts awake; once released, it stays released until the approach ends. |
+| `phone_key::proofs::retry_awake_is_inductive` | The same without a bound on the number of calls: a call continuing an approach never moves its start, so the 60 s cap counts from the approach's first call, and any other call clears it. |
 | `phone_key::proofs::inside_needs_settled_link_and_fresh_report` | "Inside" needs a link up for 45 s and a fresh (≤ 30 s) positive vehicle report. |
 | `lifecycle::proofs::start_decisions`, `maintenance_decisions` | The lifecycle rules: presence is left alone only while it runs, never started without a paired VIN and key, and retired first exactly when it was started but died; only a `Stopped` of the current generation counts, and a restart needs the phone key on, a due retry and presence not running. |
 | `config::proofs::config_version_round_trips_and_orders` | Every schema byte round-trips, and only bytes above the current schema count as newer (so a newer config is never rewritten). |
@@ -69,9 +71,9 @@ much as Kani and runs faster than the SAT solver: that every date from
   constants at the top of each proof). Properties beyond the bound are
   covered by the unit tests, not proved, except where an inductive proof
   removes the bound (`proximity_invariant_is_inductive`).
-- **Time.** `Proximity` and `AwayDeadline` are generic over a `Moment`
-  (`Instant` in the app) so the proofs can use a symbolic clock; the clock
-  mirrors `Instant`'s overflow panic and saturating `duration_since`.
+- **Time.** `Proximity`, `AwayDeadline` and `RetryAwake` are generic over a
+  `Moment` (`Instant` in the app) so the proofs can use a symbolic clock; the
+  clock mirrors `Instant`'s overflow panic and saturating `duration_since`.
 - **Out of reach.** Regex matching (log redaction), float
   parsing, p256 key handling, file I/O, threads, and the Go and Qt sides are
   not modelled. Concurrency and lifecycle across threads are checked with

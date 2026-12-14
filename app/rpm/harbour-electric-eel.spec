@@ -1,6 +1,6 @@
 Name:       harbour-electric-eel
 Summary:    Control your Tesla over Bluetooth
-Version:    0.5.2
+Version:    0.5.3
 Release:    1
 License:    ASL 2.0
 URL:        https://github.com/nappa85/ElectricEel
@@ -56,6 +56,8 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Mon Dec 14 2026 Marco Napetti <marco.napetti@proton.me> - 0.5.3-1
+- Unlock on arrival without taking the phone out of the pocket: keep the phone awake for up to a minute while the car is near and the key is not yet connected, so a pending retry runs
 * Mon Dec 14 2026 Marco Napetti <marco.napetti@proton.me> - 0.5.2-1
 - Fix a busy loop when the car's Bluetooth link came up while the phone key was waiting to retry, at the edge of range
 * Sun Dec 13 2026 Marco Napetti <marco.napetti@proton.me> - 0.5.1-1

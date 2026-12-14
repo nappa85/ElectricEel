@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "electric-eel-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "async-channel",
  "async-io",

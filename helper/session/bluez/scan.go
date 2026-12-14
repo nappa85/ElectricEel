@@ -181,6 +181,9 @@ type Watcher struct {
 	// addressType (discoveryMu) caches the vehicle's Device1.AddressType,
 	// since the object may be gone when the next ConnectDevice is issued.
 	addressType string
+	// linkDropped is signalled when the vehicle's Connected turns false, so
+	// a held link (holdLink) is followed by a new connect at once.
+	linkDropped chan struct{}
 }
 
 const (
@@ -230,6 +233,9 @@ var (
 	pendingConnectMaxFast    = 5
 	pendingConnectMaxFastCD  = 20
 	pendingConnectMaxBackoff = 30 * time.Second
+	// linkHoldRefresh is how often a held link is reported again (holdLink).
+	// Presence only connects to a target under 4 s old.
+	linkHoldRefresh = time.Second
 )
 
 // newWatcher starts discovery on adapterID (or the first available adapter)
@@ -244,7 +250,7 @@ func newWatcher(ctx context.Context, bus dbusBus, adapterID, vin string) (*Watch
 		return nil, err
 	}
 	_ = setDiscoveryFilter(ctx, bus, adapterPath)
-	w := &Watcher{bus: bus, adapterPath: adapterPath, name: vehicleBeaconName(vin), updates: make(chan struct{}, 1)}
+	w := &Watcher{bus: bus, adapterPath: adapterPath, name: vehicleBeaconName(vin), updates: make(chan struct{}, 1), linkDropped: make(chan struct{}, 1)}
 	w.adapterMatch = propertiesRule(dbus.WithMatchObjectPath(adapterPath))
 	if err := bus.addMatch(w.adapterMatch...); err != nil {
 		return nil, fmt.Errorf("bluez: subscribe to adapter state: %w", err)
@@ -358,10 +364,17 @@ func (w *Watcher) observeRSSIUpdates() {
 			if !target {
 				continue
 			}
-			if connected, ok := variantBool(changed["Connected"]); ok && connected {
-				// Not paused, so the link came from the pending connect
-				// (or another client): hand it to presence.
-				w.recordAutoConnected(path)
+			if connected, ok := variantBool(changed["Connected"]); ok {
+				if connected {
+					// Not paused, so the link came from the pending connect
+					// (or another client): hand it to presence.
+					w.recordAutoConnected(path, true)
+				} else {
+					select {
+					case w.linkDropped <- struct{}{}:
+					default:
+					}
+				}
 				continue
 			}
 			if rssi, ok := variantInt16(changed["RSSI"]); ok {
@@ -413,8 +426,8 @@ func (w *Watcher) record(path dbus.ObjectPath, rssi int16) {
 }
 
 // recordAutoConnected publishes a link that came up without presence asking
-// for it (the pending connect).
-func (w *Watcher) recordAutoConnected(path dbus.ObjectPath) {
+// for it (the pending connect). announce logs it: holdLink refreshes quietly.
+func (w *Watcher) recordAutoConnected(path dbus.ObjectPath, announce bool) {
 	w.signalMu.Lock()
 	if w.paused || path != w.devicePath {
 		w.signalMu.Unlock()
@@ -423,7 +436,9 @@ func (w *Watcher) recordAutoConnected(path dbus.ObjectPath) {
 	w.pendingAt = time.Now()
 	w.pending = &ScanResult{Path: path, LocalName: w.name, HasRSSI: true, AutoConnected: true}
 	w.signalMu.Unlock()
-	w.bus.logf("watcher vehicle connected (pending connect)")
+	if announce {
+		w.bus.logf("watcher vehicle connected (pending connect)")
+	}
 	w.wake()
 }
 
@@ -665,8 +680,9 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 	viaObject := false
 	for ctx.Err() == nil {
 		if connected, err := deviceConnected(ctx, w.bus, path); err == nil && connected {
-			w.recordAutoConnected(path)
-			return
+			w.holdLink(ctx, path)
+			fast, backoff = 0, pendingConnectRetry
+			continue
 		}
 		byAddress := !viaObject && address != "" && w.connectByAddress.Load() != cdUnavailable
 		viaObject = false
@@ -713,8 +729,9 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 		}
 		if err == nil {
 			w.bus.logf("watcher pending connect: vehicle connected after %s (byAddress=%v)", elapsed.Round(time.Millisecond), byAddress)
-			w.recordAutoConnected(path)
-			return
+			w.holdLink(ctx, path)
+			fast, backoff = 0, pendingConnectRetry
+			continue
 		}
 		if ctx.Err() != nil {
 			return
@@ -747,6 +764,41 @@ func (w *Watcher) pendingConnect(ctx context.Context, path dbus.ObjectPath, addr
 		if backoff *= 2; backoff > pendingConnectMaxBackoff {
 			backoff = pendingConnectMaxBackoff
 		}
+	}
+}
+
+// holdLink reports a link that is up and keeps it pending, without a new
+// connect, until it drops or ctx ends (presence pausing the watcher to take
+// it). Presence may be backing off after failed attempts and skip the report;
+// Wait drops results older than 5 s, so the link is reported again every
+// linkHoldRefresh. Returning at once instead made the watcher start the next
+// pending connect, find the link still up and report it again, every few
+// milliseconds for as long as the link lasted (field logs, 0.5.1).
+func (w *Watcher) holdLink(ctx context.Context, path dbus.ObjectPath) {
+	select {
+	case <-w.linkDropped: // a notice from an earlier link
+	default:
+	}
+	w.recordAutoConnected(path, true)
+	for {
+		timer := time.NewTimer(linkHoldRefresh)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-w.linkDropped:
+		case <-timer.C:
+		}
+		timer.Stop()
+		connected, err := deviceConnected(ctx, w.bus, path)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil || !connected {
+			w.bus.logf("watcher vehicle link dropped before presence took it")
+			return
+		}
+		w.recordAutoConnected(path, false)
 	}
 }
 

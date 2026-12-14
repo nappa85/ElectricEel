@@ -458,3 +458,73 @@ func TestConnectDeviceAlreadyExistsUsesDeviceConnect(t *testing.T) {
 		t.Fatal("AlreadyExists proves ConnectDevice exists; it must stay the default")
 	}
 }
+
+// A link from the pending connect that presence does not take at once (it is
+// backing off after failures) is held, not reissued: field logs (0.5.1)
+// showed the watcher re-reporting the same link every ~3 ms for as long as it
+// stayed up. While held it is refreshed so presence can take it later, and a
+// new ConnectDevice goes out once it drops.
+func TestPendingConnectHoldsALinkPresenceHasNotTaken(t *testing.T) {
+	refresh := linkHoldRefresh
+	linkHoldRefresh = 20 * time.Millisecond
+	// Restored after the watcher stops (cleanups run last-in first-out).
+	t.Cleanup(func() { linkHoldRefresh = refresh })
+	bus := newFakeBluez()
+	bus.connectDeviceMode = "on"
+	w := passiveWatcher(t, bus)
+
+	// Presence ignores every result, as the discovery loop does while
+	// Rust's retry backoff runs.
+	results := 0
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if res, err := shortWait(w, 50*time.Millisecond); err != nil {
+			t.Fatal(err)
+		} else if res != nil && res.AutoConnected {
+			results++
+		}
+	}
+	var connects, reads int
+	bus.locked(func() {
+		connects = countCalls(bus.calls, adapterIface+".ConnectDevice")
+		reads = bus.connectedReads
+	})
+	if connects != 1 {
+		t.Fatalf("ConnectDevice calls while the link stayed up = %d, want 1", connects)
+	}
+	if results < 3 || results > 40 {
+		t.Fatalf("held link reported %d times in 300ms, want a refresh every ~20ms", results)
+	}
+	if reads > 40 {
+		t.Fatalf("Connected read %d times in 300ms: the watcher spins on a held link", reads)
+	}
+
+}
+
+// A held link that drops is followed by a new ConnectDevice at once, on the
+// Connected=false signal rather than the next refresh.
+func TestPendingConnectReissuesWhenAHeldLinkDrops(t *testing.T) {
+	refresh := linkHoldRefresh
+	linkHoldRefresh = time.Hour
+	// Restored after the watcher stops (cleanups run last-in first-out).
+	t.Cleanup(func() { linkHoldRefresh = refresh })
+	bus := newFakeBluez()
+	bus.connectDeviceMode = "on"
+	w := passiveWatcher(t, bus)
+	if res, err := shortWait(w, time.Second); err != nil || res == nil || !res.AutoConnected {
+		t.Fatalf("link not delivered: %+v, %v", res, err)
+	}
+
+	bus.locked(func() { bus.connected = false })
+	bus.emitSignal(&dbus.Signal{
+		Name: propsIface + ".PropertiesChanged",
+		Path: bus.devPath(),
+		Body: []interface{}{deviceIface, map[string]dbus.Variant{"Connected": dbus.MakeVariant(false)}, []string{}},
+	})
+	waitFor(t, "ConnectDevice after the link dropped", func() bool {
+		_, _ = shortWait(w, 10*time.Millisecond)
+		var n int
+		bus.locked(func() { n = countCalls(bus.calls, adapterIface+".ConnectDevice") })
+		return n == 2
+	})
+}

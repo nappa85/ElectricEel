@@ -221,7 +221,11 @@ car in one of two ways:
   the phone, and the completed connection wakes it (field tests). The link is
   handed to presence as auto-connected and adopted without a second connect;
   one that drops before its GATT services resolve goes straight back to the
-  watcher. Go reports whether `ConnectDevice` is available (observation
+  watcher. While presence is backing off after failures, the watcher holds
+  the link: it reports it again every second and re-issues the connect only
+  once the link drops. At the edge of range the car's radio is sometimes
+  heard from far away: such links come up and drop within about 0.3–0.8 s
+  (field logs, 0.5.1). Go reports whether `ConnectDevice` is available (observation
   kind 8) and the car's address after a connection (kind 7, saved by `Core`
   in `config.json`, cleared with the VIN).
 - **Discovery** otherwise: continuous and event-driven. An independent BlueZ

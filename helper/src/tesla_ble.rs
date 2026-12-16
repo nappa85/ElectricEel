@@ -826,6 +826,7 @@ pub(crate) mod fake {
     pub(crate) const CONNECT: u32 = 1;
     pub(crate) const WATCH_START: u32 = 6;
     pub(crate) const WATCH_STOP: u32 = 7;
+    pub(crate) const PASSIVE_ENTRY: u32 = 8;
     pub(crate) const VEHICLE_COMMAND: u32 = 10;
     /// Status codes.
     pub(crate) const FAILED: u32 = 5;
@@ -837,7 +838,7 @@ pub(crate) mod fake {
     pub(crate) struct Script {
         /// Completion (status, error) per operation code; default is `Ok`.
         pub(crate) statuses: HashMap<u32, (u32, String)>,
-        /// Operations that complete only when cancelled or stopped.
+        /// Operations that complete only when released, cancelled or stopped.
         pub(crate) hold: Vec<u32>,
         /// Time `ee_session_destroy` spends in backend teardown.
         pub(crate) destroy_delay: Duration,
@@ -931,17 +932,34 @@ pub(crate) mod fake {
         deliver(handle, &completion);
     }
 
-    /// Stop every live session of this VIN from the library's side, as Go
-    /// does when a session ends by itself.
-    pub(crate) fn stop_sessions(vin: &str) {
-        let handles: Vec<u64> = LIVE
-            .lock()
+    /// Handles of this VIN's sessions that are not stopped.
+    fn live_handles(vin: &str) -> Vec<u64> {
+        LIVE.lock()
             .unwrap()
             .iter()
             .filter(|(_, live)| live.vin == vin && !live.stopped)
             .map(|(handle, _)| *handle)
-            .collect();
-        for handle in handles {
+            .collect()
+    }
+
+    /// Complete this VIN's held operations with `Ok`.
+    pub(crate) fn release(vin: &str) {
+        for handle in live_handles(vin) {
+            let held = LIVE
+                .lock()
+                .unwrap()
+                .get_mut(&handle)
+                .map_or_default(|live| std::mem::take(&mut live.held));
+            for request in held {
+                complete(handle, request, 0, "");
+            }
+        }
+    }
+
+    /// Stop every live session of this VIN from the library's side, as Go
+    /// does when a session ends by itself.
+    pub(crate) fn stop_sessions(vin: &str) {
+        for handle in live_handles(vin) {
             // SAFETY: a live handle; stop is non-blocking and idempotent.
             unsafe { stop(handle) };
         }
@@ -954,14 +972,7 @@ pub(crate) mod fake {
 
     /// Deliver an observation carrying a `value` (e.g. `ConnectByAddress`).
     pub(crate) fn observe_value(vin: &str, event: ObservationKind, value: u32) {
-        let handles: Vec<u64> = LIVE
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, live)| live.vin == vin && !live.stopped)
-            .map(|(handle, _)| *handle)
-            .collect();
-        for handle in handles {
+        for handle in live_handles(vin) {
             let mut observation = message(CallbackKind::Observation, handle);
             observation.event = event as u32;
             observation.value = value;
@@ -977,14 +988,7 @@ pub(crate) mod fake {
         target: u64,
         rssi: i32,
     ) {
-        let handles: Vec<u64> = LIVE
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, live)| live.vin == vin && !live.stopped)
-            .map(|(handle, _)| *handle)
-            .collect();
-        for handle in handles {
+        for handle in live_handles(vin) {
             let mut observation = message(CallbackKind::Observation, handle);
             observation.event = event as u32;
             observation.status = status;

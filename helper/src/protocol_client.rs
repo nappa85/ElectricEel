@@ -86,10 +86,13 @@ fn failure(error: impl std::fmt::Display) -> SessionError {
 }
 /// A non-`Ok` completion as an error, keeping the Bluetooth-off cause typed.
 fn rejected(result: tesla_ble::Outcome) -> SessionError {
-    if result.status == Status::BluetoothOff {
-        SessionError::BluetoothOff(result.error)
+    typed_error(result.status, result.error)
+}
+fn typed_error(status: Status, error: String) -> SessionError {
+    if status == Status::BluetoothOff {
+        SessionError::BluetoothOff(error)
     } else {
-        SessionError::Library(result.error)
+        SessionError::Library(error)
     }
 }
 fn outcome(result: tesla_ble::Outcome) -> RunOutcome {
@@ -146,6 +149,10 @@ struct Inner {
     connects_by_address: AtomicBool,
     retry_awake: AtomicBool,
     wait_mode_changed: AtomicBool,
+    /// A watcher failure the maintenance thread drained (status and error).
+    /// Go reports it once and the watcher is gone, so it must end the start
+    /// in progress or, if presence began running meanwhile, the controller.
+    watch_failed: Mutex<Option<(Status, String)>>,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
     /// Only ever held briefly: blocking teardown happens after the session
     /// was taken out, so `cancel` (GUI thread) never waits for Go.
@@ -172,6 +179,17 @@ struct Inner {
 impl Inner {
     fn wake_maintenance(&self) {
         let _ = self.maintenance_wake.try_send(());
+    }
+    /// Has `Core` wake the CPU lease thread to re-evaluate the lease.
+    fn wake_lease(&self) {
+        self.wait_mode_changed.store(true, Ordering::SeqCst);
+        let _ = self.ready.try_send(());
+    }
+    fn take_watch_failed(&self) -> Option<(Status, String)> {
+        self.watch_failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
     fn wake_controller(&self) {
         let _ = self.controller_wake.try_send(());
@@ -204,6 +222,7 @@ impl ProtocolClient {
                 connects_by_address: AtomicBool::new(false),
                 retry_awake: AtomicBool::new(false),
                 wait_mode_changed: AtomicBool::new(false),
+                watch_failed: Mutex::new(None),
                 library: Mutex::new(None),
                 session: Mutex::new(None),
                 operation: async_lock::Mutex::new(()),
@@ -235,7 +254,6 @@ impl ProtocolClient {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = (vin, address);
     }
-    /// A newly reported vehicle address and its VIN, once.
     /// Whether the phone may sleep while the car is away: the Go session
     /// keeps a connection to it pending by address.
     pub fn connects_by_address(&self) -> bool {
@@ -252,6 +270,7 @@ impl ProtocolClient {
     pub fn take_wait_mode_changed(&self) -> bool {
         self.inner.wait_mode_changed.swap(false, Ordering::SeqCst)
     }
+    /// A newly reported vehicle address and its VIN, once.
     pub(crate) fn take_reported_address(&self) -> Option<VehicleAddress> {
         self.inner
             .reported_address
@@ -335,6 +354,11 @@ impl ProtocolClient {
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             Some((vin, key.clone(), Arc::clone(&session)));
         self.inner.connected.store(false, Ordering::SeqCst);
+        // The old session's report says nothing about this one. Not reset in
+        // `start_presence`: a watcher already running does not report again.
+        self.inner
+            .connects_by_address
+            .store(false, Ordering::SeqCst);
         let inner = Arc::clone(&self.inner);
         let session_for_worker = Arc::clone(&session);
         *worker = Some(thread::spawn(move || {
@@ -353,8 +377,7 @@ impl ProtocolClient {
             .as_ref()
             .is_some_and(|(_, _, session)| !session.stopped() && !session.faulted())
     }
-    /// Whether presence runs and the car is in radio range (see
-    /// [`Proximity::close`]).
+    /// Whether presence runs on a live session, wherever the car is.
     pub fn is_presence_active(&self) -> bool {
         self.inner.mode.load(Ordering::SeqCst) && self.is_alive()
     }
@@ -436,6 +459,8 @@ impl ProtocolClient {
         self.join_controller();
         let session = self.ensure(vin, key)?;
         let _operation = self.inner.operation.lock_blocking();
+        // A failure of an earlier watcher does not concern this start.
+        let _ = self.inner.take_watch_failed();
         let result = execute(&session, Operation::WatchStart, seconds(connect))?;
         if result.status != Status::Ok {
             return Err(rejected(result));
@@ -444,7 +469,19 @@ impl ProtocolClient {
         if result.status != Status::Ok {
             return Err(rejected(result));
         }
+        if let Some((status, error)) = self.inner.take_watch_failed() {
+            // Go dropped the dead watcher and accepted `PassiveEntry` without
+            // one: nothing scans. Stop the session so the retry starts clean.
+            session.stop();
+            return Err(typed_error(status, error));
+        }
         self.inner.mode.store(true, Ordering::SeqCst);
+        // The maintenance thread must stop competing for observations: one it
+        // takes the wake for would wait for the controller's next tick.
+        self.inner.wake_maintenance();
+        // `connects_by_address` counts only from here on: without this the
+        // lease was released at its next renewal, up to 15 s later.
+        self.inner.wake_lease();
         // Drop a wake left over from an earlier stop.
         let _ = self.inner.controller_wait.try_recv();
         let inner = Arc::clone(&self.inner);
@@ -486,6 +523,10 @@ impl ProtocolClient {
                     return Err(failure(result.error));
                 }
             }
+            // The next watcher reports again.
+            self.inner
+                .connects_by_address
+                .store(false, Ordering::SeqCst);
         }
         self.inner.connected.store(false, Ordering::SeqCst);
         *self
@@ -822,6 +863,11 @@ fn controller(
             );
             break;
         }
+        // Taken by the maintenance thread just as presence began running.
+        if let Some((status, error)) = inner.take_watch_failed() {
+            end_failed_watch(inner, session, vin, generation, status, &error);
+            return;
+        }
         while let Some(event) = session.poll_observation() {
             match event.kind {
                 ObservationKind::Advertisement => {
@@ -866,43 +912,14 @@ fn controller(
                     event.status,
                 ),
                 ObservationKind::WatchFailed => {
-                    emit(
-                        inner,
-                        vin,
-                        generation,
-                        PresenceEvent::Error,
-                        &event.error,
-                        event.status,
-                    );
-                    session.stop();
-                    emit(
-                        inner,
-                        vin,
-                        generation,
-                        PresenceEvent::Stopped,
-                        &event.error,
-                        event.status,
-                    );
-                    inner.mode.store(false, Ordering::SeqCst);
+                    end_failed_watch(inner, session, vin, generation, event.status, &event.error);
                     return;
                 }
                 // Log observations are routed to diagnostics by the callback.
                 ObservationKind::Log => (),
                 ObservationKind::VehicleAddress => report_address(inner, vin, &event.payload),
                 ObservationKind::ConnectByAddress => {
-                    let by_address = event.value == 1;
-                    if inner.connects_by_address.swap(by_address, Ordering::SeqCst) != by_address {
-                        crate::keylog::log(
-                            "presence",
-                            if by_address {
-                                "waiting for the car by address: the phone may sleep"
-                            } else {
-                                "no ConnectDevice (bluetoothd without -E): the phone stays awake"
-                            },
-                        );
-                        inner.wait_mode_changed.store(true, Ordering::SeqCst);
-                        let _ = inner.ready.try_send(());
-                    }
+                    set_connects_by_address(inner, event.value == 1);
                 }
             }
         }
@@ -1040,6 +1057,45 @@ fn controller(
     inner.mode.store(false, Ordering::SeqCst);
 }
 
+/// Ends presence after its watcher failed; `Core` then restarts it.
+fn end_failed_watch(
+    inner: &Inner,
+    session: &Session,
+    vin: Vin,
+    generation: u64,
+    status: Status,
+    error: &str,
+) {
+    emit(inner, vin, generation, PresenceEvent::Error, error, status);
+    session.stop();
+    emit(
+        inner,
+        vin,
+        generation,
+        PresenceEvent::Stopped,
+        error,
+        status,
+    );
+    inner.mode.store(false, Ordering::SeqCst);
+}
+
+/// Publishes how Go waits for the car and, on a change, wakes `Core` so the
+/// CPU lease thread re-evaluates.
+fn set_connects_by_address(inner: &Inner, by_address: bool) {
+    if inner.connects_by_address.swap(by_address, Ordering::SeqCst) == by_address {
+        return;
+    }
+    crate::keylog::log(
+        "presence",
+        if by_address {
+            "waiting for the car by address: the phone may sleep"
+        } else {
+            "no ConnectDevice (bluetoothd without -E): the phone stays awake"
+        },
+    );
+    inner.wake_lease();
+}
+
 /// Publishes whether the phone must stay awake for a connection retry and,
 /// on a change, wakes `Core` so the CPU lease thread re-evaluates.
 fn set_retry_awake(inner: &Inner, awake: bool) {
@@ -1054,8 +1110,7 @@ fn set_retry_awake(inner: &Inner, awake: bool) {
             "phone no longer kept awake for retries"
         },
     );
-    inner.wait_mode_changed.store(true, Ordering::SeqCst);
-    let _ = inner.ready.try_send(());
+    inner.wake_lease();
 }
 
 /// Longest the presence controller sleeps without an event.
@@ -1066,10 +1121,11 @@ enum MaintenanceWake {
     Other,
 }
 
-/// Per-session housekeeping: writes Go diagnostics to the daily log, discards
-/// raw observations while presence is off (only the controller consumes them,
-/// and an unread backlog would otherwise overflow and fault the session) and
-/// closes idle foreground links. Sleeps until a diagnostic, an observation
+/// Per-session housekeeping: writes Go diagnostics to the daily log, drains
+/// raw observations while presence is off (an unread backlog would overflow
+/// and fault the session), keeping only those Go sends once per watcher, and
+/// closes idle foreground links. While presence is on the controller consumes
+/// the observations. Sleeps until a diagnostic, an observation
 /// (presence off), an explicit wake or the idle deadline.
 fn maintenance(inner: &Arc<Inner>, session: &Arc<Session>) {
     let mut lost = 0;
@@ -1090,7 +1146,25 @@ fn maintenance(inner: &Arc<Inner>, session: &Arc<Session>) {
         }
         let presence = inner.mode.load(Ordering::SeqCst);
         if !presence {
-            while session.poll_observation().is_some() {}
+            // Stale without presence, except what Go reports only once per
+            // watcher: it can arrive right after `WatchStart`, when `mode` is
+            // not set yet (`start_presence` sets it after `PassiveEntry`).
+            while let Some(event) = session.poll_observation() {
+                match event.kind {
+                    ObservationKind::ConnectByAddress => {
+                        set_connects_by_address(inner, event.value == 1);
+                    }
+                    ObservationKind::WatchFailed => {
+                        *inner
+                            .watch_failed
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                            Some((event.status, event.error));
+                        inner.wake_controller();
+                    }
+                    _ => (),
+                }
+            }
         }
         let last_command = *inner
             .last_command
@@ -1256,6 +1330,162 @@ mod tests {
             *client.inner.vehicle_address.lock().unwrap(),
             (Some(vin), Some(crate::ids::address("C0:FF:EE:12:34:57")))
         );
+    }
+
+    /// Go reports how it waits for the car right after `WatchStart`, while
+    /// presence is not marked running until `PassiveEntry` completes. The
+    /// maintenance thread drains observations in that window and must keep
+    /// the report: Go sends it once, so losing it held the CPU lease for as
+    /// long as the app ran (user report, 0.5.0 to 0.5.3).
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn wait_mode_reported_before_presence_runs_is_kept() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499997";
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library());
+        // The session and its maintenance thread are up, presence is not.
+        fake::script(
+            text,
+            fake::Script {
+                statuses: [(fake::PASSIVE_ENTRY, (fake::FAILED, "not yet".into()))].into(),
+                ..fake::Script::default()
+            },
+        );
+        assert!(client.start_presence(vin, &key, 1, 1).is_err());
+        fake::observe_value(text, fake::ObservationKind::ConnectByAddress, 1);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        // The flag is set last, so taking it leaves none behind for the
+        // assertion after the start.
+        while !client.take_wait_mode_changed() {
+            assert!(Instant::now() < deadline, "the report was dropped");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!client.connects_by_address(), "presence is not running");
+
+        fake::script(text, fake::Script::default());
+        client.start_presence(vin, &key, 1, 1).unwrap();
+        assert!(client.connects_by_address(), "the phone may sleep");
+        assert!(
+            client.take_wait_mode_changed(),
+            "the lease is re-evaluated once presence runs"
+        );
+        client.stop_presence().unwrap();
+        assert!(
+            !client.inner.connects_by_address.load(Ordering::SeqCst),
+            "the next watcher has not reported yet"
+        );
+    }
+
+    /// A session replaced without `WatchStop` leaves its report behind; it
+    /// says nothing about the next one (bluetoothd may have lost `-E`).
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn wait_mode_is_not_carried_into_the_next_session() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499996";
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library());
+        client.start_presence(vin, &key, 1, 1).unwrap();
+        fake::observe_value(text, fake::ObservationKind::ConnectByAddress, 1);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !client.connects_by_address() {
+            assert!(Instant::now() < deadline, "the report was dropped");
+            thread::sleep(Duration::from_millis(5));
+        }
+        // The session ends by itself: no invalidate, no WatchStop.
+        fake::stop_sessions(text);
+        client.start_presence(vin, &key, 1, 1).unwrap();
+        assert!(!client.connects_by_address(), "Go has not reported yet");
+        client.stop_presence().unwrap();
+    }
+
+    /// Go reports a failed watcher once and exits it. `PassiveEntry` then
+    /// succeeds without one, so a failure drained before presence counts as
+    /// running must fail the start: otherwise nothing scans and nothing
+    /// retries.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn watcher_failure_during_start_fails_the_start() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499995";
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library());
+        fake::script(
+            text,
+            fake::Script {
+                hold: vec![fake::PASSIVE_ENTRY],
+                ..fake::Script::default()
+            },
+        );
+        let result = thread::scope(|scope| {
+            let start = scope.spawn(|| client.start_presence(vin, &key, 5, 5));
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while fake::held(text) == 0 {
+                assert!(Instant::now() < deadline, "PassiveEntry not submitted");
+                thread::sleep(Duration::from_millis(5));
+            }
+            fake::observe(
+                text,
+                fake::ObservationKind::WatchFailed,
+                fake::BLUETOOTH_OFF,
+            );
+            while client.inner.watch_failed.lock().unwrap().is_none() {
+                assert!(Instant::now() < deadline, "the failure was dropped");
+                thread::sleep(Duration::from_millis(5));
+            }
+            fake::release(text);
+            start.join().unwrap()
+        });
+        assert!(
+            matches!(result, Err(SessionError::BluetoothOff(_))),
+            "{result:?}"
+        );
+        assert!(!client.is_presence_active());
+        assert!(!client.is_alive(), "the retry starts on a new session");
+
+        // The failure belongs to that start only.
+        fake::script(text, fake::Script::default());
+        client.start_presence(vin, &key, 1, 1).unwrap();
+        assert!(client.is_presence_active());
+        client.stop_presence().unwrap();
+    }
+
+    /// The maintenance thread can take the failure off the queue before
+    /// presence runs and record it only after the start has checked.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn watcher_failure_recorded_after_the_start_ends_presence() {
+        use crate::tesla_ble::fake;
+        let vin = crate::ids::vin("5YJ3E1EA0PF499994");
+        let client = ProtocolClient::with_library(fake::library());
+        client
+            .start_presence(vin, &PrivateKey::generate(), 1, 1)
+            .unwrap();
+        *client.inner.watch_failed.lock().unwrap() = Some((Status::Failed, "radio".into()));
+        client.inner.wake_controller();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while client.terminal_for_test() == 0 {
+            assert!(Instant::now() < deadline, "no stopped event for Core");
+            thread::sleep(Duration::from_millis(5));
+        }
+        client.join_controller();
+        assert!(!client.is_presence_active());
     }
 
     #[test]

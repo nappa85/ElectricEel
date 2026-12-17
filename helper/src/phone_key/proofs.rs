@@ -66,6 +66,7 @@ enum ProximityCall {
     Advertisement { target: u64, rssi: i32 },
     Tick { connected: bool },
     Failed,
+    LinkDropped,
     Connected,
 }
 
@@ -81,10 +82,11 @@ struct History {
     /// Whether an advertisement at or above `ENTER_RSSI` or a live
     /// connection happened since the start or the last departure.
     entered: bool,
-    /// Failed connections since the last success or departure, and the time
-    /// of the latest.
+    /// Failed connections since the last success or departure (dropped links
+    /// count as one at most), and when the latest failure or drop allows a
+    /// retry.
     failures: u32,
-    last_failure: Option<Clock>,
+    retry_from: Option<Clock>,
 }
 
 const PROXIMITY_STEPS: usize = 6;
@@ -92,7 +94,9 @@ const PROXIMITY_STEPS: usize = 6;
 /// Over every sequence of `PROXIMITY_STEPS` calls:
 /// - a connection is only allowed to the target of the latest advertisement,
 ///   when that advertisement was not "far" and is at most 4 s old;
-/// - retries follow the backoff: 1 s, 2 s, 4 s, ... capped at 60 s;
+/// - retries follow the backoff: 1 s, 2 s, 4 s, ... capped at 60 s; after a
+///   dropped link they come 1 s later at the earliest, however many dropped
+///   before, and only once the car is heard again;
 /// - "near" needs a strong advertisement or a live connection first, and
 ///   lasts at most 15 s past the latest proof of presence;
 /// - departure is reported only for a near car, and never early;
@@ -134,7 +138,7 @@ fn proximity_policy() {
                     kani::cover!(true, "a near car departs");
                     history.entered = false;
                     history.failures = 0;
-                    history.last_failure = None;
+                    history.retry_from = None;
                 } else if proximity.near && !connected {
                     let seen = history.last_presence.expect("near without presence");
                     assert!(now.duration_since(seen) <= fifteen, "stayed near too long");
@@ -143,12 +147,19 @@ fn proximity_policy() {
             ProximityCall::Failed => {
                 proximity.failed(now);
                 history.failures = history.failures.saturating_add(1);
-                history.last_failure = Some(now);
+                history.retry_from = Some(now + backoff_after(history.failures));
+            }
+            ProximityCall::LinkDropped => {
+                proximity.link_dropped(now);
+                history.failures = history.failures.max(1);
+                // Only a later advertisement may lead to a connection.
+                history.last_advertisement = None;
+                history.retry_from = Some(now + Duration::from_secs(1));
             }
             ProximityCall::Connected => {
                 proximity.connected();
                 history.failures = 0;
-                history.last_failure = None;
+                history.retry_from = None;
             }
         }
 
@@ -158,6 +169,8 @@ fn proximity_policy() {
             "a target kept while away"
         );
         assert_eq!(proximity.backoff, backoff_after(history.failures));
+
+        assert_eq!(proximity.retry_at, history.retry_from);
 
         let probe = now + any_duration(MAX_GAP_SECS);
         if proximity.can_connect(probe) {
@@ -170,11 +183,8 @@ fn proximity_policy() {
                 "connect to a stale target"
             );
             assert!(probe.duration_since(seen) <= Duration::from_secs(4));
-            if let Some(failed) = history.last_failure {
-                assert!(
-                    probe >= failed + backoff_after(history.failures),
-                    "retry too soon"
-                );
+            if let Some(retry_from) = history.retry_from {
+                assert!(probe >= retry_from, "retry too soon");
                 kani::cover!(history.failures >= 2, "a retry after repeated failures");
             }
             kani::cover!(rssi < ENTER_RSSI, "a band sample keeps a target");
@@ -226,7 +236,9 @@ fn proximity_invariant_holds_at_start() {
 /// - a tick without a link leaves a near car near only within 15 s of its
 ///   last sighting, so a car that left always departs;
 /// - a departure is only reported for a near car;
-/// - after a failure, no connection is allowed for at least 1 s.
+/// - after a failure, no connection is allowed for at least 1 s;
+/// - after a dropped link the retry is due in exactly 1 s, whatever failed
+///   before.
 #[kani::proof]
 fn proximity_invariant_is_inductive() {
     let before = any_clock();
@@ -263,6 +275,14 @@ fn proximity_invariant_is_inductive() {
             proximity.failed(now);
             let soon = any_duration(1);
             kani::assume(soon < Duration::from_secs(1));
+            assert!(!proximity.can_connect(now + soon));
+        }
+        ProximityCall::LinkDropped => {
+            proximity.link_dropped(now);
+            let second = Duration::from_secs(1);
+            assert!(proximity.retry_at == Some(now + second), "a drop waits 1 s");
+            let soon = any_duration(1);
+            kani::assume(soon < second);
             assert!(!proximity.can_connect(now + soon));
         }
         ProximityCall::Connected => proximity.connected(),

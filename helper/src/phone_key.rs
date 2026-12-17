@@ -56,6 +56,9 @@ pub(crate) const ENTER_RSSI: i32 = -90;
 /// near (hysteresis), so a beacon hovering around one threshold cannot flap.
 pub(crate) const EXIT_RSSI: i32 = -95;
 
+/// Delay before connecting again after the link dropped.
+const LINK_DROP_RETRY: Duration = Duration::from_secs(1);
+
 pub(crate) struct Proximity<T = Instant> {
     pub near: bool,
     last_seen: Option<T>,
@@ -124,6 +127,21 @@ impl<T: Moment> Proximity<T> {
                 .is_some_and(|seen| now.duration_since(seen) <= Duration::from_secs(4))
             && self.retry_at.is_none_or(|deadline| now >= deadline)
     }
+    /// A connection lost because the link dropped: retry on the next target,
+    /// [`LINK_DROP_RETRY`] from now at the earliest, without growing the backoff. At the edge of range
+    /// links come up and drop many times in a row, and that says nothing
+    /// about the next one: counting them had the retry 60 s away when the
+    /// driver reached the car (field test, 0.5.4).
+    pub fn link_dropped(&mut self, now: T) {
+        // The target was that link: wait for the next one. Retrying on it
+        // cannot succeed and cancels the pending connection each time.
+        self.target = 0;
+        self.target_at = None;
+        self.backoff = self.backoff.max(LINK_DROP_RETRY);
+        self.retry_at = Some(now + LINK_DROP_RETRY);
+    }
+    /// A connection that failed for any other reason (e.g. the car refused
+    /// the key): retries back off.
     pub fn failed(&mut self, now: T) {
         self.backoff = (self.backoff * 2)
             .max(Duration::from_secs(1))
@@ -251,6 +269,29 @@ impl<T: Moment> AwayDeadline<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropped_links_do_not_grow_the_backoff() {
+        let start = Instant::now();
+        let at = |millis| start + Duration::from_millis(millis);
+        let mut state = Proximity::default();
+        for drop in 0..20 {
+            state.advertisement(at(drop * 2000), 7, 0);
+            assert!(state.can_connect(at(drop * 2000)));
+            state.link_dropped(at(drop * 2000));
+            // Nothing to connect to until the car is heard again.
+            assert!(!state.can_connect(at(drop * 2000 + 1500)));
+        }
+        // The driver arrives: the link is up right after the last drop.
+        state.advertisement(at(38_500), 7, 0);
+        assert!(!state.can_connect(at(38_999)));
+        assert!(state.can_connect(at(39_000)));
+        // Other failures still back off.
+        state.failed(at(39_000));
+        assert_eq!(state.backoff, Duration::from_secs(2));
+        state.failed(at(41_000));
+        assert_eq!(state.backoff, Duration::from_secs(4));
+    }
 
     #[test]
     fn retry_awake_is_capped_per_approach() {

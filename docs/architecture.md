@@ -225,9 +225,16 @@ car in one of two ways:
   the link: it reports it again every second and re-issues the connect only
   once the link drops. At the edge of range the car's radio is sometimes
   heard from far away: such links come up and drop within about 0.3–0.8 s
-  (field logs, 0.5.1). Go reports whether `ConnectDevice` is available (observation
-  kind 8) and the car's address after a connection (kind 7, saved by `Core`
-  in `config.json`, cleared with the VIN).
+  (field logs, 0.5.1). A connect that fails because the link dropped
+  waits for the next link, and at least 1 s; only other failures (the car
+  refusing the key, for example) back off up to 60 s. Counting dropped links
+  had the retry most of a minute away when the driver reached the car (field
+  test, 0.5.4). Retrying without a new link would only cancel the pending
+  connection; one such attempt remains possible when a link drops before
+  presence takes it.
+  Go reports whether `ConnectDevice` is available (observation kind 8) and
+  the car's address after a connection (kind 7, saved by `Core` in
+  `config.json`, cleared with the VIN).
 - **Discovery** otherwise: continuous and event-driven. An independent BlueZ
   signal subscription receives new devices and advertisement property updates.
   Discovery results are not delivered while the phone is suspended.

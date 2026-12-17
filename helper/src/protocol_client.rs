@@ -963,15 +963,20 @@ fn controller(
                         emit(inner, vin, generation, PresenceEvent::Near, "", Status::Ok);
                     }
                     result => {
-                        inner
-                            .proximity
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .failed(Instant::now());
                         let (status, error) = match result {
                             Ok(result) => (result.status, result.error),
                             Err(error) => (Status::Failed, error.to_string()),
                         };
+                        let mut proximity = inner
+                            .proximity
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if status == Status::NotConnected {
+                            proximity.link_dropped(Instant::now());
+                        } else {
+                            proximity.failed(Instant::now());
+                        }
+                        drop(proximity);
                         emit(inner, vin, generation, PresenceEvent::Error, &error, status);
                     }
                 }
@@ -1486,6 +1491,50 @@ mod tests {
         }
         client.join_controller();
         assert!(!client.is_presence_active());
+    }
+
+    /// Links at the edge of range drop within a second, many times in a row.
+    /// They must not lengthen the retry delay: in a field test (0.5.4) it had
+    /// grown to 60 s when the driver reached the car with the link up.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn dropped_links_are_retried_at_a_steady_pace() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499993";
+        let client = ProtocolClient::with_library(fake::library());
+        fake::script(
+            text,
+            fake::Script {
+                statuses: [(fake::CONNECT, (fake::NOT_CONNECTED, "link dropped".into()))].into(),
+                ..fake::Script::default()
+            },
+        );
+        client
+            .start_presence(crate::ids::vin(text), &PrivateKey::generate(), 1, 1)
+            .unwrap();
+        let attempts = || {
+            fake::submitted(text)
+                .iter()
+                .filter(|operation| **operation == fake::CONNECT)
+                .count()
+        };
+        // At 0, 1, 2 and 3 s; the growing delay would reach the fourth at 7 s.
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while attempts() < 4 {
+            assert!(Instant::now() < deadline, "{} attempts", attempts());
+            fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 7, 0);
+            thread::sleep(Duration::from_millis(50));
+        }
+        // The car is no longer heard: no attempts on the link that is gone,
+        // each of which would cancel the pending connection.
+        thread::sleep(Duration::from_millis(1500));
+        let before = attempts();
+        thread::sleep(Duration::from_millis(2500));
+        assert_eq!(attempts(), before, "retried without a link");
+        client.stop_presence().unwrap();
     }
 
     #[test]

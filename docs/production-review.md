@@ -49,14 +49,16 @@ the complete serial refresh chain.
 After part of a length-prefixed datagram was transmitted, an immediate new
 message could be appended into the unfinished frame.
 
-**Fixed:** `helper/session/bluez/connection.go` retires uncertain or partially
+**Fixed:** `helper/session/bluez/connection.go` (since ported to
+`helper/src/bluez/link.rs`) retires uncertain or partially
 written streams, notifies `Dropped`, and rejects further sends. MTU fallback
 is restricted to explicit write-length rejection. Errors preserve the underlying
 deadline/transport cause and the possibility that the command had an effect;
 uncertain sends are not automatically retransmitted.
 
-**Coverage:** `TestProductionReviewPartialSendRetiresFramingStream`, the MTU
-fallback test and the deadline test cover stream retirement, successful safe
+**Coverage:** `a_failed_write_is_uncertain_and_ends_the_link`,
+`smaller_blocks_are_used_when_the_car_refuses_long_ones` and Go's
+`TestLinkSendReportsHowTheWriteEnded` cover stream retirement, successful safe
 fallback, and uncertain timeout classification.
 
 ### 4. P2: Fatal outbound parent-transport errors did not stop serving (obsolete)

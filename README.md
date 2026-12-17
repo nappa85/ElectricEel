@@ -53,9 +53,9 @@ devel-su pkcon install-local /tmp/harbour-electric-eel-*.aarch64.rpm
    phone, so pair again afterwards.
 
 The private key is kept encrypted in Sailfish Secrets, readable only by
-ElectricEel. After each reboot, the first launch asks for your lock code or
-fingerprint to open it; open ElectricEel once after a reboot so the phone key
-works again. Keys from older versions are moved there automatically.
+ElectricEel. After each reboot, the first launch asks you to allow access to
+it; open ElectricEel once after a reboot so the phone key works again. Keys
+from older versions are moved there automatically.
 3. Start with read-only commands (Diagnostics → Ping) before actuation
    commands (Lock/Unlock, Climate, Trunk).
 

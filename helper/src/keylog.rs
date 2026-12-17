@@ -11,6 +11,8 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::sync::lock;
+
 const ENV_DIR: &str = "ELECTRIC_EEL_LOG_DIR";
 const KEEP_DAYS: i64 = 7;
 // Daily file cap. Appends lock the file around the size check.
@@ -39,7 +41,7 @@ impl DailyLog {
             let mut file = options.open(&path)?;
             file.set_permissions(fs::Permissions::from_mode(0o600))?;
             if file.metadata()?.len() == 0 {
-                write_capped(&mut file, format!("# ElectricEel phone-key log {day}\n# tags: core go presence keepalive runtime ui\n").as_bytes())?;
+                write_capped(&mut file, format!("# ElectricEel phone-key log {day}\n# tags: core ble go presence keepalive runtime ui\n").as_bytes())?;
             }
             self.path = Some(path);
             self.file = Some(file);
@@ -129,9 +131,7 @@ pub(crate) fn redact(message: &str) -> std::borrow::Cow<'_, str> {
 pub(crate) fn log(tag: &str, message: &str) {
     let message = redact(message);
     let dir = log_dir();
-    let mut log = DAILY_LOG
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut log = lock(&DAILY_LOG);
     let day = local_day_string();
     let line = format!("{}  {tag:<10}  {message}\n", local_stamp());
     let _ = log.append(dir, &day, line.as_bytes());

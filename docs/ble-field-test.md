@@ -56,15 +56,14 @@ crossed midnight, include both days. No system log or privileged command is
 required for this first pass; ask before running any command on the phone.
 
 Every line is `<local time>  <tag>  <message>`. `core` lines record phone-key
-start/stop, refusals and resume-from-suspend session recycling. `go` lines are
-the Go/BlueZ diagnostics: `scan started`/`scan found beacon after=… polls=…
-rssiPresent=…`/`scan ended …` summarize each scan, `event watcher started` and
-`watcher discovery lost`/`restart failed` cover continuous discovery, and the
+start/stop, refusals and resume-from-suspend session recycling. `ble` lines are
+the radio's (`go` before 0.6): `scan started`/`scan found beacon after=… polls=…
+rssi=…`/`scan ended …` summarize each scan, `event watcher started` and
+`watcher discovery lost`/`watcher failed` cover continuous discovery, and the
 `connect …` lines show each connection attempt, its duration and retry, the
-discovery stop before `Device1.Connect`, `connect proceeding while another
-client keeps discovery active`, and the service-resolution wait. RSSI seen on a
-cached BlueZ device is not proof of a fresh advertisement; `scan ignoring stale
-cached device without fresh RSSI` marks such cases. `presence` lines record
+wait for discovery to stop before `Device1.Connect`, `connect proceeding while another
+client keeps discovery active`, and the service-resolution wait. `go` lines are
+the protocol library's. `presence` lines record
 `presence_away_confirmed`; `keepalive` lines record the CPU keep-alive lease;
 `ui` lines show Qt application-state transitions (screen-off might not trigger
 a Qt state change). A `diagnostic queue overflow` line means Go diagnostics

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"crypto/ecdh"
-	"electric-eel-session/bluez"
 	"electric-eel-session/internal/phoneprotocol"
 	"github.com/teslamotors/vehicle-command/pkg/protocol"
 	"github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/signatures"
@@ -20,12 +19,12 @@ func authenticationLevel(data []byte) (int, bool) {
 	return level, ok && (level == phoneprotocol.AuthLevelUnlock || level == phoneprotocol.AuthLevelDrive)
 }
 
-// authTap returns the GATT inbound observer for passive entry. It runs on the
-// RX loop, so it never blocks: ordinary command responses are discarded
+// authTap returns the link's tap for passive entry. It runs on the thread
+// that delivers messages, so it never blocks: ordinary command responses are discarded
 // here, and only the newest real AuthenticationRequest level is queued (the
 // vehicle repeats requests, so an older pending one is obsolete). A replaced
 // request is a diagnostic, not a session fault.
-func authTap(ctx context.Context, passive *atomic.Bool, requests chan int, logf func(string, ...interface{})) bluez.InboundObserver {
+func authTap(ctx context.Context, passive *atomic.Bool, requests chan int, logf func(string, ...interface{})) func([]byte) {
 	return func(data []byte) {
 		if ctx.Err() != nil || !passive.Load() {
 			return
@@ -49,54 +48,28 @@ func authTap(ctx context.Context, passive *atomic.Bool, requests chan int, logf 
 	}
 }
 
-func (t *Tesla) startLinkObserver() {
-	bz, ok := t.conn.(*bluez.Connection)
-	if !ok {
-		return
-	}
+// startAuthResponder answers the vehicle's authentication requests (a pulled
+// door handle) on the current link until it ends.
+func (t *Tesla) startAuthResponder() {
 	root := t.root
 	if root == nil {
 		root = context.Background()
 	}
 	ctx, cancel := context.WithCancel(root)
-	t.linkCancel, t.linkDone = cancel, make(chan struct{})
-	done, car := t.linkDone, t.car
+	t.observerCancel, t.observerDone = cancel, make(chan struct{})
+	done, link, car := t.observerDone, t.conn, t.car
 	requests := make(chan int, 1)
-	bz.SetInboundObserver(authTap(ctx, &t.passive, requests, t.diagnostic))
+	link.setTap(authTap(ctx, &t.passive, requests, t.diagnostic))
 	go func() {
 		defer close(done)
 		defer t.backgroundGuard()
-		defer bz.SetInboundObserver(nil)
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
-		down := 0
+		defer link.setTap(nil)
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-bz.Dropped():
-				if ctx.Err() == nil {
-					t.setLinkActive(false)
-					t.observe(Observation{Kind: 2, Status: NotConnected, Error: "GATT link dropped"})
-				}
-				return
-			case <-ticker.C:
-				check, done := context.WithTimeout(ctx, 400*time.Millisecond)
-				connected, err := bz.DeviceConnected(check)
-				done()
-				if ctx.Err() != nil {
-					return
-				}
-				if err == nil && !connected {
-					down++
-				} else if err == nil {
-					down = 0
-				}
-				if down >= 2 {
-					t.setLinkActive(false)
-					t.observe(Observation{Kind: 2, Status: NotConnected, Error: "BlueZ reports disconnected"})
-					return
-				}
+			case <-link.down:
+				return // Rust noticed, or is told by the link.
 			case level := <-requests:
 				if !t.passive.Load() {
 					continue

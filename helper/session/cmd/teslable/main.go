@@ -86,10 +86,30 @@ func (s *sink) Observe(event library.Observation) {
 	message.size, message.kind = C.sizeof_ee_message, C.EE_OBSERVATION
 	message.session = C.uint64_t(s.handle)
 	message.status, message.event = C.uint32_t(event.Status), C.uint32_t(event.Kind)
-	message.rssi, message.target, message.value = C.int32_t(event.RSSI), C.uint64_t(event.Target), C.uint32_t(event.Value)
-	message.error, message.payload = cBytes([]byte(event.Error)), cBytes(event.Payload)
+	message.value = C.uint32_t(event.Value)
+	message.error = cBytes([]byte(event.Error))
 	defer C.free(unsafe.Pointer(message.error.data))
+	C.ee_deliver(s.callback, s.context, message)
+}
+
+func (s *sink) LinkSend(link, id uint64, data []byte) {
+	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
+	defer C.free(unsafe.Pointer(message))
+	message.size, message.kind = C.sizeof_ee_message, C.EE_LINK_SEND
+	message.session, message.request = C.uint64_t(s.handle), C.uint64_t(id)
+	message.link, message.payload = C.uint64_t(link), cBytes(data)
 	defer C.free(unsafe.Pointer(message.payload.data))
+	C.ee_deliver(s.callback, s.context, message)
+}
+
+func (s *sink) LinkClose(link uint64, unusable bool) {
+	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
+	defer C.free(unsafe.Pointer(message))
+	message.size, message.kind = C.sizeof_ee_message, C.EE_LINK_CLOSE
+	message.session, message.link = C.uint64_t(s.handle), C.uint64_t(link)
+	if unusable {
+		message.value = 1
+	}
 	C.ee_deliver(s.callback, s.context, message)
 }
 
@@ -104,7 +124,7 @@ func bytes(view C.ee_bytes, limit uint64) ([]byte, bool) {
 }
 
 //export ee_abi_version
-func ee_abi_version() C.uint32_t { return 3 }
+func ee_abi_version() C.uint32_t { return 4 }
 
 //export ee_session_create
 func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsafe.Pointer, handle *C.uint64_t) (status C.uint32_t) {
@@ -113,14 +133,10 @@ func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsa
 		return C.EE_INVALID
 	}
 	*handle = 0
-	if config == nil || config.size != C.sizeof_ee_config || config.version != 3 || callback == nil {
+	if config == nil || config.size != C.sizeof_ee_config || config.version != 4 || callback == nil {
 		return C.EE_INVALID
 	}
 	vin, ok := bytes(config.vin, 17)
-	if !ok {
-		return C.EE_INVALID
-	}
-	adapter, ok := bytes(config.adapter, 128)
 	if !ok {
 		return C.EE_INVALID
 	}
@@ -128,17 +144,11 @@ func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsa
 	if !ok {
 		return C.EE_INVALID
 	}
-	address, ok := bytes(config.vehicle_address, 17)
-	if !ok {
-		return C.EE_INVALID
-	}
-	backend, err := library.NewTesla(string(vin), string(adapter), key)
+	backend, err := library.NewTesla(string(vin), key)
 	clear(key)
 	if err != nil {
 		return C.EE_INVALID
 	}
-	// An invalid address is not an error: the vehicle is found by scanning.
-	_ = backend.RestoreVehicleAddress(address)
 	registry.Lock()
 	defer registry.Unlock()
 	registry.next++
@@ -182,7 +192,7 @@ func ee_session_submit(handle C.uint64_t, request *C.ee_request) (status C.uint3
 	if item == nil {
 		return C.EE_INVALID_HANDLE
 	}
-	return C.uint32_t(item.session.Submit(library.Request{ID: uint64(request.id), Operation: library.Operation(request.operation), Domain: uint32(request.domain), Timeout: time.Duration(request.timeout_ms) * time.Millisecond, Latitude: float64(request.latitude), Longitude: float64(request.longitude), Text: string(text), Target: uint64(request.target), Command: uint32(request.command), Values: values}))
+	return C.uint32_t(item.session.Submit(library.Request{ID: uint64(request.id), Operation: library.Operation(request.operation), Domain: uint32(request.domain), Timeout: time.Duration(request.timeout_ms) * time.Millisecond, Latitude: float64(request.latitude), Longitude: float64(request.longitude), Text: string(text), Command: uint32(request.command), Values: values}))
 }
 
 //export ee_session_cancel
@@ -234,6 +244,69 @@ func ee_session_destroy(handle C.uint64_t) (status C.uint32_t) {
 	registry.Lock()
 	delete(registry.items, uint64(handle))
 	registry.Unlock()
+	return C.EE_OK
+}
+
+// linkSession finds the session of a link call. Such a call can make the
+// session call back, so it runs without the registry lock.
+func linkSession(handle C.uint64_t) *library.Session {
+	registry.Lock()
+	defer registry.Unlock()
+	if item := registry.items[uint64(handle)]; item != nil {
+		return item.session
+	}
+	return nil
+}
+
+//export ee_link_open
+func ee_link_open(handle, link C.uint64_t) (status C.uint32_t) {
+	defer recoverABI(&status, uint64(handle))
+	session := linkSession(handle)
+	if session == nil {
+		return C.EE_INVALID_HANDLE
+	}
+	session.LinkOpen(uint64(link))
+	return C.EE_OK
+}
+
+//export ee_link_receive
+func ee_link_receive(handle, link C.uint64_t, data C.ee_bytes) (status C.uint32_t) {
+	defer recoverABI(&status, uint64(handle))
+	session := linkSession(handle)
+	if session == nil {
+		return C.EE_INVALID_HANDLE
+	}
+	message, ok := bytes(data, 1<<16)
+	if !ok {
+		return C.EE_INVALID
+	}
+	session.LinkReceived(uint64(link), message)
+	return C.EE_OK
+}
+
+//export ee_link_sent
+func ee_link_sent(handle, link, send C.uint64_t, result C.uint32_t, detail C.ee_bytes) (status C.uint32_t) {
+	defer recoverABI(&status, uint64(handle))
+	session := linkSession(handle)
+	if session == nil {
+		return C.EE_INVALID_HANDLE
+	}
+	text, ok := bytes(detail, 1<<16)
+	if !ok || result > C.EE_SEND_UNCERTAIN {
+		return C.EE_INVALID
+	}
+	session.LinkSent(uint64(link), uint64(send), library.SendResult(result), string(text))
+	return C.EE_OK
+}
+
+//export ee_link_down
+func ee_link_down(handle, link C.uint64_t) (status C.uint32_t) {
+	defer recoverABI(&status, uint64(handle))
+	session := linkSession(handle)
+	if session == nil {
+		return C.EE_INVALID_HANDLE
+	}
+	session.LinkDown(uint64(link))
 	return C.EE_OK
 }
 

@@ -13,6 +13,8 @@ use crate::core::Core;
 use crate::cpukeepalive::CpuKeepAlive;
 use crate::notification::{Notification, PhoneKeyLink};
 use crate::phone_key::PresenceEvent;
+use crate::sync::lock;
+use crate::unlock::UnlockWatch;
 
 pub type UiCallback = unsafe extern "C" fn(*mut c_void, *const c_char);
 
@@ -50,10 +52,7 @@ impl Notifications {
         // Clone the observer under the lock, then invoke the callback with
         // no lock held: the callback must never re-enter us (detach during
         // delivery would deadlock on the same mutex).
-        let mut state = self
-            .observer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.observer);
         let observer = state.observer.as_ref().map(|o| (o.callback, o.context));
         if observer.is_some() {
             state.in_flight += 1;
@@ -74,19 +73,13 @@ impl Notifications {
     }
 
     fn finish_delivery(&self) {
-        let mut state = self
-            .observer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.observer);
         state.in_flight -= 1;
         self.idle.notify_all();
     }
 
     fn observe(&self, observer: Option<Observer>) {
-        let mut state = self
-            .observer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.observer);
         state.observer = None;
         while state.in_flight != 0 {
             state = self
@@ -186,6 +179,8 @@ pub struct Runtime {
     notifications: Arc<Notifications>,
     worker: Option<JoinHandle<()>>,
     keepalive: Option<CpuKeepAlive>,
+    /// Asks for a locked key after the phone unlock.
+    unlock: Option<UnlockWatch>,
 }
 
 impl Runtime {
@@ -204,11 +199,23 @@ impl Runtime {
         let shutdown = Arc::new(AtomicBool::new(false));
         let resume = Arc::new(AtomicBool::new(false));
         let stopped = Arc::new(AtomicU64::new(0));
+        let ask_key = Arc::new(AtomicBool::new(false));
+        // Started before the first unlock after a boot (autostart).
+        let unlock = (enable_lease && core.key_locked()).then(|| {
+            let ask_key = Arc::clone(&ask_key);
+            let wake = ble_requests.clone();
+            UnlockWatch::start(move || {
+                ask_key.store(true, Ordering::SeqCst);
+                // A full queue already guarantees the executor wakes up.
+                let _ = wake.try_send(BleMessage::Wake);
+            })
+        });
         let ble_worker = {
             let core = Arc::clone(&core);
             let shutdown = Arc::clone(&shutdown);
             let resume = Arc::clone(&resume);
             let stopped = Arc::clone(&stopped);
+            let ask_key = Arc::clone(&ask_key);
             thread::spawn(move || {
                 run_ble(
                     &core,
@@ -217,6 +224,7 @@ impl Runtime {
                     &shutdown,
                     &resume,
                     &stopped,
+                    &ask_key,
                 );
             })
         };
@@ -228,6 +236,7 @@ impl Runtime {
             let lifecycle = Lifecycle {
                 resume,
                 stopped,
+                ask_key,
                 wake: ble_requests.clone(),
             };
             thread::spawn(move || {
@@ -250,6 +259,7 @@ impl Runtime {
             notifications,
             worker: Some(worker),
             keepalive,
+            unlock,
         }
     }
 
@@ -309,6 +319,7 @@ impl Drop for Runtime {
     fn drop(&mut self) {
         // Detach before joining so shutdown cannot call into a destroyed UI.
         self.notifications.observe(None);
+        self.unlock.take();
         self.begin_shutdown();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -513,6 +524,7 @@ impl PhoneState {
 struct Lifecycle {
     resume: Arc<AtomicBool>,
     stopped: Arc<AtomicU64>,
+    ask_key: Arc<AtomicBool>,
     wake: mpsc::SyncSender<BleMessage>,
 }
 
@@ -680,6 +692,10 @@ async fn run(
                     lifecycle.resume.store(true, Ordering::SeqCst);
                     lifecycle.wake();
                 }
+                if state == AppState::Active && core.key_prompt_due() {
+                    lifecycle.ask_key.store(true, Ordering::SeqCst);
+                    lifecycle.wake();
+                }
             }
             Wake::Request(Ok(Request::LogUi { message })) => crate::keylog::log("ui", &message),
             Wake::Request(Ok(Request::Snapshot)) => {
@@ -702,6 +718,7 @@ fn run_ble(
     shutdown: &AtomicBool,
     resume: &AtomicBool,
     stopped: &AtomicU64,
+    ask_key: &AtomicBool,
 ) {
     let sink = Notifications {
         relay: Some(completed.clone()),
@@ -723,6 +740,12 @@ fn run_ble(
         }
         if resume.swap(false, Ordering::SeqCst) {
             core.handle_resume();
+            phone.start(core, &sink);
+        }
+        if ask_key.swap(false, Ordering::SeqCst) && core.key_locked() {
+            core.unlock_key();
+        }
+        if core.phone_key_can_start_now() {
             phone.start(core, &sink);
         }
         if let Some(result) = core.maintain_phone_key(stopped.swap(0, Ordering::SeqCst)) {
@@ -1471,10 +1494,64 @@ mod tests {
         drop(runtime);
     }
 
+    /// Autostarted after a boot, the app cannot read the key yet. It used to
+    /// stay without phone key until it was restarted (user report, 0.5.5).
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn the_phone_key_starts_once_a_locked_key_is_readable() {
+        for by_command in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let vin = if by_command {
+                "5YJ3E1EA0PF499985"
+            } else {
+                "5YJ3E1EA0PF499984"
+            };
+            crate::config::Config {
+                vin: Some(crate::ids::vin(vin)),
+                vin_state: crate::config::VinState::Paired,
+                ..crate::config::Config::default()
+            }
+            .save(&dir.path().join("config.json"))
+            .unwrap();
+            let vault = Arc::new(crate::vault::TestVault::in_dir(dir.path()));
+            let key = crate::keys::PrivateKey::generate();
+            crate::vault::KeyVault::store(&*vault, key.to_pem().unwrap().as_bytes()).unwrap();
+            crate::keys::write_public(&key, &dir.path().join("public_key.pem")).unwrap();
+            vault.locked.store(true, Ordering::SeqCst);
+            vault.fail_load.store(true, Ordering::SeqCst);
+            let client = crate::protocol_client::ProtocolClient::with_library(fake::library());
+            let core = Core::with_vault(dir.path(), Some(client), vault.clone()).unwrap();
+            let runtime = Runtime::launch(core, false);
+            let active = r#"{"op":"application_state","state":"active"}"#;
+            let idle = |what: &str| {
+                thread::sleep(Duration::from_millis(300));
+                assert!(!runtime.core.phone_key_enabled(), "{what}");
+                assert!(vault.locked.load(Ordering::SeqCst), "{what}");
+            };
+            idle("the key cannot be read yet");
+            // From now on the prompt would succeed.
+            vault.fail_load.store(false, Ordering::SeqCst);
+            assert!(runtime.submit(active));
+            idle("prompted again right after the prompt was dismissed");
+
+            if by_command {
+                assert!(runtime.submit(r#"{"op":"run","request_id":"r","cmd":"lock","args":[]}"#));
+            } else {
+                runtime.core.forget_key_prompt(); // a while later
+                assert!(runtime.submit(active));
+            }
+            wait_until(|| runtime.core.phone_key_enabled());
+            wait_until(|| fake::submitted(vin).contains(&fake::WATCH_START));
+        }
+    }
+
     // REVIEW ROUND 3 BUG (protocol_client.rs `outcome`/`start_presence`,
     // error.rs `OperationError::PresenceFailed(String)`, runtime.rs
     // `PhoneState::started`): when presence cannot start because Bluetooth is
-    // off, Go reports EE_BLUETOOTH_OFF, but `RunOutcome` keeps only the error
+    // off, the radio reports `Status::BluetoothOff`, but `RunOutcome` keeps only the error
     // text, `Core` wraps it as a generic `PresenceFailed`, and the runtime
     // publishes link `error`. The dedicated `bluetooth-off` UI state is thus
     // unreachable at startup, and when Bluetooth is switched off while

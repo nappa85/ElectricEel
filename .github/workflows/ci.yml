@@ -9,6 +9,7 @@ name: CI
 #   Quint: bounded model check of the phone-key lifecycle (docs/verification.md)
 #   Miri : the unit tests under Miri, for undefined behaviour (docs/verification.md)
 #   FFI  : host-built Go libteslable.so + ignored Rust<->Go integration tests
+#          (the radio against a fake BlueZ on a private D-Bus daemon)
 #          + C ABI smoke test
 #   Go   : gofmt, go vet, go test -race (session + patched vehicle-command)
 #   QML  : qmllint syntax over app/qml, Qt C++ regression tests, node tests

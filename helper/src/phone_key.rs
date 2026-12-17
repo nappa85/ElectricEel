@@ -4,7 +4,7 @@ use std::ops::Add;
 use std::time::{Duration, Instant};
 
 #[cfg(kani)]
-mod proofs;
+pub(crate) mod proofs;
 
 /// A point in monotonic time: `Instant` in the app. The policy is generic so
 /// the Kani proofs (`phone_key/proofs.rs`) can run it on a symbolic clock,

@@ -47,6 +47,9 @@ report `SATISFIED`.
 | `lifecycle::proofs::start_decisions`, `maintenance_decisions` | The lifecycle rules: presence is left alone only while it runs, never started without a paired VIN and key, and retired first exactly when it was started but died; only a `Stopped` of the current generation counts, and a restart needs the phone key on, a due retry and presence not running. |
 | `config::proofs::config_version_round_trips_and_orders` | Every schema byte round-trips, and only bytes above the current schema count as newer (so a newer config is never rewritten). |
 | `config::proofs::notification_actions_keep_first_distinct_choices` | The quick-action list keeps the first 3 distinct choices in order, and normalizing is idempotent. |
+| `framing::proofs::next_message_is_what_the_length_says` | For any bytes from the car, up to more than the longest message (1,024 bytes): nothing panics, a message is exactly the bytes its length announces, a longer length is refused, and what is kept waiting is always shorter than one message. |
+| `framing::proofs::split_messages_come_back` | Two framed messages (2 bytes and 1, any content) come back whole, once and in order, wherever the stream is split in two and with the longest gap allowed (1 s). |
+| `framing::proofs::a_gap_starts_over` | Once the gap is longer, whatever 3 bytes were waiting do not affect the next message. |
 | `ids::proofs::vin_parses_exactly_iso_3779` | `Vin` accepts exactly 17 characters of `A-HJ-NPR-Z0-9` (the regex it replaced) and keeps them as given; they are ASCII, so printing a `Vin` never panics. |
 | `ids::proofs::address_parses_exactly_bluez_format` | `BtAddress` accepts exactly `BlueZ`'s `AA:BB:CC:DD:EE:FF` format and prints back as its input. |
 | `ids::proofs::address_text_round_trips` | Every `BtAddress` prints in that format and parses back to itself, and distinct addresses print differently. |
@@ -74,6 +77,8 @@ much as Kani and runs faster than the SAT solver: that every date from
 - **Time.** `Proximity`, `AwayDeadline` and `RetryAwake` are generic over a
   `Moment` (`Instant` in the app) so the proofs can use a symbolic clock; the
   clock mirrors `Instant`'s overflow panic and saturating `duration_since`.
+- **Framing.** The rule for one message is proved at full size; putting
+  blocks together in a growing buffer only for the short messages above.
 - **Out of reach.** Regex matching (log redaction), float
   parsing, p256 key handling, file I/O, threads, and the Go and Qt sides are
   not modelled. Concurrency and lifecycle across threads are checked with

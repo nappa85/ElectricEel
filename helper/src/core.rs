@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::commands::Command;
@@ -19,6 +19,7 @@ use crate::protocol_client::{
     ProtocolClient, RunOutcome, SessionError, SessionEvent, VehicleAddress,
 };
 use crate::share::{parse_shared_text, Destination, DestinationKind};
+use crate::sync::lock;
 use crate::tesla_ble::{Domain, Operation};
 use crate::vault::KeyVault;
 
@@ -39,12 +40,6 @@ struct Pairing {
 
 /// Delay before retrying a failed presence start.
 const PHONE_KEY_RETRY: Duration = Duration::from_secs(5);
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 /// The private key as loaded from the vault.
 #[derive(Clone, Debug)]
@@ -80,7 +75,15 @@ pub struct Core {
     /// When to try again to save a reported vehicle address that could not
     /// be saved yet (gate busy or save failed); `None` while none waits.
     vehicle_address_retry_at: Mutex<Option<Instant>>,
+    /// The phone key should run, but the key storage was locked.
+    phone_key_awaits_key: AtomicBool,
+    /// When a read that may prompt last failed.
+    key_prompted_at: Mutex<Option<Instant>>,
 }
+
+/// Dismissing the unlock prompt brings the app back to the front, which must
+/// not bring the prompt back too.
+const KEY_PROMPT_PAUSE: Duration = Duration::from_secs(10);
 
 /// Retry delay for a vehicle address while the lifecycle gate is busy.
 const VEHICLE_ADDRESS_BUSY_RETRY: Duration = Duration::from_secs(1);
@@ -144,6 +147,7 @@ impl Core {
         if let Some(session) = &session {
             session.set_vehicle_address(cfg.vin, cfg.vehicle_address);
         }
+        let prompted = matches!(key, KeyState::Unavailable(_)).then(Instant::now);
         Ok(Core {
             cfg: Mutex::new(cfg),
             vault,
@@ -157,6 +161,8 @@ impl Core {
             keepalive_wakeup: Arc::new((Mutex::new(0), Condvar::new())),
             phone_key_retry_at: Mutex::new(None),
             vehicle_address_retry_at: Mutex::new(None),
+            phone_key_awaits_key: AtomicBool::new(false),
+            key_prompted_at: Mutex::new(prompted),
         })
     }
 
@@ -271,12 +277,44 @@ impl Core {
         }
         // The read may wait on the prompt: keep the lock free meanwhile.
         let loaded = Self::key_state(self.vault.load(interactive));
+        if interactive && matches!(loaded, KeyState::Unavailable(_)) {
+            *lock(&self.key_prompted_at) = Some(Instant::now());
+        }
         let mut state = lock(&self.key);
         // A key generated meanwhile wins over what was read.
         if matches!(*state, KeyState::Unavailable(_)) {
             *state = loaded;
         }
         state.clone()
+    }
+
+    /// Whether the key storage could not be read yet.
+    pub(crate) fn key_locked(&self) -> bool {
+        matches!(*lock(&self.key), KeyState::Unavailable(_))
+    }
+
+    /// Whether to ask for key storage access now that the user is in the app.
+    pub(crate) fn key_prompt_due(&self) -> bool {
+        self.key_locked()
+            && lock(&self.key_prompted_at).is_none_or(|at| at.elapsed() >= KEY_PROMPT_PAUSE)
+    }
+
+    /// Reads a locked key storage again, with the system prompt.
+    pub(crate) fn unlock_key(&self) {
+        if let KeyState::Unavailable(error) = self.refreshed_key(true) {
+            crate::keylog::log("core", &format!("key storage still locked: {error}"));
+        }
+    }
+
+    /// Whether the phone key was held back by a locked key storage that has
+    /// been opened since (by [`Self::unlock_key`] or a command).
+    pub(crate) fn phone_key_can_start_now(&self) -> bool {
+        self.phone_key_awaits_key.load(Ordering::SeqCst) && !self.key_locked()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn forget_key_prompt(&self) {
+        *lock(&self.key_prompted_at) = None;
     }
 
     /// The private key in memory, or why there is none.
@@ -558,6 +596,7 @@ impl Core {
     /// current key is paired to the configured VIN. Idempotent.
     pub(crate) fn start_phone_key(&self) -> Result<(), OperationError> {
         let _gate = lock(&self.phone_key_gate);
+        self.phone_key_awaits_key.store(false, Ordering::SeqCst);
         lock(&self.cfg)
             .ensure_writable()
             .map_err(OperationError::Persist)?;
@@ -597,6 +636,8 @@ impl Core {
             Ok(key) => key,
             Err(error) => {
                 self.set_phone_key_enabled(false);
+                self.phone_key_awaits_key
+                    .store(self.key_locked(), Ordering::SeqCst);
                 crate::keylog::log("core", &format!("phone-key start refused: {error}"));
                 return Err(OperationError::KeygenFailed(error.to_string()));
             }
@@ -637,6 +678,7 @@ impl Core {
     }
 
     fn stop_phone_key_locked(&self) {
+        self.phone_key_awaits_key.store(false, Ordering::SeqCst);
         self.set_phone_key_enabled(false);
         *lock(&self.phone_key_retry_at) = None;
         if !self.phone_key_started.load(Ordering::SeqCst) {

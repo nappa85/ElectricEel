@@ -5,8 +5,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/teslamotors/vehicle-command/pkg/vehicle"
 )
 
 // DRIVE AuthenticationRequest as a bare FromVCSECMessage (see
@@ -51,44 +49,21 @@ func TestAuthTapQueuesOnlyTheNewestRealRequest(t *testing.T) {
 	}
 }
 
-// A command on a link the observer saw drop reports NotConnected and never
-// opens a new connection behind Rust's back.
-func TestCommandOnDroppedLinkDoesNotReconnect(t *testing.T) {
-	scalar := make([]byte, 32)
-	scalar[31] = 1
-	backend, err := NewTesla("5YJ3E1EA7KF000001", "", scalar)
-	if err != nil {
-		t.Fatal(err)
-	}
-	link := &replyingConnector{inbox: make(chan []byte, 8)}
-	car, err := vehicle.NewVehicle(link, backend.key, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend.conn, backend.car = link, car
-	backend.linkActive.Store(false) // dropped
+// A command on a link that dropped reports NotConnected and releases the
+// vehicle session; only Rust makes new links.
+func TestCommandOnDroppedLinkReportsNotConnected(t *testing.T) {
+	backend, vehicle := connectedTesla(t)
+	backend.LinkDown(vehicle.link)
 	honk := Request{ID: 1, Operation: VehicleCommand, Command: commandID(t, "honk")}
 	result := backend.Execute(context.Background(), honk)
 	if result.Status != NotConnected {
 		t.Fatalf("status %d (%s), want NotConnected", result.Status, result.Error)
 	}
-	if backend.bus != nil || backend.car != nil || !link.isClosed() {
-		t.Fatal("dropped link was reused or a reconnect was attempted")
+	if backend.car != nil {
+		t.Fatal("dropped link was reused")
 	}
-}
-
-// A watcher goroutine that exited after a failure is released so WatchStart
-// can install a working watcher instead of reporting OK for a dead one.
-func TestFailedWatcherIsReaped(t *testing.T) {
-	backend := &Tesla{}
-	done := make(chan struct{})
-	close(done) // goroutine already exited
-	backend.watchDone = done
-	backend.watchCancel = func() {}
-	backend.watcher = nil // the dead watcher already released its BlueZ state
-	backend.reapWatch()
-	if backend.watchCancel != nil || backend.watchDone != nil {
-		t.Fatal("dead watcher left installed")
+	if _, closed := vehicle.closeRequest(); closed {
+		t.Fatal("asked Rust to close a link it reported gone")
 	}
 }
 

@@ -1,0 +1,125 @@
+//! A session with the car: the Go library's protocol over Rust's radio.
+//!
+//! The operations that need the radio run in [`crate::bluez`]; the others go
+//! to the Go library ([`tesla_ble::Session`]), which sends and receives
+//! through the link the radio keeps.
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::ids::BtAddress;
+use crate::tesla_ble::{self, Error, Library, Observation, Operation, Outcome};
+
+pub(crate) struct Session {
+    // Dropped first: the link and the watcher report to the protocol.
+    radio: Radio,
+    protocol: Arc<tesla_ble::Session>,
+}
+
+enum Radio {
+    #[cfg(feature = "runtime")]
+    Bluez(Box<crate::bluez::Radio>),
+    /// The test library answers the radio's operations too.
+    #[cfg(test)]
+    Scripted,
+    /// Built without D-Bus.
+    #[cfg(not(feature = "runtime"))]
+    None,
+}
+
+impl Session {
+    /// Does not touch Bluetooth yet.
+    pub(crate) fn new(
+        library: Arc<Library>,
+        vin: &str,
+        private_scalar: &[u8; 32],
+        saved: Option<BtAddress>,
+    ) -> Result<Self, Error> {
+        #[cfg(test)]
+        let scripted = library.is_fake();
+        let protocol = Arc::new(tesla_ble::Session::new(library, vin, private_scalar)?);
+        #[cfg(feature = "runtime")]
+        let radio = Radio::Bluez(Box::new(crate::bluez::Radio::new(
+            Arc::clone(&protocol),
+            vin,
+            saved,
+        )));
+        #[cfg(not(feature = "runtime"))]
+        let radio = {
+            let _ = saved;
+            Radio::None
+        };
+        #[cfg(test)]
+        let radio = if scripted { Radio::Scripted } else { radio };
+        Ok(Self { radio, protocol })
+    }
+
+    pub(crate) async fn execute(
+        &self,
+        operation: Operation,
+        timeout: Duration,
+    ) -> Result<Outcome, Error> {
+        match &self.radio {
+            #[cfg(feature = "runtime")]
+            Radio::Bluez(radio) => radio.execute(operation, timeout).await,
+            #[cfg(test)]
+            Radio::Scripted => self.protocol.execute(operation, timeout).await,
+            #[cfg(not(feature = "runtime"))]
+            Radio::None => self.protocol.execute(operation, timeout).await,
+        }
+    }
+
+    /// Non-blocking. Dropping the session waits for everything to end.
+    pub(crate) fn stop(&self) {
+        match &self.radio {
+            #[cfg(feature = "runtime")]
+            Radio::Bluez(radio) => radio.stop(),
+            #[cfg(any(test, not(feature = "runtime")))]
+            _ => {}
+        }
+        self.protocol.stop();
+    }
+
+    pub(crate) fn cancel_operations(&self) {
+        match &self.radio {
+            #[cfg(feature = "runtime")]
+            Radio::Bluez(radio) => radio.cancel_operation(),
+            #[cfg(any(test, not(feature = "runtime")))]
+            _ => {}
+        }
+        self.protocol.cancel_operations();
+    }
+
+    pub(crate) fn poll_observation(&self) -> Option<Observation> {
+        self.protocol.poll_observation()
+    }
+
+    pub(crate) async fn wait_observation(&self) {
+        self.protocol.wait_observation().await;
+    }
+
+    pub(crate) async fn diagnostic(&self) -> Result<String, Error> {
+        self.protocol.diagnostic().await
+    }
+
+    pub(crate) fn poll_diagnostic(&self) -> Option<String> {
+        self.protocol.poll_diagnostic()
+    }
+
+    pub(crate) fn lost_diagnostics(&self) -> u64 {
+        self.protocol.lost_diagnostics()
+    }
+
+    pub(crate) fn faulted(&self) -> bool {
+        self.protocol.faulted()
+    }
+
+    pub(crate) fn stopped(&self) -> bool {
+        self.protocol.stopped()
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

@@ -41,12 +41,12 @@ private slots:
         auto stop = reinterpret_cast<decltype(&ee_session_stop)>(dlsym(library, "ee_session_stop"));
         auto destroy = reinterpret_cast<decltype(&ee_session_destroy)>(dlsym(library, "ee_session_destroy"));
         QVERIFY(version && create && submit && stop && destroy);
-        QCOMPARE(version(), uint32_t(3));
+        QCOMPARE(version(), uint32_t(4));
         struct CallbackState { QSemaphore ready; uint32_t status = EE_INTERNAL_BUG; QByteArray payload; } state;
         uint8_t scalar[32] = {}; scalar[31] = 1;
         const QByteArray vin("5YJ3E1EA7KF000001");
         ee_config config = {};
-        config.size = sizeof(config); config.version = 3;
+        config.size = sizeof(config); config.version = 4;
         config.vin = {reinterpret_cast<const uint8_t *>(vin.constData()), uint64_t(vin.size())};
         config.private_scalar = {scalar, sizeof(scalar)};
         uint64_t handle = 0;

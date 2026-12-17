@@ -6,11 +6,11 @@
  *
  * The daemon does not follow the phone's lock screen. A device-locked
  * collection starts locked whenever the daemon starts (every boot), and
- * opening it takes a system "verify" prompt (lock code or fingerprint, via
- * polkit). DeviceLockKeepUnlocked then keeps it open until the daemon stops;
- * DeviceLockRelock would lock it again after every access. So the first
- * interactive read after a boot prompts once; reads without interaction fail
- * while the collection is locked.
+ * opening it takes a system prompt (via polkit; right after the phone unlock
+ * it only asks to allow access). DeviceLockKeepUnlocked then keeps it open
+ * until the daemon stops; DeviceLockRelock would lock it again after every
+ * access. So the first interactive read after a boot prompts once; reads
+ * without interaction fail while the collection is locked.
  *
  * The app reads the key once at startup (interactive: the user just launched
  * it) and writes it only from the pairing page; the phone key itself uses the

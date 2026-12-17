@@ -5,15 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/teslamotors/vehicle-command/pkg/connector"
 	"github.com/teslamotors/vehicle-command/pkg/protocol"
 	universal "github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/universalmessage"
-	"github.com/teslamotors/vehicle-command/pkg/vehicle"
-	"google.golang.org/protobuf/proto"
 )
 
 // Review round 3. These tests FAIL on the current code and PASS once fixed.
@@ -38,15 +34,14 @@ func TestReviewRound3KeyNotPairedIsAuthenticationFailure(t *testing.T) {
 // TestReviewRound3SharedLibraryDoesNotLinkRawHCIStack:
 //
 // Bug: docs/architecture.md says the legacy raw-HCI code is excluded from the
-// Harbour build, but bluez/scan.go imports vehicle-command's
+// Harbour build, but bluez/scan.go (now Rust) imported vehicle-command's
 // pkg/connector/ble solely for the three-line VehicleLocalName helper. That
 // drags go-ble's whole raw HCI socket stack (linux/hci/socket, att, gatt) and
 // mgutz/logxi into libteslable.so; logxi's init() runs inside the Qt app
 // process when the library is loaded (isatty/env probing, stdout logger).
 //
 // Desired: cmd/teslable's dependency closure contains no go-ble package
-// (compute the beacon name locally: "S" + hex(sha1(vin)[:8]) + "C", keeping
-// TestVehicleBeaconNameMatchesUpstream as the drift guard in tests only).
+// (Rust computes the beacon name).
 func TestReviewRound3SharedLibraryDoesNotLinkRawHCIStack(t *testing.T) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
@@ -69,57 +64,6 @@ func TestReviewRound3SharedLibraryDoesNotLinkRawHCIStack(t *testing.T) {
 	}
 }
 
-// replyingConnector is an in-memory vehicle link. Every request is answered
-// immediately with a RoutableMessage carrying fault, so the link is
-// demonstrably alive and responsive.
-type replyingConnector struct {
-	fault  universal.MessageFault_E
-	inbox  chan []byte
-	mu     sync.Mutex
-	closed bool
-}
-
-func (c *replyingConnector) Receive() <-chan []byte { return c.inbox }
-func (c *replyingConnector) VIN() string            { return "5YJ3E1EA7KF000001" }
-func (c *replyingConnector) PreferredAuthMethod() connector.AuthMethod {
-	return connector.AuthMethodGCM
-}
-func (c *replyingConnector) RetryInterval() time.Duration  { return 50 * time.Millisecond }
-func (c *replyingConnector) AllowedLatency() time.Duration { return 4 * time.Second }
-func (c *replyingConnector) Close() {
-	c.mu.Lock()
-	c.closed = true
-	c.mu.Unlock()
-}
-func (c *replyingConnector) isClosed() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.closed
-}
-func (c *replyingConnector) Send(_ context.Context, buffer []byte) error {
-	var request universal.RoutableMessage
-	if err := proto.Unmarshal(buffer, &request); err != nil {
-		return err
-	}
-	reply, err := proto.Marshal(&universal.RoutableMessage{
-		FromDestination: &universal.Destination{SubDestination: &universal.Destination_Domain{Domain: request.GetToDestination().GetDomain()}},
-		ToDestination:   &universal.Destination{SubDestination: &universal.Destination_RoutingAddress{RoutingAddress: request.GetFromDestination().GetRoutingAddress()}},
-		RequestUuid:     request.GetUuid(),
-		SignedMessageStatus: &universal.MessageStatus{
-			OperationStatus:    universal.OperationStatus_E_OPERATIONSTATUS_ERROR,
-			SignedMessageFault: c.fault,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	select {
-	case c.inbox <- reply:
-	default:
-	}
-	return nil
-}
-
 // TestReviewRound3RejectedInfotainmentHandshakeKeepsLivePresenceLink:
 //
 // Bug: Tesla.connect tears the whole GATT link down (t.disconnect) whenever
@@ -138,32 +82,17 @@ func (c *replyingConnector) Send(_ context.Context, buffer []byte) error {
 // (only transport-level loss/uncertainty retires the link; the link observer
 // already detects real drops).
 func TestReviewRound3RejectedInfotainmentHandshakeKeepsLivePresenceLink(t *testing.T) {
-	scalar := make([]byte, 32)
-	scalar[31] = 1
-	backend, err := NewTesla("5YJ3E1EA7KF000001", "", scalar)
-	if err != nil {
-		t.Fatal(err)
-	}
-	link := &replyingConnector{fault: universal.MessageFault_E_MESSAGEFAULT_ERROR_INVALID_DOMAINS, inbox: make(chan []byte, 8)}
-	car, err := vehicle.NewVehicle(link, backend.key, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := car.Connect(ctx); err != nil {
-		t.Fatal(err)
-	}
-	// State of a live presence link (as established by Connect(VCSEC)).
-	backend.conn, backend.car = link, car
-	backend.linkActive.Store(true)
+	backend, vehicle := connectedTesla(t)
+	vehicle.fault = universal.MessageFault_E_MESSAGEFAULT_ERROR_INVALID_DOMAINS
 	defer backend.disconnect()
 
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
 	result := backend.Execute(ctx, Request{ID: 1, Operation: Connect, Domain: 2, Timeout: time.Second})
 	if result.Status == OK {
 		t.Fatal("rejected infotainment handshake reported success")
 	}
-	if backend.car == nil || link.isClosed() || !backend.linkActive.Load() {
+	if _, closed := vehicle.closeRequest(); closed || backend.car == nil {
 		t.Fatalf("infotainment handshake rejection (%d: %s) tore down the live VCSEC/passive-entry link", result.Status, result.Error)
 	}
 }

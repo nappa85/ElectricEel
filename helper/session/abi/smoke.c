@@ -47,13 +47,13 @@ static void wait_for(struct state *state, int *flag)
 
 int main(void)
 {
-    assert(ee_abi_version() == 3);
+    assert(ee_abi_version() == 4);
     assert(ee_session_stop(0) == EE_INVALID_HANDLE);
     uint8_t scalar[32] = {0};
     scalar[31] = 1;
     const char *vin = "5YJ3E1EA7KF000001";
     ee_config config = {
-        .size = sizeof(config), .version = 3,
+        .size = sizeof(config), .version = 4,
         .vin = {(const uint8_t *)vin, strlen(vin)},
         .private_scalar = {scalar, sizeof(scalar)}
     };
@@ -84,6 +84,13 @@ int main(void)
     assert(ee_session_submit(handle, &request) == EE_OK);
     wait_for(&state, &state.completed);
     assert(state.status == EE_NOT_CONNECTED);
+    /* Link calls outside a vehicle session are harmless. */
+    assert(ee_link_open(0, 1) == EE_INVALID_HANDLE);
+    assert(ee_link_receive(handle, 1, (ee_bytes){(const uint8_t *)vin, 3}) == EE_OK);
+    assert(ee_link_receive(handle, 1, (ee_bytes){0, 3}) == EE_INVALID);
+    assert(ee_link_sent(handle, 1, 1, EE_SENT, (ee_bytes){0, 0}) == EE_OK);
+    assert(ee_link_sent(handle, 1, 1, 3, (ee_bytes){0, 0}) == EE_INVALID);
+    assert(ee_link_down(handle, 1) == EE_OK);
     assert(ee_session_stop(handle) == EE_OK);
     assert(ee_session_stop(handle) == EE_OK);
     request.id = 3;

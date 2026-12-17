@@ -14,7 +14,7 @@ use std::time::Duration;
 /// A symbolic monotonic clock: the offset from an arbitrary epoch. Mirrors
 /// `Instant`: adding panics on overflow, `duration_since` saturates at zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Clock(Duration);
+pub(crate) struct Clock(pub(crate) Duration);
 
 impl Add<Duration> for Clock {
     type Output = Self;
@@ -34,7 +34,7 @@ impl Moment for Clock {
 }
 
 /// Any duration of at most `max_secs` seconds, at nanosecond resolution.
-fn any_duration(max_secs: u64) -> Duration {
+pub(crate) fn any_duration(max_secs: u64) -> Duration {
     let secs: u64 = kani::any();
     let nanos: u32 = kani::any();
     kani::assume(secs <= max_secs && nanos < 1_000_000_000);
@@ -43,7 +43,7 @@ fn any_duration(max_secs: u64) -> Duration {
 
 /// Any start time within ~35,000 years of the epoch, so no proof depends on
 /// the clock overflowing (a real `Instant` never gets near that either).
-fn any_clock() -> Clock {
+pub(crate) fn any_clock() -> Clock {
     Clock(any_duration(1 << 40))
 }
 

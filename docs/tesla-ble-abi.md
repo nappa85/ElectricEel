@@ -3,16 +3,17 @@
 Public header: `helper/session/abi/tesla_ble.h`.
 
 The production Harbour application uses the private Go library through the Rust
-wrapper. ABI v3 covers operations, observations and diagnostics. The former
-standalone daemon and its legacy transport have been removed.
+wrapper. ABI v4 covers operations, the link, observations and diagnostics. The
+library has no Bluetooth of its own: Rust owns the radio. The former standalone
+daemon and its legacy transport have been removed.
 
 ## Current operations
 
-- Explicit connection with VCSEC or infotainment authentication.
+- Vehicle session on the link Rust opened, with VCSEC or infotainment
+  authentication.
 - Explicit disconnection.
 - VCSEC body-controller state (protobuf-derived JSON with defaults emitted).
 - Navigation to typed GPS coordinates or destination text.
-- Start/stop fresh advertisement observation with expiring opaque target tokens.
 - Enable/disable the independent passive-entry authentication responder.
 - Submit enrollment and verify requested-key enrollment/authentication.
 - Execute the full BLE command catalogue with typed integer/enum, floating-point
@@ -21,16 +22,42 @@ standalone daemon and its legacy transport have been removed.
 
 There is no automatic connection on a query, idle timer, proximity state machine,
 key-file I/O, presence controller or application reconnect schedule in the new
-library. Rust supplies a VIN, optional adapter identifier, a 32-byte big-endian
-P-256 private scalar and the car's saved Bluetooth address. Go copies and
-validates those inputs before create returns.
+library. Rust supplies a VIN and a 32-byte big-endian P-256 private scalar. Go
+copies and validates those inputs before create returns.
 
-The vehicle address (v3) is the car's public Bluetooth address
-(`AA:BB:CC:DD:EE:FF`). Go reports it with the `EE_VEHICLE_ADDRESS` observation
-after a successful connection when it changed; Rust saves it in `config.json`
-(cleared when the VIN changes) and passes it back in `ee_config.vehicle_address`.
-With bluetoothd's experimental `Adapter1.ConnectDevice`, it lets the pending
-connect start before the car is rediscovered. An invalid address is ignored.
+## The link
+
+Rust's radio (`helper/src/bluez`) keeps the GATT link. vehicle-command reaches it
+through its own transport interface, `connector.Connector`, implemented by
+`helper/session/library/link.go`. Messages cross whole: Rust adds the length
+prefix and splits them into blocks, and puts the car's notifications together.
+
+| From Rust | Meaning |
+| --- | --- |
+| `ee_link_open(link)` | A link is up; the next `EE_CONNECT` uses it. Links are numbered, increasing, one at a time. |
+| `ee_link_receive(link, message)` | The car sent a message. In order, from one thread. |
+| `ee_link_sent(link, send, result, detail)` | Answers `EE_LINK_SEND`. |
+| `ee_link_down(link)` | The link is gone, whoever ended it. |
+
+| Callback | Meaning |
+| --- | --- |
+| `EE_LINK_SEND` | Send `payload` over `link`; `request` numbers the send. |
+| `EE_LINK_CLOSE` | End `link`: `value` 0, Go is done with it; 1, its stream can no longer be trusted. |
+
+- **A send ends in one of three ways.** `EE_SENT`; `EE_NOT_SENT`, when the car
+  cannot have received it; `EE_SEND_UNCERTAIN`, when it may have. Only a
+  rejected block length proves that a block did not arrive, so any other failed
+  write is uncertain. So is a send whose deadline passes or whose link drops
+  while Go waits. The operation then reports `EE_UNCERTAIN`, and the link is
+  ended: its stream may hold part of a message.
+- **Neither side waits for the other to stop.** Go's send also ends with its
+  deadline, a cancellation or `ee_link_down`. Rust answers sends and delivers
+  messages from the link's own thread, never from a callback.
+- `EE_LINK_CLOSE` comes before the completion of the operation that gave up on
+  the link. Rust ends the link later, on its own thread, but no longer uses it
+  from the callback on.
+- Calls and callbacks for another link than the current one are ignored, so late
+  ones are harmless.
 
 Rust's `protocol_client.rs` owns the controller/retry/idle threads and pairing
 orchestration. `phone_key.rs` holds pure proximity/inside policy;
@@ -79,13 +106,13 @@ does not accept further operations on faulted state. Teardown panics are logged
 without claiming resources were released. This does not contain fatal Go runtime
 errors or all dependency-owned goroutine panics.
 
-Each session opens BlueZ with its own diagnostics logger (`bluez.Open(log)`);
-there is no process-global Go logger, and Go writes no log files. Diagnostics
+There is no process-global Go logger, and Go writes no log files. Diagnostics
 arrive as observations of kind 6 on a bounded Rust channel. Rust maintenance
 writes them to the daily logger; overflow is counted/reported. Logger detachment waits for
 borrowed callbacks before releasing their context.
 
-Advertisements coalesce. Other raw observation overflow faults the session
+The radio's reports (advertisements, link drops, watcher failures) join the same
+queue on the Rust side. Advertisements coalesce. Other raw observation overflow faults the session
 rather than silently losing an authoritative transition. Derived phone-key
 snapshots coalesce by kind; stopped state has a separate priority slot. Command
 completions and stop/destroy ownership barriers are never lossy queues.
@@ -113,8 +140,10 @@ gcc -Wall -Wextra -Werror -I abi abi/smoke.c \
 "$out/teslable-smoke"
 ```
 
-The C smoke test and Rust integration test call the real Go library without
-Bluetooth. They verify configuration rejection, typed outcomes, ID handling,
+The C smoke test and Rust integration tests call the real Go library without
+Bluetooth. `teslas_library_talks_over_rusts_link` runs the whole chain against a
+fake BlueZ on a private `dbus-daemon`: an authentication request from the car, a
+handshake to it, a failed write and dropped links. The others verify configuration rejection, typed outcomes, ID handling,
 copied inputs and stop/destroy behaviour. Go race tests additionally exercise
 cancellation, submit/stop races, panic diagnostics and callback-return barriers.
 

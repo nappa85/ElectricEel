@@ -71,9 +71,12 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   and logging/idle maintenance run independently of the UI executor; the
   presence controller wakes on observations and stops, with a one-second tick
   for its time-based transitions.
+- **Radio** (`helper/src/bluez`, Rust): finds the car, keeps the GATT link and
+  carries messages over it; see [Bluetooth transport](#bluetooth-transport).
+  `ble.rs` puts it and the protocol library together as one session.
 - **Protocol library** (`helper/session/library`, Go `libteslable.so` in
-  `/usr/share/harbour-electric-eel/lib/`): holds authenticated BLE sessions and
-  executes typed operations through an async C ABI. It calls pinned
+  `/usr/share/harbour-electric-eel/lib/`): holds authenticated vehicle sessions
+  over Rust's link and executes typed operations through an async C ABI. It calls pinned
   vehicle-command v0.4.1 directly, without the CLI dispatcher. Passive-entry
   responses are independent of foreground commands. Navigation uses
   the existing vehicle protocol methods
@@ -84,7 +87,7 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
 
 ## Asynchronous protocol ABI
 
-`helper/session/abi/tesla_ble.h` defines ABI v3. Rust checks the private library's
+`helper/session/abi/tesla_ble.h` defines ABI v4. Rust checks the private library's
 version and symbols before creating sessions. The Go runtime remains loaded for
 process lifetime; session replacement never unloads it.
 
@@ -93,20 +96,21 @@ completion data. Serialized callbacks can race submission return and run on Go
 threads; they only copy/enqueue/wake Rust state. The app uses no communication
 socket, JSON frame envelope, subprocess, hello handshake or heartbeat.
 
-Go reports fresh advertisements with opaque time-bounded target tokens, link
-loss, authentication outcomes, watcher failures and diagnostics. Rust derives
-near/far/inside events. Advertisements and derived state snapshots can coalesce;
+The radio reports fresh advertisements with opaque time-bounded target tokens,
+link loss and watcher failures; Go reports authentication outcomes and
+diagnostics. Both arrive in one queue, from which the phone-key controller
+derives near/far/inside events. Advertisements and derived state snapshots can coalesce;
 command completions and terminal lifecycle notifications are reliable. Complex
 telemetry retains protobuf-derived JSON result payloads.
 
-Cancellation and stop bypass operation admission. Deadlines reach BLE/D-Bus
-contexts. Uncertain or cancelled action streams are retired before reuse;
+Cancellation and stop bypass operation admission. An operation has one deadline
+for the radio's part and Go's. Uncertain or cancelled action streams are retired before reuse;
 cancellation cannot undo a sent action. Only an explicit ATT write-length
 rejection permits MTU fallback on a stream.
 
 Shutdown stops admission, detaches Qt observers, cancels Go operations and joins
-the Rust controller/maintenance threads. Go closes discovery, link observers,
-vehicle and BlueZ resources. Destroy waits for the terminal callback itself to
+the Rust controller/maintenance threads. The radio ends its link and watcher,
+and Go its vehicle session. Destroy waits for the terminal callback itself to
 return before Rust frees callback memory. A stuck teardown or teardown panic
 cannot fabricate a successful ownership barrier.
 
@@ -134,7 +138,9 @@ thread; `helper/src/vault.rs` wraps it.
 
 The secrets daemon does not follow the lock screen. A device-locked collection
 starts locked whenever the daemon starts, that is after every boot, and opens
-only after a system verify prompt (lock code or fingerprint, through polkit).
+only after a system prompt (through polkit). On the Jolla Phone (Sailfish OS
+5.2), right after the phone unlock that prompt only asks to allow access; no
+lock code is typed.
 The collection is `DeviceLockKeepUnlocked`, so it then stays open until the
 next boot; `DeviceLockRelock` would lock it again after every access and prompt
 on each read. Hence:
@@ -150,8 +156,13 @@ on each read. Hence:
 - If the startup read fails (prompt dismissed, daemon unavailable), the key
   is reported as stored but locked, never as missing, so Generate Key cannot
   silently unpair the phone. A command or key generation, started by the user,
-  reads again and may prompt; the background phone-key start reads without
-  interaction and never prompts.
+  reads again and may prompt, and so does returning to the app (not within 10 s
+  of the last prompt: dismissing it brings the app to the front). The background
+  phone-key start reads without interaction and never prompts.
+- An app started before the first unlock after a boot (autostart) cannot show
+  the prompt yet. It shows it once, after that unlock (`unlock.rs`, MCE's
+  `tklock_mode_ind`). Whatever opens the storage, the phone key then starts by
+  itself. Before 0.6 it stayed off until the app was restarted.
 
 Older versions kept `private_key.pem` in clear in the app data dir. At startup
 the core stores that key in the vault, checks that it reads back identically,
@@ -169,22 +180,23 @@ cannot pair a stale public half and mark a different private key enrolled.
 
 ## Bluetooth transport
 
-Cooperative `org.bluez` D-Bus backend (`helper/session/bluez/`):
-discovery, GATT connect, notify/write framing over the system bus. The
+Cooperative `org.bluez` D-Bus backend in Rust (`helper/src/bluez/`, over
+zbus): discovery, GATT connect, notify/write framing over the system bus. The
 radio stays owned by the OS stack, so other Bluetooth users (e.g. a
 soundbar) remain owned by the OS stack. The former standalone daemon, session
 child process and legacy socket/raw-HCI transport have been removed.
 
-Each protocol session opens its own BlueZ handle with its own diagnostics
-logger (`bluez.Open(log)`), so diagnostics are attributed per session. Connect
-waits at most one second for the adapter's discovery to stop and then connects
+Each protocol session has its own system-bus connection, with one thread that
+reads its signals. The watcher (`watcher.rs`) and each link (`link.rs`) are one
+task on a thread of their own that owns all their state: nothing is shared or
+locked, and whatever ends a link ends it in one place. They log with the tag
+`ble`. Connect waits at most one second for the adapter's discovery to stop and then connects
 anyway (another client may be scanning). Radio-off and adapter errors are
 permanent: they are not retried and surface as `BluetoothOff`. On a reused
 link, a rejected or unanswered handshake does not tear the link down; only
 `NotConnected`/`Uncertain` outcomes do. A command on a dropped link reports
 `NotConnected` and never reconnects silently. Devices are not permanently
-marked trusted; `SetAutoConnect` runs under the operation's context. A failed
-discovery watcher is reaped and can be restarted.
+marked trusted. A failed watcher reports why and ends; it can be restarted.
 
 ## Phone-key presence
 
@@ -200,12 +212,12 @@ a second sample cost 20–30 s of handle pulling in field tests); a sample
 weaker than -95 dBm never refreshes presence; samples in between only keep
 an already-near vehicle near. A link that comes up by itself (see below)
 counts as near. The vehicle's beacon name is derived from the VIN locally in
-`helper/session/bluez` (the library no longer links go-ble or logxi).
+`helper/src/bluez/adapter.rs`.
 `ErrKeyNotPaired` and inactive-key responses are reported as authentication
 failures. It never locks/unlocks proactively; walk-away locking
 stays the vehicle's own setting.
 
-While disconnected, the watcher (`helper/session/bluez/scan.go`) waits for the
+While disconnected, the watcher (`helper/src/bluez/watcher.rs`) waits for the
 car in one of two ways:
 
 - **By address** (passive mode), once the car's address is known (seen this
@@ -232,9 +244,9 @@ car in one of two ways:
   test, 0.5.4). Retrying without a new link would only cancel the pending
   connection; one such attempt remains possible when a link drops before
   presence takes it.
-  Go reports whether `ConnectDevice` is available (observation kind 8) and
-  the car's address after a connection (kind 7, saved by `Core` in
-  `config.json`, cleared with the VIN).
+  The radio reports whether `ConnectDevice` is available and the car's address
+  after a connection (saved by `Core` in `config.json`, cleared with the VIN).
+  With `ConnectDevice` and a known address no scan is ever started.
 - **Discovery** otherwise: continuous and event-driven. An independent BlueZ
   signal subscription receives new devices and advertisement property updates.
   Discovery results are not delivered while the phone is suspended.
@@ -250,9 +262,9 @@ so a vehicle that reappears under another address is followed. A BlueZ
 it applies to every discovery client, hiding other devices from the system
 Bluetooth settings while the phone key runs, so it is not used. The watcher
 re-reads the adapter's `Powered`/`Discovering` state only after an adapter
-signal, a pause, or ten quiet seconds, not on every advertisement. While a
-vehicle link is up, the Go discovery goroutine sleeps until the link state
-changes. Cached RSSI snapshots seed device identity only; they cannot trigger presence
+signal, a pause, or ten quiet seconds, not on every advertisement, and not at
+all while a connection is pending: that needs no timer. While a vehicle link is
+up, the watcher sleeps until it ends. Cached RSSI snapshots seed device identity only; they cannot trigger presence
 connections. GATT links each own a fresh signal queue to avoid replaying an
 old disconnect on a replacement connection.
 
@@ -274,7 +286,7 @@ Display blanking remains enabled. Settings → Phone key → "Let the phone slee
 while the car is away" (`phone_may_sleep` in `config.json`) chooses:
 
 - off (default): the lease is held whenever the phone key is on.
-- on: no lease while Go reports that it waits for the car by address
+- on: no lease while the radio reports that it waits for the car by address
   (`ConnectDevice`, observation kind 8). Without that the lease is held
   anyway: the phone could only find the car by scanning, and discovery
   results are not delivered while it sleeps. The switch is disabled in
@@ -305,7 +317,7 @@ successful hold, every D-Bus failure, and display status (`0` unknown, `1` off,
 preserve an authenticated GATT session and are not used.
 
 Rust is the only log writer: it owns daily append handles, pruning, retention
-and the 10 MiB daily cap. Go/BlueZ callbacks enqueue diagnostics (observation
+and the 10 MiB daily cap. Go's callbacks enqueue diagnostics (observation
 kind 6) for Rust's logging worker. Overflow is
 counted and reported; private key material is not diagnostic data.
 
@@ -343,7 +355,7 @@ reloads systemd and restarts Bluetooth. A drop-in rather than
 belongs to the device adaptation package without being marked `%config`, so
 an OS update would silently replace it, and BlueZ reads no `main.conf.d`.
 Undo by deleting the drop-in and restarting Bluetooth. ElectricEel must be
-reopened after either change: the Go watcher probes for `ConnectDevice` when
+reopened after either change: the watcher probes for `ConnectDevice` when
 it starts (and notices it disappearing at the next failed call).
 
 ## Source layout
@@ -351,6 +363,9 @@ it starts (and notices it disappearing at the next failed call).
 ```
 helper/src/{app,runtime,cpukeepalive,lib,core,ffi,config,commands,share,error}.rs
 helper/src/{tesla_ble,protocol_client,protocol_commands,phone_key,keys,keylog}.rs
+helper/src/ble.rs                 a session: the radio and the protocol library
+helper/src/bluez/                 org.bluez D-Bus transport (tests: a fake BlueZ)
+helper/src/unlock.rs              asks for a locked key after the phone unlock
 helper/src/vault.rs               private key storage (Sailfish Secrets / tests)
 app/src/keyvault.c                Sailfish Secrets C API client for vault.rs
 helper/src/cover_action.rs        cover quick-action allow-list
@@ -359,8 +374,7 @@ helper/src/notification.rs        typed runtime-to-Qt notification contract
 docs/automagic-hotspot/           canonical hotspot sources/actions/flows
 helper/session/abi/              public C ABI and C smoke test
 helper/session/cmd/teslable/     Go c-shared entrypoint
-helper/session/library/          protocol operations, observations, auth responder
-helper/session/bluez/            org.bluez D-Bus transport
+helper/session/library/          protocol operations, link adapter, auth responder
 helper/session/thirdparty/vehicle-command/   patched upstream (see vehicle-command-patch.md)
 app/src/teslaclient.{h,cpp}      UI-only action/notification adapter
 app/qml/{harbour-electric-eel.qml,cover/CoverPage.qml,pages/*.qml,js/*.js}

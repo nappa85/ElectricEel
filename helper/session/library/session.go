@@ -37,8 +37,8 @@ const (
 	BodyControllerState
 	NavigateGPS
 	NavigateAddress
-	WatchStart
-	WatchStop
+	_ // 6 and 7 were the radio's, now Rust's
+	_
 	PassiveEntry
 	EnrollmentStatus
 	VehicleCommand
@@ -53,7 +53,6 @@ type Request struct {
 	Latitude  float64
 	Longitude float64
 	Text      string
-	Target    uint64
 	Command   uint32
 	Values    []Value
 }
@@ -66,16 +65,46 @@ type Value struct {
 }
 
 type Observation struct {
-	Kind    uint32 // 1 advertisement, 2 disconnected, 3 authenticated, 4 auth failure, 5 watch failure, 6 log, 7 vehicle address, 8 connect by address (Value 1/0)
-	Target  uint64
-	RSSI    int32
-	Value   uint32
-	Status  Status
-	Error   string
-	Payload []byte // kind 7: the vehicle's public Bluetooth address, AA:BB:CC:DD:EE:FF
+	Kind   uint32 // 3 authenticated, 4 auth failure, 6 log; the others are Rust's
+	Value  uint32
+	Status Status
+	Error  string
 }
 
 type observationSink interface{ Observe(Observation) }
+
+// linkBackend is a backend that talks to the vehicle over Rust's links.
+type linkBackend interface {
+	LinkOpen(link uint64)
+	LinkReceived(link uint64, message []byte)
+	LinkSent(link, send uint64, result SendResult, detail string)
+	LinkDown(link uint64)
+}
+
+// sessionLinks delivers link requests in order with the session's other
+// callbacks.
+type sessionLinks struct {
+	session *Session
+	sink    LinkSink
+}
+
+func (l sessionLinks) LinkSend(link, id uint64, message []byte) {
+	l.session.delivery.Lock()
+	defer l.session.delivery.Unlock()
+	l.sink.LinkSend(link, id, message)
+}
+
+func (l sessionLinks) LinkClose(link uint64, unusable bool) {
+	l.session.delivery.Lock()
+	defer l.session.delivery.Unlock()
+	l.sink.LinkClose(link, unusable)
+}
+
+// noLinks is for a sink without links: nothing can be sent.
+type noLinks struct{}
+
+func (noLinks) LinkSend(uint64, uint64, []byte) {}
+func (noLinks) LinkClose(uint64, bool)          {}
 
 type Result struct {
 	Status  Status
@@ -115,8 +144,12 @@ func New(backend Backend, sink Sink) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Session{backend: backend, sink: sink, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	if backend, ok := backend.(interface {
-		Bind(context.Context, func(Observation), func(string))
+		Bind(context.Context, func(Observation), func(string), LinkSink)
 	}); ok {
+		var links LinkSink = noLinks{}
+		if sink, ok := sink.(LinkSink); ok {
+			links = sessionLinks{s, sink}
+		}
 		backend.Bind(ctx, func(event Observation) {
 			s.delivery.Lock()
 			defer s.delivery.Unlock()
@@ -128,9 +161,36 @@ func New(backend Backend, sink Sink) *Session {
 			s.sink.Diagnostic(message)
 			s.delivery.Unlock()
 			s.Stop()
-		})
+		}, links)
 	}
 	return s
+}
+
+// The Link methods pass what happens on Rust's link to the backend. They may
+// run during an operation, which often waits for exactly that.
+
+func (s *Session) LinkOpen(link uint64) {
+	if backend, ok := s.backend.(linkBackend); ok {
+		backend.LinkOpen(link)
+	}
+}
+
+func (s *Session) LinkReceived(link uint64, message []byte) {
+	if backend, ok := s.backend.(linkBackend); ok {
+		backend.LinkReceived(link, message)
+	}
+}
+
+func (s *Session) LinkSent(link, send uint64, result SendResult, detail string) {
+	if backend, ok := s.backend.(linkBackend); ok {
+		backend.LinkSent(link, send, result, detail)
+	}
+}
+
+func (s *Session) LinkDown(link uint64) {
+	if backend, ok := s.backend.(linkBackend); ok {
+		backend.LinkDown(link)
+	}
 }
 
 // Submit copies the request by value. String storage belongs to Go by the time

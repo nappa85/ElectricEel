@@ -1,11 +1,13 @@
 //! Rust-owned phone-key controller and operation orchestration on top of the
 //! in-process Go protocol library (`tesla_ble`).
 use crate::keys::PrivateKey;
+use crate::sync::lock;
 use crate::{
+    ble::Session,
     commands::Command,
     ids::{BtAddress, Vin},
     phone_key::{PresenceEvent, Proximity},
-    tesla_ble::{self, Domain, ObservationKind, Operation, Session, Status, Value},
+    tesla_ble::{self, Domain, ObservationKind, Operation, Status, Value},
 };
 use serde::Deserialize;
 use std::{
@@ -134,14 +136,14 @@ struct Inner {
     path: PathBuf,
     /// The configured VIN and its vehicle's Bluetooth address from
     /// config.json (each `None` while unknown). The address is passed only
-    /// to a new Go session for that VIN, so the pending connect can start
+    /// to a new session for that VIN, so the pending connect can start
     /// before the vehicle is seen again; reports for any other VIN are
     /// ignored.
     vehicle_address: Mutex<(Option<Vin>, Option<BtAddress>)>,
-    /// An address Go reported that differs from `vehicle_address`, with its
+    /// An address the radio reported that differs from `vehicle_address`, with its
     /// VIN, for `Core` to save in config.json.
     reported_address: Mutex<Option<VehicleAddress>>,
-    /// Whether the Go session waits for the car by address (bluetoothd
+    /// Whether the radio waits for the car by address (bluetoothd
     /// `-E`), as last reported, and whether the phone must stay awake for a
     /// deferred connection retry (`phone_key::RetryAwake`);
     /// `wait_mode_changed` tells `Core` to let the CPU lease thread
@@ -150,7 +152,7 @@ struct Inner {
     retry_awake: AtomicBool,
     wait_mode_changed: AtomicBool,
     /// A watcher failure the maintenance thread drained (status and error).
-    /// Go reports it once and the watcher is gone, so it must end the start
+    /// It is reported once and the watcher is gone, so it must end the start
     /// in progress or, if presence began running meanwhile, the controller.
     watch_failed: Mutex<Option<(Status, String)>>,
     library: Mutex<Option<Arc<tesla_ble::Library>>>,
@@ -186,18 +188,13 @@ impl Inner {
         let _ = self.ready.try_send(());
     }
     fn take_watch_failed(&self) -> Option<(Status, String)> {
-        self.watch_failed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
+        lock(&self.watch_failed).take()
     }
     fn wake_controller(&self) {
         let _ = self.controller_wake.try_send(());
     }
     fn current(&self) -> Option<Arc<Session>> {
-        self.session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        lock(&self.session)
             .as_ref()
             .map(|(_, _, session)| Arc::clone(session))
     }
@@ -248,13 +245,9 @@ impl ProtocolClient {
     /// The configured VIN and its saved vehicle address (`None`: unknown),
     /// for the next session. Call whenever the configured VIN changes.
     pub(crate) fn set_vehicle_address(&self, vin: Option<Vin>, address: Option<BtAddress>) {
-        *self
-            .inner
-            .vehicle_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = (vin, address);
+        *lock(&self.inner.vehicle_address) = (vin, address);
     }
-    /// Whether the phone may sleep while the car is away: the Go session
+    /// Whether the phone may sleep while the car is away: the radio
     /// keeps a connection to it pending by address.
     pub fn connects_by_address(&self) -> bool {
         self.is_presence_active() && self.inner.connects_by_address.load(Ordering::SeqCst)
@@ -272,19 +265,11 @@ impl ProtocolClient {
     }
     /// A newly reported vehicle address and its VIN, once.
     pub(crate) fn take_reported_address(&self) -> Option<VehicleAddress> {
-        self.inner
-            .reported_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
+        lock(&self.inner.reported_address).take()
     }
     /// Puts back a reported address `Core` could not save yet.
     pub(crate) fn restore_reported_address(&self, reported: VehicleAddress) {
-        self.inner
-            .reported_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_or_insert(reported);
+        lock(&self.inner.reported_address).get_or_insert(reported);
     }
     fn ensure(&self, vin: Vin, key: &PrivateKey) -> Result<Arc<Session>, SessionError> {
         if self.inner.cancelled.load(Ordering::SeqCst) {
@@ -293,11 +278,7 @@ impl ProtocolClient {
         // Decide under the slot lock, but stop/join/drop the old session only
         // after releasing it: destroy blocks until Go's teardown completes.
         let old = {
-            let mut slot = self
-                .inner
-                .session
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut slot = lock(&self.inner.session);
             if let Some((old_vin, old_key, session)) = &*slot {
                 if *old_vin == vin && old_key == key && !session.stopped() && !session.faulted() {
                     return Ok(Arc::clone(session));
@@ -306,20 +287,13 @@ impl ProtocolClient {
             }
             slot.take()
         };
-        let mut worker = self
-            .maintenance
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut worker = lock(&self.maintenance);
         if let Some(old) = worker.take() {
             let _ = old.join();
         }
         drop(old);
         let library = {
-            let mut library = self
-                .inner
-                .library
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut library = lock(&self.inner.library);
             if library.is_none() {
                 // SAFETY: app-owned fixed library path, never supplied through UI.
                 *library =
@@ -328,31 +302,13 @@ impl ProtocolClient {
             Arc::clone(library.as_ref().ok_or_else(|| failure("missing library"))?)
         };
         let scalar = key.scalar();
-        let address = match *self
-            .inner
-            .vehicle_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
-            (Some(saved), Some(address)) if saved == vin => Some(address.to_text()),
+        let address = match *lock(&self.inner.vehicle_address) {
+            (Some(saved), Some(address)) if saved == vin => Some(address),
             _ => None,
         };
-        let session = Arc::new(
-            Session::new(
-                library,
-                vin.as_str(),
-                "",
-                &scalar,
-                address.as_ref().map_or(&[][..], |text| &text[..]),
-            )
-            .map_err(failure)?,
-        );
-        *self
-            .inner
-            .session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((vin, key.clone(), Arc::clone(&session)));
+        let session =
+            Arc::new(Session::new(library, vin.as_str(), &scalar, address).map_err(failure)?);
+        *lock(&self.inner.session) = Some((vin, key.clone(), Arc::clone(&session)));
         self.inner.connected.store(false, Ordering::SeqCst);
         // The old session's report says nothing about this one. Not reset in
         // `start_presence`: a watcher already running does not report again.
@@ -370,10 +326,7 @@ impl ProtocolClient {
         self.inner.generation.load(Ordering::SeqCst)
     }
     pub fn is_alive(&self) -> bool {
-        self.inner
-            .session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        lock(&self.inner.session)
             .as_ref()
             .is_some_and(|(_, _, session)| !session.stopped() && !session.faulted())
     }
@@ -385,12 +338,7 @@ impl ProtocolClient {
     pub fn cancel(&self) {
         self.inner.cancelled.store(true, Ordering::SeqCst);
         self.inner.mode.store(false, Ordering::SeqCst);
-        if let Some((_, _, session)) = &*self
-            .inner
-            .session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
+        if let Some((_, _, session)) = &*lock(&self.inner.session) {
             // Stop is non-blocking; the slot lock is never held across teardown.
             session.stop();
         }
@@ -401,48 +349,24 @@ impl ProtocolClient {
     pub fn invalidate(&self) {
         self.inner.mode.store(false, Ordering::SeqCst);
         self.inner.wake_controller();
-        if let Some((_, _, session)) = &*self
-            .inner
-            .session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
+        if let Some((_, _, session)) = &*lock(&self.inner.session) {
             session.stop();
         }
         self.join_controller();
-        if let Some(worker) = self
-            .maintenance
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        if let Some(worker) = lock(&self.maintenance).take() {
             let _ = worker.join();
         }
         let _operation = self.inner.operation.lock_blocking();
-        let old = self
-            .inner
-            .session
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let old = lock(&self.inner.session).take();
         // Destroy (blocking) runs here, with the slot lock already released.
         drop(old);
         self.inner.generation.fetch_add(1, Ordering::SeqCst);
         self.inner.connected.store(false, Ordering::SeqCst);
         self.clear_events();
-        *self
-            .inner
-            .proximity
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Proximity::default();
+        *lock(&self.inner.proximity) = Proximity::default();
     }
     fn join_controller(&self) {
-        if let Some(worker) = self
-            .controller
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        if let Some(worker) = lock(&self.controller).take() {
             let _ = worker.join();
         }
     }
@@ -470,7 +394,7 @@ impl ProtocolClient {
             return Err(rejected(result));
         }
         if let Some((status, error)) = self.inner.take_watch_failed() {
-            // Go dropped the dead watcher and accepted `PassiveEntry` without
+            // The watcher is gone, and `PassiveEntry` was accepted without
             // one: nothing scans. Stop the session so the retry starts clean.
             session.stop();
             return Err(typed_error(status, error));
@@ -486,10 +410,7 @@ impl ProtocolClient {
         let _ = self.inner.controller_wait.try_recv();
         let inner = Arc::clone(&self.inner);
         let generation = self.generation();
-        *self
-            .controller
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(thread::spawn(move || {
+        *lock(&self.controller) = Some(thread::spawn(move || {
             controller(
                 &inner,
                 &session,
@@ -529,11 +450,7 @@ impl ProtocolClient {
                 .store(false, Ordering::SeqCst);
         }
         self.inner.connected.store(false, Ordering::SeqCst);
-        *self
-            .inner
-            .proximity
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Proximity::default();
+        *lock(&self.inner.proximity) = Proximity::default();
         Ok(())
     }
     /// Executes one parsed command. `cmd` selects the link's domain; an
@@ -601,12 +518,7 @@ impl ProtocolClient {
         let session = self.ensure(vin, key)?;
         if self.inner.mode.load(Ordering::SeqCst)
             && !self.inner.connected.load(Ordering::SeqCst)
-            && !self
-                .inner
-                .proximity
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .can_connect(Instant::now())
+            && !lock(&self.inner.proximity).can_connect(Instant::now())
         {
             return Err(failure(
                 "vehicle not nearby; wait for phone key to connect and retry",
@@ -629,11 +541,7 @@ impl ProtocolClient {
         {
             self.inner.connected.store(false, Ordering::SeqCst);
         }
-        *self
-            .inner
-            .last_command
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+        *lock(&self.inner.last_command) = Some(Instant::now());
         self.inner.wake_maintenance();
         Ok(outcome(result))
     }
@@ -717,35 +625,17 @@ impl ProtocolClient {
         }
     }
     pub fn poll_event(&self) -> Option<SessionEvent> {
-        if let Some(event) = self
-            .inner
-            .terminal
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        if let Some(event) = lock(&self.inner.terminal).take() {
             return Some(event);
         }
-        self.inner
-            .events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .pop_front()
+        lock(&self.inner.events).pop_front()
     }
     pub async fn wait_event(&self) {
         let _ = self.inner.wait.recv().await;
     }
     pub fn clear_events(&self) {
-        self.inner
-            .terminal
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        self.inner
-            .events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+        lock(&self.inner.terminal).take();
+        lock(&self.inner.events).clear();
         while self.inner.wait.try_recv().is_ok() {}
     }
 }
@@ -782,22 +672,12 @@ fn emit(
         generation,
     };
     if kind == PresenceEvent::Stopped {
-        *inner
-            .terminal
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(event);
-        inner
-            .events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+        *lock(&inner.terminal) = Some(event);
+        lock(&inner.events).clear();
         let _ = inner.ready.try_send(());
         return;
     }
-    let mut events = inner
-        .events
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut events = lock(&inner.events);
     // Coalesce derived state snapshots, never command completions. A terminal
     // lifecycle event has its own priority slot and cannot be evicted.
     events.retain(|old| old.kind != event.kind);
@@ -806,7 +686,7 @@ fn emit(
     let _ = inner.ready.try_send(());
 }
 
-/// Records an address Go reported for `Core` to save, and uses it for the
+/// Records an address the radio reported for `Core` to save, and uses it for the
 /// next session at once. A report from a session for another VIN than the
 /// configured one (a session still running across a VIN change) is ignored.
 fn report_address(inner: &Inner, vin: Vin, payload: &[u8]) {
@@ -817,19 +697,13 @@ fn report_address(inner: &Inner, vin: Vin, payload: &[u8]) {
         return;
     };
     {
-        let mut current = inner
-            .vehicle_address
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut current = lock(&inner.vehicle_address);
         if current.0 != Some(vin) || current.1 == Some(address) {
             return;
         }
         current.1 = Some(address);
     }
-    *inner
-        .reported_address
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(VehicleAddress { vin, address });
+    *lock(&inner.reported_address) = Some(VehicleAddress { vin, address });
     let _ = inner.ready.try_send(());
 }
 
@@ -871,10 +745,7 @@ fn controller(
         while let Some(event) = session.poll_observation() {
             match event.kind {
                 ObservationKind::Advertisement => {
-                    let mut proximity = inner
-                        .proximity
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let mut proximity = lock(&inner.proximity);
                     let was_near = proximity.near;
                     proximity.advertisement(Instant::now(), event.target, event.rssi);
                     if proximity.near && !was_near {
@@ -926,10 +797,7 @@ fn controller(
         let connected = inner.connected.load(Ordering::SeqCst);
         let now = Instant::now();
         let (depart, can_connect, target) = {
-            let mut proximity = inner
-                .proximity
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut proximity = lock(&inner.proximity);
             (
                 proximity.tick(now, connected),
                 proximity.can_connect(now),
@@ -952,11 +820,7 @@ fn controller(
                 ) {
                     Ok(result) if result.status == Status::Ok => {
                         inner.connected.store(true, Ordering::SeqCst);
-                        inner
-                            .proximity
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .connected();
+                        lock(&inner.proximity).connected();
                         connected_at = Some(Instant::now());
                         status_at = None;
                         inside = false;
@@ -967,10 +831,7 @@ fn controller(
                             Ok(result) => (result.status, result.error),
                             Err(error) => (Status::Failed, error.to_string()),
                         };
-                        let mut proximity = inner
-                            .proximity
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let mut proximity = lock(&inner.proximity);
                         if status == Status::NotConnected {
                             proximity.link_dropped(Instant::now());
                         } else {
@@ -1038,11 +899,7 @@ fn controller(
                 Status::Ok,
             );
         }
-        let near = inner
-            .proximity
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .near;
+        let near = lock(&inner.proximity).near;
         let awake =
             retry_awake.wanted(Instant::now(), near, inner.connected.load(Ordering::SeqCst));
         set_retry_awake(inner, awake);
@@ -1084,7 +941,7 @@ fn end_failed_watch(
     inner.mode.store(false, Ordering::SeqCst);
 }
 
-/// Publishes how Go waits for the car and, on a change, wakes `Core` so the
+/// Publishes how the radio waits for the car and, on a change, wakes `Core` so the
 /// CPU lease thread re-evaluates.
 fn set_connects_by_address(inner: &Inner, by_address: bool) {
     if inner.connects_by_address.swap(by_address, Ordering::SeqCst) == by_address {
@@ -1128,7 +985,7 @@ enum MaintenanceWake {
 
 /// Per-session housekeeping: writes Go diagnostics to the daily log, drains
 /// raw observations while presence is off (an unread backlog would overflow
-/// and fault the session), keeping only those Go sends once per watcher, and
+/// and fault the session), keeping only those the radio sends once per watcher, and
 /// closes idle foreground links. While presence is on the controller consumes
 /// the observations. Sleeps until a diagnostic, an observation
 /// (presence off), an explicit wake or the idle deadline.
@@ -1151,7 +1008,7 @@ fn maintenance(inner: &Arc<Inner>, session: &Arc<Session>) {
         }
         let presence = inner.mode.load(Ordering::SeqCst);
         if !presence {
-            // Stale without presence, except what Go reports only once per
+            // Stale without presence, except what the radio reports once per
             // watcher: it can arrive right after `WatchStart`, when `mode` is
             // not set yet (`start_presence` sets it after `PassiveEntry`).
             while let Some(event) = session.poll_observation() {
@@ -1160,21 +1017,14 @@ fn maintenance(inner: &Arc<Inner>, session: &Arc<Session>) {
                         set_connects_by_address(inner, event.value == 1);
                     }
                     ObservationKind::WatchFailed => {
-                        *inner
-                            .watch_failed
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                            Some((event.status, event.error));
+                        *lock(&inner.watch_failed) = Some((event.status, event.error));
                         inner.wake_controller();
                     }
                     _ => (),
                 }
             }
         }
-        let last_command = *inner
-            .last_command
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let last_command = *lock(&inner.last_command);
         let idle_at = last_command
             .filter(|_| !presence)
             .map(|at| at + IDLE_DISCONNECT);
@@ -1182,10 +1032,7 @@ fn maintenance(inner: &Arc<Inner>, session: &Arc<Session>) {
             if let Some(_operation) = inner.operation.try_lock() {
                 let _ = execute(session, Operation::Disconnect, Duration::from_secs(5));
                 inner.connected.store(false, Ordering::SeqCst);
-                *inner
-                    .last_command
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                *lock(&inner.last_command) = None;
                 continue;
             }
         }
@@ -1337,10 +1184,10 @@ mod tests {
         );
     }
 
-    /// Go reports how it waits for the car right after `WatchStart`, while
+    /// The radio reports how it waits for the car right after `WatchStart`, while
     /// presence is not marked running until `PassiveEntry` completes. The
     /// maintenance thread drains observations in that window and must keep
-    /// the report: Go sends it once, so losing it held the CPU lease for as
+    /// the report: it comes once, so losing it held the CPU lease for as
     /// long as the app ran (user report, 0.5.0 to 0.5.3).
     #[cfg_attr(
         miri,
@@ -1409,11 +1256,11 @@ mod tests {
         // The session ends by itself: no invalidate, no WatchStop.
         fake::stop_sessions(text);
         client.start_presence(vin, &key, 1, 1).unwrap();
-        assert!(!client.connects_by_address(), "Go has not reported yet");
+        assert!(!client.connects_by_address(), "nothing was reported yet");
         client.stop_presence().unwrap();
     }
 
-    /// Go reports a failed watcher once and exits it. `PassiveEntry` then
+    /// A failed watcher is reported once and ends. `PassiveEntry` then
     /// succeeds without one, so a failure drained before presence counts as
     /// running must fail the start: otherwise nothing scans and nothing
     /// retries.

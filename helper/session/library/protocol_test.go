@@ -101,7 +101,7 @@ func TestPassiveEntrySharesTokenValidationWithLegacyDispatcher(t *testing.T) {
 func TestBackgroundPanicLogsStackAndStopsActualBackend(t *testing.T) {
 	key := make([]byte, 32)
 	key[31] = 1
-	backend, err := NewTesla("5YJ3E1EA7KF000001", "", key)
+	backend, err := NewTesla("5YJ3E1EA7KF000001", key)
 	if err != nil {
 		t.Fatal(err)
 	}

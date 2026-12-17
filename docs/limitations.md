@@ -63,4 +63,5 @@ historically (see `git log` for history).
   learned on the first connection, so until then the car is found by
   scanning.
 - The private key is read once per app start. After a reboot, the phone key
-  works only once ElectricEel has been opened and the unlock prompt confirmed.
+  works only once ElectricEel is running and its unlock prompt was confirmed. If
+  it starts before the first unlock, it asks right after it.

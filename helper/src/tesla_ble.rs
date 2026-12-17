@@ -1,5 +1,8 @@
-//! Safe owner of the in-process Go protocol library (ABI v3, see
-//! `helper/session/abi/tesla_ble.h`), driven by `protocol_client.rs`.
+//! Safe owner of the in-process Go protocol library (ABI v4, see
+//! `helper/session/abi/tesla_ble.h`), driven by `ble.rs`.
+//!
+//! The library has no Bluetooth: it exchanges whole messages with the car
+//! through the link Rust keeps (`link_*`, [`LinkEvent`]).
 //!
 //! Submission is non-blocking; completion callbacks copy into Rust channels.
 //! Call `shutdown().await` on a backend worker before dropping a session. Drop
@@ -14,7 +17,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const ABI_VERSION: u32 = 3;
+use crate::sync::lock;
+
+const ABI_VERSION: u32 = 4;
 const MAX_CALLBACK_BYTES: usize = 1024 * 1024;
 
 #[repr(C)]
@@ -38,9 +43,7 @@ struct Config {
     size: u32,
     version: u32,
     vin: Bytes,
-    adapter: Bytes,
     private_scalar: Bytes,
-    vehicle_address: Bytes,
 }
 
 #[repr(C)]
@@ -54,7 +57,6 @@ struct Request {
     latitude: f64,
     longitude: f64,
     text: Bytes,
-    target: u64,
     command: u32,
     count: u32,
     values: *const RawValue,
@@ -93,27 +95,55 @@ enum CallbackKind {
     Diagnostic = 2,
     Stopped = 3,
     Observation = 4,
+    LinkSend = 5,
+    LinkClose = 6,
 }
 
-/// Observation kinds (`enum ee_observation`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::FromRepr)]
+/// What the Go library asks of the link.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkEvent {
+    /// Send `message` to the car and answer with [`Session::link_sent`].
+    Send {
+        link: u64,
+        send: u64,
+        message: Vec<u8>,
+    },
+    /// The library is done with the link, or (`unusable`) gave up on it.
+    Close { link: u64, unusable: bool },
+}
+
+/// How a send ended (`enum ee_send_result`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SendResult {
+    Sent,
+    /// The car cannot have received it.
+    NotSent(String),
+    /// The car may have received it: never repeat it blindly.
+    Uncertain(String),
+}
+
+/// What happened, from the Go library (`enum ee_observation`) or the radio.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, strum::FromRepr)]
 #[repr(u32)]
 pub enum ObservationKind {
+    /// The car is in range (radio).
+    #[default]
     Advertisement = 1,
+    /// The link ended by itself (radio).
     Disconnected = 2,
     Authenticated = 3,
     AuthFailed = 4,
+    /// The car is no longer looked for (radio).
     WatchFailed = 5,
     Log = 6,
-    /// The vehicle's public Bluetooth address, to pass back in the next
-    /// session's config.
+    /// The vehicle's public Bluetooth address, for the next session (radio).
     VehicleAddress = 7,
     /// `value` 1: bluetoothd offers `ConnectDevice`, so the phone may sleep
-    /// while the car is away; 0: it must stay awake to find the car.
+    /// while the car is away; 0: it must stay awake to find the car (radio).
     ConnectByAddress = 8,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Observation {
     pub kind: ObservationKind,
     pub target: u64,
@@ -136,10 +166,8 @@ struct Message {
     payload: Bytes,
     error: Bytes,
     event: u32,
-    rssi: i32,
-    target: u64,
     value: u32,
-    padding: u32,
+    link: u64,
 }
 
 type Callback = unsafe extern "C" fn(*mut libc::c_void, *const Message);
@@ -147,10 +175,14 @@ type Create = unsafe extern "C" fn(*mut Config, Callback, *mut libc::c_void, *mu
 type Submit = unsafe extern "C" fn(u64, *mut Request) -> u32;
 type Cancel = unsafe extern "C" fn(u64, u64) -> u32;
 type Lifecycle = unsafe extern "C" fn(u64) -> u32;
+type LinkState = unsafe extern "C" fn(u64, u64) -> u32;
+type LinkReceive = unsafe extern "C" fn(u64, u64, Bytes) -> u32;
+type LinkSent = unsafe extern "C" fn(u64, u64, u64, u32, Bytes) -> u32;
 
 /// Values mirror `helper/session/abi/tesla_ble.h`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Status {
+    #[default]
     Ok,
     Invalid,
     Busy,
@@ -236,9 +268,21 @@ pub struct Library {
     cancel: Cancel,
     stop: Lifecycle,
     destroy: Lifecycle,
+    link_open: LinkState,
+    link_receive: LinkReceive,
+    link_sent: LinkSent,
+    link_down: LinkState,
+    /// The in-process test library, which answers radio operations itself.
+    #[cfg(test)]
+    fake: bool,
 }
 
 impl Library {
+    #[cfg(test)]
+    pub(crate) fn is_fake(&self) -> bool {
+        self.fake
+    }
+
     /// Load trusted application code, never a user-supplied library path.
     /// The ABI is checked before any session can be constructed.
     ///
@@ -260,12 +304,12 @@ impl Library {
         // its runtime may already have started threads in library constructors.
         let version: unsafe extern "C" fn() -> u32 =
             unsafe { std::mem::transmute(symbol(handle, c"ee_abi_version")?) };
-        // SAFETY: the version function has no arguments and ABI v1 returns u32.
+        // SAFETY: every ABI version's function takes nothing and returns u32.
         let version = unsafe { version() };
         if version != ABI_VERSION {
             return Err(Error::Version(version));
         }
-        // SAFETY: trusted ABI-v1 library exports signatures from tesla_ble.h.
+        // SAFETY: trusted library of this ABI exports tesla_ble.h's signatures.
         unsafe {
             Ok(Arc::new(Self {
                 create: std::mem::transmute::<*mut libc::c_void, Create>(symbol(
@@ -288,6 +332,24 @@ impl Library {
                     handle,
                     c"ee_session_destroy",
                 )?),
+                link_open: std::mem::transmute::<*mut libc::c_void, LinkState>(symbol(
+                    handle,
+                    c"ee_link_open",
+                )?),
+                link_receive: std::mem::transmute::<*mut libc::c_void, LinkReceive>(symbol(
+                    handle,
+                    c"ee_link_receive",
+                )?),
+                link_sent: std::mem::transmute::<*mut libc::c_void, LinkSent>(symbol(
+                    handle,
+                    c"ee_link_sent",
+                )?),
+                link_down: std::mem::transmute::<*mut libc::c_void, LinkState>(symbol(
+                    handle,
+                    c"ee_link_down",
+                )?),
+                #[cfg(test)]
+                fake: false,
             }))
         }
     }
@@ -324,17 +386,15 @@ struct CallbackState {
     faulted: AtomicBool,
     events: Mutex<std::collections::VecDeque<Observation>>,
     event_ready: async_channel::Sender<()>,
+    link_events: async_channel::Sender<LinkEvent>,
+    /// The last link the library asked to end. Link ids only grow.
+    closed_link: AtomicU64,
 }
 
 impl CallbackState {
     fn fail(&self, reason: &str) {
         self.faulted.store(true, Ordering::SeqCst);
-        let pending = std::mem::take(
-            &mut *self
-                .pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        let pending = std::mem::take(&mut *lock(&self.pending));
         for (_, sender) in pending {
             let _ = sender.try_send(Outcome {
                 status: Status::InternalBug,
@@ -362,20 +422,16 @@ impl CallbackState {
             return;
         };
         let error = unsafe { copy_bytes(message.error) }.unwrap_or_default();
-        let payload = if kind == ObservationKind::VehicleAddress {
-            unsafe { copy_bytes(message.payload) }.unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let event = Observation {
+        self.push(Observation {
             kind,
-            target: message.target,
-            rssi: message.rssi,
             value: message.value,
             status: message.status.into(),
             error: String::from_utf8_lossy(&error).into_owned(),
-            payload,
-        };
+            ..Observation::default()
+        });
+    }
+
+    fn push(&self, event: Observation) {
         if event.kind == ObservationKind::Log {
             self.diagnose(event.error);
             return;
@@ -383,10 +439,7 @@ impl CallbackState {
         if event.status == Status::InternalBug {
             self.faulted.store(true, Ordering::SeqCst);
         }
-        let mut events = self
-            .events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut events = lock(&self.events);
         // Coalesce advertisement snapshots, never silently discard a
         // terminal/error observation. Overflow faults the session.
         if event.kind == ObservationKind::Advertisement {
@@ -453,11 +506,7 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                 if outcome.status == Status::InternalBug {
                     state.faulted.store(true, Ordering::SeqCst);
                 }
-                let sender = state
-                    .pending
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(&message.request);
+                let sender = lock(&state.pending).remove(&message.request);
                 if let Some(sender) = sender {
                     let _ = sender.try_send(outcome); // Capacity one, exactly one completion.
                 } else {
@@ -477,6 +526,26 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                 state.event_ready.close();
             }
             CallbackKind::Observation => state.observe(message),
+            CallbackKind::LinkSend => {
+                // SAFETY: the library keeps the payload through the callback.
+                let Some(bytes) = (unsafe { copy_bytes(message.payload) }) else {
+                    state.fail("invalid link message");
+                    return;
+                };
+                let _ = state.link_events.try_send(LinkEvent::Send {
+                    link: message.link,
+                    send: message.request,
+                    message: bytes,
+                });
+            }
+            CallbackKind::LinkClose => {
+                let _ = state.link_events.try_send(LinkEvent::Close {
+                    link: message.link,
+                    unusable: message.value != 0,
+                });
+                // After the request is queued: who sees this finds it there.
+                state.closed_link.fetch_max(message.link, Ordering::SeqCst);
+            }
         }
     });
     if delivery.is_err() && !context.is_null() {
@@ -497,6 +566,7 @@ pub struct Session {
     next_id: AtomicU64,
     admission: Mutex<()>,
     event_wait: async_channel::Receiver<()>,
+    link_events: async_channel::Receiver<LinkEvent>,
 }
 
 impl Session {
@@ -504,16 +574,11 @@ impl Session {
     ///
     /// # Errors
     /// Returns a rejection if the VIN, key or ABI configuration is invalid.
-    pub fn new(
-        library: Arc<Library>,
-        vin: &str,
-        adapter: &str,
-        private_scalar: &[u8; 32],
-        vehicle_address: &[u8],
-    ) -> Result<Self, Error> {
+    pub fn new(library: Arc<Library>, vin: &str, private_scalar: &[u8; 32]) -> Result<Self, Error> {
         let (stop_tx, stopped) = async_channel::bounded(1);
         let (log_tx, diagnostics) = async_channel::bounded(64);
         let (event_ready, event_wait) = async_channel::bounded(1);
+        let (link_tx, link_events) = async_channel::unbounded();
         let state = Arc::new(CallbackState {
             handle: AtomicU64::new(0),
             pending: Mutex::new(HashMap::new()),
@@ -523,15 +588,15 @@ impl Session {
             faulted: AtomicBool::new(false),
             events: Mutex::new(std::collections::VecDeque::new()),
             event_ready,
+            link_events: link_tx,
+            closed_link: AtomicU64::new(0),
         });
         let mut config = Config {
             size: u32::try_from(std::mem::size_of::<Config>())
                 .map_err(|_| Error::Rejected(Status::Invalid))?,
             version: ABI_VERSION,
             vin: Bytes::borrowed(vin.as_bytes()),
-            adapter: Bytes::borrowed(adapter.as_bytes()),
             private_scalar: Bytes::borrowed(private_scalar),
-            vehicle_address: Bytes::borrowed(vehicle_address),
         };
         let mut handle = 0;
         // Go's reference to the state, released by `drop` after destroy.
@@ -562,6 +627,7 @@ impl Session {
             next_id: AtomicU64::new(1),
             admission: Mutex::new(()),
             event_wait,
+            link_events,
         })
     }
 
@@ -571,10 +637,7 @@ impl Session {
         operation: &Operation,
         timeout: Duration,
     ) -> Result<(u64, async_channel::Receiver<Outcome>), Error> {
-        let _admission = self
-            .admission
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _admission = lock(&self.admission);
         if self.state.faulted.load(Ordering::SeqCst) {
             return Err(Error::Rejected(Status::InternalBug));
         }
@@ -594,7 +657,6 @@ impl Session {
             latitude: 0.0,
             longitude: 0.0,
             text: Bytes::borrowed(&[]),
-            target: 0,
             command: 0,
             count: 0,
             values: std::ptr::null(),
@@ -637,9 +699,6 @@ impl Session {
                     Domain::Vcsec => 1,
                     Domain::Infotainment => 2,
                 };
-                if let Operation::ConnectTarget { target, .. } = operation {
-                    request.target = *target;
-                }
             }
             Operation::Disconnect => request.operation = 2,
             Operation::BodyControllerState => request.operation = 3,
@@ -655,6 +714,7 @@ impl Session {
                 request.operation = 5;
                 request.text = Bytes::borrowed(text.as_bytes());
             }
+            // The radio's: only the test library takes these.
             Operation::WatchStart => request.operation = 6,
             Operation::WatchStop => request.operation = 7,
             Operation::PassiveEntry(enabled) => {
@@ -674,19 +734,11 @@ impl Session {
             }
         }
         let (sender, receiver) = async_channel::bounded(1);
-        self.state
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, sender);
+        lock(&self.state.pending).insert(id, sender);
         // SAFETY: live handle; request/buffers remain valid until Go has copied them.
         let status = unsafe { (self.library.submit)(self.handle, &raw mut request) };
         if status != 0 {
-            self.state
-                .pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .remove(&id);
+            lock(&self.state.pending).remove(&id);
             return Err(Error::Rejected(status.into()));
         }
         Ok((id, receiver))
@@ -715,14 +767,7 @@ impl Session {
     }
 
     pub fn cancel_operations(&self) {
-        let ids: Vec<u64> = self
-            .state
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .keys()
-            .copied()
-            .collect();
+        let ids: Vec<u64> = lock(&self.state.pending).keys().copied().collect();
         for id in ids {
             // SAFETY: valid live handle; missing/already-completed IDs are rejected.
             unsafe { (self.library.cancel)(self.handle, id) };
@@ -748,12 +793,60 @@ impl Session {
         self.state.lost_diagnostics.load(Ordering::Relaxed)
     }
 
+    /// Reports what the radio saw, in order with the library's reports.
+    pub(crate) fn observe(&self, observation: Observation) {
+        self.state.push(observation);
+    }
+
+    /// A link to the car is up; `Connect` then uses it.
+    pub(crate) fn link_open(&self, link: u64) {
+        // SAFETY: live handle.
+        unsafe { (self.library.link_open)(self.handle, link) };
+    }
+
+    /// The car sent `message`. In order: call from one thread per link.
+    pub(crate) fn link_received(&self, link: u64, message: &[u8]) {
+        // SAFETY: live handle; the library copies the message.
+        unsafe { (self.library.link_receive)(self.handle, link, Bytes::borrowed(message)) };
+    }
+
+    /// Answers a [`LinkEvent::Send`].
+    pub(crate) fn link_sent(&self, link: u64, send: u64, result: &SendResult) {
+        let (code, error) = match result {
+            SendResult::Sent => (0, ""),
+            SendResult::NotSent(error) => (1, error.as_str()),
+            SendResult::Uncertain(error) => (2, error.as_str()),
+        };
+        // SAFETY: live handle; the library copies the error.
+        unsafe {
+            (self.library.link_sent)(
+                self.handle,
+                link,
+                send,
+                code,
+                Bytes::borrowed(error.as_bytes()),
+            )
+        };
+    }
+
+    /// The link is gone.
+    pub(crate) fn link_down(&self, link: u64) {
+        // SAFETY: live handle.
+        unsafe { (self.library.link_down)(self.handle, link) };
+    }
+
+    /// Whether the library asked to end `link`. Known once the operation that
+    /// gave up on the link completes, unlike the [`LinkEvent`]'s handling.
+    pub(crate) fn link_closed(&self, link: u64) -> bool {
+        self.state.closed_link.load(Ordering::SeqCst) >= link
+    }
+
+    pub(crate) fn link_events(&self) -> async_channel::Receiver<LinkEvent> {
+        self.link_events.clone()
+    }
+
     pub fn poll_observation(&self) -> Option<Observation> {
-        self.state
-            .events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .pop_front()
+        lock(&self.state.events).pop_front()
     }
 
     pub async fn wait_observation(&self) {
@@ -816,7 +909,10 @@ impl Drop for Session {
 #[cfg(test)]
 pub(crate) mod fake {
     pub(crate) use super::ObservationKind;
-    use super::{Arc, Bytes, Callback, CallbackKind, Config, Library, Message, Request};
+    use super::{
+        Arc, Bytes, Callback, CallbackKind, CallbackState, Config, Library, Message, Observation,
+        Request,
+    };
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{LazyLock, Mutex};
@@ -891,7 +987,23 @@ pub(crate) mod fake {
             cancel,
             stop,
             destroy,
+            link_open: no_link,
+            link_receive: no_receive,
+            link_sent: no_sent,
+            link_down: no_link,
+            fake: true,
         })
+    }
+
+    // Radio operations are scripted, so there is never a link.
+    unsafe extern "C" fn no_link(_: u64, _: u64) -> u32 {
+        0
+    }
+    unsafe extern "C" fn no_receive(_: u64, _: u64, _: Bytes) -> u32 {
+        0
+    }
+    unsafe extern "C" fn no_sent(_: u64, _: u64, _: u64, _: u32, _: Bytes) -> u32 {
+        0
     }
 
     fn message(kind: CallbackKind, session: u64) -> Message {
@@ -905,10 +1017,8 @@ pub(crate) mod fake {
             payload: Bytes::borrowed(&[]),
             error: Bytes::borrowed(&[]),
             event: 0,
-            rssi: 0,
-            target: 0,
             value: 0,
-            padding: 0,
+            link: 0,
         }
     }
 
@@ -965,6 +1075,29 @@ pub(crate) mod fake {
         }
     }
 
+    /// Reports as both the library and the radio do.
+    fn report(handle: u64, observation: Observation) {
+        let context = LIVE
+            .lock()
+            .unwrap()
+            .get(&handle)
+            .map(|live| live.context as *const CallbackState);
+        if let Some(context) = context {
+            // SAFETY: the context stays live until destroy removes the handle.
+            unsafe { &*context }.push(observation);
+        }
+    }
+
+    /// Ask to end a link, as Go does when it gives up on one.
+    pub(crate) fn close_link(vin: &str, link: u64, unusable: bool) {
+        for handle in live_handles(vin) {
+            let mut close = message(CallbackKind::LinkClose, handle);
+            close.link = link;
+            close.value = u32::from(unusable);
+            deliver(handle, &close);
+        }
+    }
+
     /// Deliver one raw observation to every live session of this VIN.
     pub(crate) fn observe(vin: &str, event: ObservationKind, status: u32) {
         observe_target(vin, event, status, 0, 0);
@@ -973,10 +1106,14 @@ pub(crate) mod fake {
     /// Deliver an observation carrying a `value` (e.g. `ConnectByAddress`).
     pub(crate) fn observe_value(vin: &str, event: ObservationKind, value: u32) {
         for handle in live_handles(vin) {
-            let mut observation = message(CallbackKind::Observation, handle);
-            observation.event = event as u32;
-            observation.value = value;
-            deliver(handle, &observation);
+            report(
+                handle,
+                Observation {
+                    kind: event,
+                    value,
+                    ..Observation::default()
+                },
+            );
         }
     }
 
@@ -989,12 +1126,16 @@ pub(crate) mod fake {
         rssi: i32,
     ) {
         for handle in live_handles(vin) {
-            let mut observation = message(CallbackKind::Observation, handle);
-            observation.event = event as u32;
-            observation.status = status;
-            observation.target = target;
-            observation.rssi = rssi;
-            deliver(handle, &observation);
+            report(
+                handle,
+                Observation {
+                    kind: event,
+                    status: status.into(),
+                    target,
+                    rssi,
+                    ..Observation::default()
+                },
+            );
         }
     }
 
@@ -1124,10 +1265,10 @@ mod tests {
         let mut scalar = [0; 32];
         scalar[31] = 1;
         assert!(matches!(
-            Session::new(Arc::clone(&library), "invalid", "", &scalar, &[]),
+            Session::new(Arc::clone(&library), "invalid", &scalar),
             Err(Error::Rejected(Status::Invalid))
         ));
-        let session = Session::new(library, "5YJ3E1EA7KF000001", "", &scalar, &[]).unwrap();
+        let session = Session::new(library, "5YJ3E1EA7KF000001", &scalar).unwrap();
         scalar.fill(0);
         futures_lite::future::block_on(async {
             let key = session

@@ -10,11 +10,11 @@ name = "electriceelcore"
 crate-type = ["staticlib", "rlib"]
 path = "src/lib.rs"
 
-# The app uses zbus only as an MCE (CPU keepalive) client.
+# zbus: BlueZ, and MCE (CPU keepalive, phone unlock).
 [features]
 default = []
 app-entry = ["runtime"]
-runtime = ["dep:zbus"]
+runtime = ["dep:sha1", "dep:zbus"]
 
 [lints.clippy]
 pedantic = "warn"
@@ -43,6 +43,7 @@ heapless = { version = "0.9", default-features = false }
 # zbus 6 has no blocking API: cpukeepalive drives each call with zbus::block_on
 # on its own thread, which also runs the connection (default-rt).
 zbus = { version = "6", default-features = false, features = ["default-rt"], optional = true }
+sha1 = { version = "0.11.0", optional = true }
 
 [dev-dependencies]
 # The keepalive tests serve a fake MCE interface.

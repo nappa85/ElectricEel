@@ -6,7 +6,8 @@
 extern "C" {
 #endif
 
-/* ABI v3. Rust owns policy, queuing, key files and callback context.
+/* ABI v4. Rust owns the radio too: vehicle messages cross as EE_LINK_SEND
+ * and ee_link_receive. Rust owns policy, queuing, key files and callback context.
  * Input bytes are copied before calls return. Callback bytes are borrowed only
  * during that callback. No Go pointers cross this ABI. Callbacks are serialized
  * per session, run on Go threads, and must not block or re-enter the library.
@@ -20,8 +21,8 @@ enum ee_status {
 };
 enum ee_operation {
     EE_CONNECT = 1, EE_DISCONNECT = 2, EE_BODY_CONTROLLER_STATE = 3,
-    EE_NAVIGATE_GPS = 4, EE_NAVIGATE_ADDRESS = 5, EE_WATCH_START = 6,
-    EE_WATCH_STOP = 7, EE_PASSIVE_ENTRY = 8, EE_ENROLLMENT_STATUS = 9,
+    EE_NAVIGATE_GPS = 4, EE_NAVIGATE_ADDRESS = 5, /* 6, 7: retired */
+    EE_PASSIVE_ENTRY = 8, EE_ENROLLMENT_STATUS = 9,
     EE_VEHICLE_COMMAND = 10, EE_PUBLIC_KEY = 11
 };
 enum ee_domain { EE_VCSEC = 1, EE_INFOTAINMENT = 2 };
@@ -48,22 +49,28 @@ enum ee_command {
     EE_CMD_PRECONDITION_ADD, EE_CMD_PRECONDITION_REMOVE, EE_CMD_PRODUCT_INFO,
     EE_CMD_STATE, EE_CMD_VEHICLE_NAME, EE_CMD_SET_VEHICLE_NAME
 };
-enum ee_observation {
-    EE_ADVERTISEMENT=1, EE_DISCONNECTED, EE_AUTHENTICATED, EE_AUTH_FAILED,
-    EE_WATCH_FAILED, EE_LOG,
-    EE_VEHICLE_ADDRESS, /* payload: "AA:BB:CC:DD:EE:FF", for the next ee_config */
-    EE_CONNECT_BY_ADDRESS /* value 1: bluetoothd offers ConnectDevice, the phone may sleep */
+/* 1, 2, 5, 7 and 8 are used inside Rust, which owns the radio. */
+enum ee_observation { EE_AUTHENTICATED=3, EE_AUTH_FAILED=4, EE_LOG=6 };
+enum ee_notification {
+    EE_COMPLETE = 1, EE_DIAGNOSTIC = 2, EE_STOPPED = 3, EE_OBSERVATION = 4,
+    /* Send payload over link; answer with ee_link_sent(link, request). */
+    EE_LINK_SEND = 5,
+    /* End link. value 0: the library is done with it; 1: its stream can no
+     * longer be trusted. */
+    EE_LINK_CLOSE = 6
 };
-enum ee_notification { EE_COMPLETE = 1, EE_DIAGNOSTIC = 2, EE_STOPPED = 3, EE_OBSERVATION = 4 };
+enum ee_send_result {
+    EE_SENT = 0,
+    EE_NOT_SENT = 1,      /* the vehicle cannot have received the message */
+    EE_SEND_UNCERTAIN = 2 /* it may have: never repeated blindly */
+};
 
 typedef struct ee_bytes { const uint8_t *data; uint64_t len; } ee_bytes;
 typedef struct ee_config {
     uint32_t size;
     uint32_t version;
     ee_bytes vin;
-    ee_bytes adapter;
     ee_bytes private_scalar; /* 32-byte, big-endian P-256 private scalar */
-    ee_bytes vehicle_address; /* last EE_VEHICLE_ADDRESS payload; may be empty */
 } ee_config;
 /* Typed command parameters: 0 omitted, 1 integer/enum/bool, 2 double, 3 bytes.
  * Numeric values are already parsed/normalized by Rust. */
@@ -84,7 +91,6 @@ typedef struct ee_request {
     double latitude;
     double longitude;
     ee_bytes text;
-    uint64_t target; /* opaque fresh discovery target; zero means explicit scan */
     uint32_t command;
     uint32_t count;
     const ee_value *values;
@@ -99,10 +105,8 @@ typedef struct ee_message {
     ee_bytes payload; /* VCSEC status: protobuf-derived JSON, defaults emitted */
     ee_bytes error;
     uint32_t event;
-    int32_t rssi;
-    uint64_t target;
     uint32_t value;
-    uint32_t padding;
+    uint64_t link;
 } ee_message;
 typedef void (*ee_callback)(void *context, const ee_message *message);
 
@@ -117,6 +121,20 @@ uint32_t ee_session_stop(uint64_t handle);
  * or UI thread. After it returns, callback context may be released. A backend
  * that cannot stop intentionally blocks destruction rather than faking safety. */
 uint32_t ee_session_destroy(uint64_t handle);
+
+/* The GATT link, owned by the caller. Messages are whole: the caller frames
+ * them and splits them into blocks. Links are numbered, increasing, one at a
+ * time; calls and callbacks for another link are ignored. Never call these
+ * from a callback. Not after destroy. */
+/* A link is up: the next EE_CONNECT uses it. Call before ee_link_receive. */
+uint32_t ee_link_open(uint64_t handle, uint64_t link);
+/* The vehicle sent a message. In order, from one thread. */
+uint32_t ee_link_receive(uint64_t handle, uint64_t link, ee_bytes message);
+/* Answers EE_LINK_SEND with an ee_send_result. */
+uint32_t ee_link_sent(uint64_t handle, uint64_t link, uint64_t send,
+                      uint32_t result, ee_bytes detail);
+/* The link is gone, whoever ended it. */
+uint32_t ee_link_down(uint64_t handle, uint64_t link);
 
 #ifdef __cplusplus
 }

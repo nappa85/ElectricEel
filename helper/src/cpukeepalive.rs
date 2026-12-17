@@ -5,6 +5,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::core::Core;
+use crate::sync::lock;
 
 const ID: &str = "harbour-electric-eel-phone-key";
 const RETRY: Duration = Duration::from_secs(1);
@@ -36,11 +37,7 @@ impl CpuKeepAlive {
 
 impl Drop for CpuKeepAlive {
     fn drop(&mut self) {
-        let mut generation = self
-            .wakeup
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut generation = lock(&self.wakeup.0);
         self.quit.store(true, Ordering::SeqCst);
         *generation = generation.wrapping_add(1);
         self.wakeup.1.notify_all();
@@ -65,11 +62,7 @@ fn interval(period: i32) -> Result<Duration, String> {
 /// the connection, which a pure client does not need: its socket stays open,
 /// and with it MCE's lease.
 fn connect(address: Option<&str>) -> zbus::Result<zbus::Connection> {
-    let builder = address.map_or_else(
-        zbus::connection::Builder::system,
-        zbus::connection::Builder::address,
-    );
-    zbus::block_on(builder.method_timeout(RETRY).build())
+    zbus::block_on(crate::dbus::builder(address).method_timeout(RETRY).build())
 }
 
 fn call(connection: &zbus::Connection, method: &str) -> Result<zbus::Message, String> {
@@ -112,11 +105,7 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
     let mut released = false;
     loop {
         suspends.check();
-        let guard = core
-            .keepalive_wakeup
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = lock(&core.keepalive_wakeup.0);
         if quit.load(Ordering::SeqCst) {
             break;
         }
@@ -248,11 +237,7 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
             // Only bounds how late after a resume the sleep is logged.
             sleep_for = sleep_for.min(Duration::from_secs(5));
         }
-        let guard = core
-            .keepalive_wakeup
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = lock(&core.keepalive_wakeup.0);
         if quit.load(Ordering::SeqCst) {
             break;
         }
@@ -277,9 +262,8 @@ fn renew(core: &Core, quit: &AtomicBool, address: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dbus::PrivateBus;
     use crate::tesla_ble::fake;
-    use std::io::{BufRead, BufReader};
-    use std::process::{Command, Stdio};
     use std::sync::mpsc;
 
     struct Mce {
@@ -354,16 +338,6 @@ mod tests {
         exercise_lease(60);
     }
 
-    /// Kills and reaps the private D-Bus daemon.
-    struct Daemon(std::process::Child);
-
-    impl Drop for Daemon {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-
     /// Serves the fake MCE until dropped. A served connection only runs
     /// while a thread is inside `zbus::block_on`, so it gets one of its own.
     struct Server {
@@ -381,19 +355,9 @@ mod tests {
     }
 
     /// A private bus serving a fake MCE.
-    fn mce(period: i32) -> (Daemon, String, mpsc::Receiver<(String, String)>, Server) {
-        let child = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon installed for integration test");
-        let daemon = Daemon(child);
-        let mut address = String::new();
-        let mut daemon = daemon;
-        BufReader::new(daemon.0.stdout.take().unwrap())
-            .read_line(&mut address)
-            .unwrap();
-        let address = address.trim().to_string();
+    fn mce(period: i32) -> (PrivateBus, String, mpsc::Receiver<(String, String)>, Server) {
+        let daemon = PrivateBus::start();
+        let address = daemon.address.clone();
         let (sender, receiver) = mpsc::channel();
         let (stop, stopped) = async_channel::bounded(1);
         let (ready, serving) = mpsc::channel();
@@ -425,7 +389,7 @@ mod tests {
         (daemon, address, receiver, server)
     }
 
-    /// "Never" lets the phone sleep only once the Go session reports that
+    /// "Never" lets the phone sleep only once the radio reports that
     /// it waits for the car by address; without that (bluetoothd without
     /// `-E`) the phone would never find the car, so the lease is kept.
     #[test]

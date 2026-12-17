@@ -210,7 +210,7 @@ func TestTeardownPanicDoesNotFabricateStoppedBarrier(t *testing.T) {
 func TestTypedOperationsValidateBeforeConnecting(t *testing.T) {
 	key := make([]byte, 32)
 	key[31] = 1
-	backend, err := NewTesla("5YJ3E1EA7KF000001", "", key)
+	backend, err := NewTesla("5YJ3E1EA7KF000001", key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,9 +229,6 @@ func TestTypedOperationsValidateBeforeConnecting(t *testing.T) {
 	}
 	if result := backend.Execute(context.Background(), Request{Operation: Disconnect}); result.Status != OK {
 		t.Fatal(result)
-	}
-	if backend.bus != nil {
-		t.Fatal("validation touched BlueZ")
 	}
 	backend.Close()
 }

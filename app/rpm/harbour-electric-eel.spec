@@ -1,6 +1,6 @@
 Name:       harbour-electric-eel
 Summary:    Control your Tesla over Bluetooth
-Version:    0.5.5
+Version:    0.6.0
 Release:    1
 License:    ASL 2.0
 URL:        https://github.com/nappa85/ElectricEel
@@ -56,6 +56,9 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Dec 18 2026 Marco Napetti <marco.napetti@proton.me> - 0.6.0-1
+- Fix the phone key staying off after a reboot when ElectricEel was started before the phone was unlocked: it now asks for key storage access after the unlock and starts by itself
+- Bluetooth handling rewritten in Rust: connections to the car are opened, checked and closed by the same code that runs the phone key
 * Thu Dec 17 2026 Marco Napetti <marco.napetti@proton.me> - 0.5.5-1
 - Fix the car not unlocking on arrival after its signal had come and gone for a while: dropped connections no longer delay the next one by up to a minute
 - Stop trying to connect when the car's signal is already gone

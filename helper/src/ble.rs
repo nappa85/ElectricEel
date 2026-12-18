@@ -26,6 +26,12 @@ enum Radio {
     None,
 }
 
+/// Builds a session's radio: tests put the fake bluetoothd behind it.
+#[cfg(all(test, feature = "runtime"))]
+pub(crate) type MakeRadio = Arc<
+    dyn Fn(Arc<tesla_ble::Session>, &str, Option<BtAddress>) -> crate::bluez::Radio + Send + Sync,
+>;
+
 impl Session {
     /// Does not touch Bluetooth yet.
     pub(crate) fn new(
@@ -51,6 +57,34 @@ impl Session {
         #[cfg(test)]
         let radio = if scripted { Radio::Scripted } else { radio };
         Ok(Self { radio, protocol })
+    }
+
+    /// A session over the library given, with the radio `make` builds.
+    #[cfg(all(test, feature = "runtime"))]
+    pub(crate) fn with_radio(
+        library: Arc<Library>,
+        vin: &str,
+        private_scalar: &[u8; 32],
+        saved: Option<BtAddress>,
+        make: &MakeRadio,
+    ) -> Result<Self, Error> {
+        let protocol = Arc::new(tesla_ble::Session::new(library, vin, private_scalar)?);
+        let radio = Radio::Bluez(Box::new(make(Arc::clone(&protocol), vin, saved)));
+        Ok(Self { radio, protocol })
+    }
+
+    #[cfg(all(test, feature = "runtime"))]
+    pub(crate) fn bluez(&self) -> Option<&crate::bluez::Radio> {
+        match &self.radio {
+            Radio::Bluez(radio) => Some(radio),
+            Radio::Scripted => None,
+        }
+    }
+
+    /// Links the radio reported lost (`ObservationKind::Disconnected`).
+    #[cfg(test)]
+    pub(crate) fn link_losses(&self) -> u64 {
+        self.protocol.link_losses()
     }
 
     pub(crate) async fn execute(

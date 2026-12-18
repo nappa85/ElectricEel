@@ -10,6 +10,7 @@
 #![cfg_attr(not(feature = "app-entry"), allow(dead_code))]
 
 mod ble;
+mod clock;
 pub mod commands;
 pub mod config;
 pub mod core;

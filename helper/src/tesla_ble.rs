@@ -567,6 +567,8 @@ pub struct Session {
     admission: Mutex<()>,
     event_wait: async_channel::Receiver<()>,
     link_events: async_channel::Receiver<LinkEvent>,
+    #[cfg(test)]
+    link_losses: AtomicU64,
 }
 
 impl Session {
@@ -628,6 +630,8 @@ impl Session {
             admission: Mutex::new(()),
             event_wait,
             link_events,
+            #[cfg(test)]
+            link_losses: AtomicU64::new(0),
         })
     }
 
@@ -795,7 +799,16 @@ impl Session {
 
     /// Reports what the radio saw, in order with the library's reports.
     pub(crate) fn observe(&self, observation: Observation) {
+        #[cfg(test)]
+        if observation.kind == ObservationKind::Disconnected {
+            self.link_losses.fetch_add(1, Ordering::SeqCst);
+        }
         self.state.push(observation);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn link_losses(&self) -> u64 {
+        self.link_losses.load(Ordering::SeqCst)
     }
 
     /// A link to the car is up; `Connect` then uses it.
@@ -913,13 +926,14 @@ pub(crate) mod fake {
         Arc, Bytes, Callback, CallbackKind, CallbackState, Config, Library, Message, Observation,
         Request,
     };
-    use std::collections::HashMap;
+    use std::collections::{HashMap, VecDeque};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{LazyLock, Mutex};
     use std::time::Duration;
 
     /// Operation codes from `tesla_ble.h`.
     pub(crate) const CONNECT: u32 = 1;
+    pub(crate) const BODY_CONTROLLER_STATE: u32 = 3;
     pub(crate) const WATCH_START: u32 = 6;
     pub(crate) const WATCH_STOP: u32 = 7;
     pub(crate) const PASSIVE_ENTRY: u32 = 8;
@@ -927,6 +941,8 @@ pub(crate) mod fake {
     /// Status codes.
     pub(crate) const FAILED: u32 = 5;
     pub(crate) const CANCELLED: u32 = 6;
+    pub(crate) const TIMED_OUT: u32 = 7;
+    pub(crate) const UNCERTAIN: u32 = 9;
     pub(crate) const NOT_CONNECTED: u32 = 10;
     pub(crate) const BLUETOOTH_OFF: u32 = 11;
 
@@ -938,6 +954,17 @@ pub(crate) mod fake {
         pub(crate) hold: Vec<u32>,
         /// Time `ee_session_destroy` spends in backend teardown.
         pub(crate) destroy_delay: Duration,
+        /// Outcomes for the next operations of a code, used before `statuses`.
+        pub(crate) planned: HashMap<u32, VecDeque<Planned>>,
+    }
+
+    /// One operation's outcome.
+    #[derive(Clone, Debug)]
+    pub(crate) struct Planned {
+        pub(crate) status: u32,
+        pub(crate) error: String,
+        /// Before completing, ask to close the latest link, as unusable or not.
+        pub(crate) close: Option<bool>,
     }
 
     struct Live {
@@ -946,6 +973,8 @@ pub(crate) mod fake {
         vin: String,
         stopped: bool,
         held: Vec<u64>,
+        /// The latest link opened.
+        link: u64,
     }
 
     static SCRIPTS: LazyLock<Mutex<HashMap<String, Script>>> =
@@ -970,6 +999,15 @@ pub(crate) mod fake {
             .unwrap_or_default()
     }
 
+    /// Planned outcomes not used yet, for this VIN.
+    pub(crate) fn unplanned(vin: &str) -> usize {
+        SCRIPTS
+            .lock()
+            .unwrap()
+            .get(vin)
+            .map_or(0, |script| script.planned.values().map(VecDeque::len).sum())
+    }
+
     /// Number of held (not yet completed) operations for this VIN.
     pub(crate) fn held(vin: &str) -> usize {
         LIVE.lock()
@@ -987,7 +1025,7 @@ pub(crate) mod fake {
             cancel,
             stop,
             destroy,
-            link_open: no_link,
+            link_open,
             link_receive: no_receive,
             link_sent: no_sent,
             link_down: no_link,
@@ -995,7 +1033,13 @@ pub(crate) mod fake {
         })
     }
 
-    // Radio operations are scripted, so there is never a link.
+    // Messages are not exchanged: operations complete as scripted.
+    unsafe extern "C" fn link_open(handle: u64, link: u64) -> u32 {
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&handle) {
+            live.link = link;
+        }
+        0
+    }
     unsafe extern "C" fn no_link(_: u64, _: u64) -> u32 {
         0
     }
@@ -1159,6 +1203,7 @@ pub(crate) mod fake {
                 vin: String::from_utf8_lossy(vin).into_owned(),
                 stopped: false,
                 held: Vec::new(),
+                link: 0,
             },
         );
         // SAFETY: caller-owned output slot.
@@ -1180,6 +1225,26 @@ pub(crate) mod fake {
             .entry(vin.clone())
             .or_default()
             .push(request.operation);
+        let planned = SCRIPTS
+            .lock()
+            .unwrap()
+            .get_mut(&vin)
+            .and_then(|script| script.planned.get_mut(&request.operation)?.pop_front());
+        if let Some(planned) = planned {
+            if let Some(unusable) = planned.close {
+                let link = LIVE
+                    .lock()
+                    .unwrap()
+                    .get(&handle)
+                    .map_or(0, |live| live.link);
+                let mut close = message(CallbackKind::LinkClose, handle);
+                close.link = link;
+                close.value = u32::from(unusable);
+                deliver(handle, &close);
+            }
+            complete(handle, request.id, planned.status, &planned.error);
+            return 0;
+        }
         let script = SCRIPTS
             .lock()
             .unwrap()

@@ -13,6 +13,7 @@ use super::fake::{Answer, FakeBluez, ADDRESS, CAR, VIN};
 use super::link::{Link, Protocol};
 use super::radio::Radio;
 use super::watcher::{device_address, Pacing, Resumer, Setup, Watcher};
+use crate::clock::Clock;
 use crate::framing::{frame, Reassembly};
 use crate::tesla_ble::{
     self, fake as scripted, Domain, LinkEvent, Observation, ObservationKind, Operation, Outcome,
@@ -599,6 +600,7 @@ impl Watched {
             connected_before: options.connected_before,
             report: Arc::new(move |observation| sink.lock().unwrap().push(observation)),
             pacing: options.pacing,
+            clock: Clock::Real,
             stop: stopped,
         };
         Ok(Self {
@@ -816,6 +818,28 @@ fn a_link_nobody_takes_is_held_and_refreshed() {
     let reported = watched.cars().len();
     assert!((5..=14).contains(&reported), "reported {reported} times");
     assert_eq!(fake.calls("ConnectDevice"), 1);
+}
+
+/// Its `Connected` signal comes before the request's reply (130-380 ms in
+/// field logs). Reported on both, a connection made in between that failed
+/// got its target back from the second (radio model replay).
+#[test]
+fn a_link_that_comes_up_is_reported_once() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.hold_refresh = Duration::from_secs(3600);
+    let watched = Watched::start(&bus, options);
+    fake.wait_calls("ConnectDevice", 1);
+    fake.link_comes_up();
+    eventually("link", || watched.linked());
+    fake.attempts_succeed();
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(watched.cars().len(), 1);
+    // Held: it drops, and the watcher asks for the next one.
+    fake.car_leaves();
+    fake.wait_calls("ConnectDevice", 2);
 }
 
 #[test]
@@ -1061,7 +1085,14 @@ impl Session {
         let protocol = Arc::new(tesla_ble::Session::new(library, vin, &scalar).unwrap());
         let address = Some(fake.address.clone());
         // The car's beacon is that of `VIN`, whatever the session's.
-        let radio = Radio::at(Arc::clone(&protocol), VIN, None, address, Pacing::default());
+        let radio = Radio::at(
+            Arc::clone(&protocol),
+            VIN,
+            None,
+            address,
+            Pacing::default(),
+            Clock::Real,
+        );
         Self {
             radio,
             protocol,
@@ -1207,6 +1238,30 @@ fn stopping_ends_a_connect_in_progress() {
     ));
 }
 
+/// Pausing the watcher abandons its request, and bluetoothd turns the next
+/// ones down until it gives up on it: a connection that cannot succeed must
+/// not pause it (radio model replay).
+#[test]
+fn a_connection_to_a_gone_link_leaves_the_watchers_request_alone() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let session = Session::new(&fake, scripted::library(), "5YJ3E1EA0PF499973");
+    session.ok(Operation::WatchStart);
+    fake.wait_calls("ConnectDevice", 1);
+    fake.car_arrives();
+    let target = session.observed(ObservationKind::Advertisement).target;
+    fake.car_leaves();
+    fake.wait_calls("ConnectDevice", 2);
+    let outcome = session.run(Operation::ConnectTarget {
+        domain: Domain::Vcsec,
+        target,
+    });
+    assert_eq!(outcome.status, Status::NotConnected);
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(fake.calls("ConnectDevice"), 2, "the request was abandoned");
+    assert_eq!(fake.waiting(), 1);
+}
+
 /// Go's request to end a link is handled by the link's thread, later than the
 /// operation that gave up on it returns: the next one must not use that link.
 #[test]
@@ -1285,7 +1340,7 @@ fn a_bus_that_does_not_answer_is_not_waited_for_forever() {
     let vin = "5YJ3E1EA0PF499983";
     let protocol = Arc::new(tesla_ble::Session::new(scripted::library(), vin, &scalar).unwrap());
     let address = Some(format!("unix:path={}", path.display()));
-    let radio = Radio::at(protocol, vin, None, address, Pacing::default());
+    let radio = Radio::at(protocol, vin, None, address, Pacing::default(), Clock::Real);
     let short = Duration::from_millis(200);
     let started = Instant::now();
     let outcome = block_on(radio.execute(Operation::WatchStart, short)).unwrap();

@@ -26,6 +26,8 @@ mod watcher;
 #[cfg(test)]
 mod fake;
 #[cfg(test)]
+mod replay_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use radio::Radio;

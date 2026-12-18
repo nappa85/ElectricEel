@@ -182,13 +182,24 @@ impl FakeBluez {
 
     /// The car comes into range: waiting attempts connect.
     pub(super) fn car_arrives(&self) {
-        let waiting = {
+        self.link_comes_up();
+        self.attempts_succeed();
+    }
+
+    /// The link to the car is up, signalled, while the attempts that made it
+    /// are not answered yet.
+    pub(super) fn link_comes_up(&self) {
+        {
             let mut state = self.state();
             state.connected = true;
             state.car_known = true;
-            std::mem::take(&mut state.waiting)
-        };
+        }
         self.changed(CAR, DEVICE, &[("Connected", true.into())]);
+    }
+
+    /// Waiting attempts succeed.
+    pub(super) fn attempts_succeed(&self) {
+        let waiting = std::mem::take(&mut self.state().waiting);
         for call in waiting {
             block_on(connected(&self.connection, &call));
         }
@@ -204,6 +215,24 @@ impl FakeBluez {
             )
             .unwrap();
         }
+    }
+
+    /// The latest waiting attempt ends with `error`; earlier ones go on.
+    pub(super) fn latest_attempt_ends(&self, error: &str) {
+        let Some(call) = self.state().waiting.pop() else {
+            return;
+        };
+        block_on(
+            self.connection
+                .reply_error(&call.header(), error, &("ended",)),
+        )
+        .unwrap();
+    }
+
+    /// Connection requests waiting for the car, answered or abandoned by
+    /// their caller.
+    pub(super) fn waiting(&self) -> usize {
+        self.state().waiting.len()
     }
 
     /// The link drops.

@@ -120,12 +120,24 @@ impl<T: Moment> Proximity<T> {
         false
     }
     pub fn can_connect(&self, now: T) -> bool {
-        self.near
-            && self.target != 0
+        self.near && self.fresh_target(now) && self.retry_due(now)
+    }
+    /// The car was heard lately enough to connect to what was heard.
+    pub fn fresh_target(&self, now: T) -> bool {
+        self.target != 0
             && self
                 .target_at
                 .is_some_and(|seen| now.duration_since(seen) <= Duration::from_secs(4))
-            && self.retry_at.is_none_or(|deadline| now >= deadline)
+    }
+    pub fn retry_due(&self, now: T) -> bool {
+        self.retry_at.is_none_or(|deadline| now >= deadline)
+    }
+    /// For the model replay, which moves deadlines.
+    #[cfg(test)]
+    pub(crate) fn set_last_seen(&mut self, at: T) {
+        if self.last_seen.is_some() {
+            self.last_seen = Some(at);
+        }
     }
     /// A connection lost because the link dropped: retry on the next target,
     /// [`LINK_DROP_RETRY`] from now at the earliest, without growing the backoff. At the edge of range
@@ -139,6 +151,13 @@ impl<T: Moment> Proximity<T> {
         self.target_at = None;
         self.backoff = self.backoff.max(LINK_DROP_RETRY);
         self.retry_at = Some(now + LINK_DROP_RETRY);
+    }
+    /// The link the key was connected over is gone: what was heard before it
+    /// is of no use for the next one, which the watcher reports. Retrying on
+    /// it would pause the watcher just as it asks for the next link.
+    pub fn link_lost(&mut self) {
+        self.target = 0;
+        self.target_at = None;
     }
     /// A connection that failed for any other reason (e.g. the car refused
     /// the key): retries back off.
@@ -187,6 +206,24 @@ impl<T: Moment> RetryAwake<T> {
         }
         let since = *self.since.get_or_insert(now);
         now.duration_since(since) < RETRY_AWAKE_CAP
+    }
+
+    /// As the model names it: "off" (no episode), "on" or "spent".
+    #[cfg(test)]
+    pub(crate) fn episode(&self, now: T) -> &'static str {
+        match self.since {
+            None => "off",
+            Some(since) if now.duration_since(since) < RETRY_AWAKE_CAP => "on",
+            Some(_) => "spent",
+        }
+    }
+
+    /// Moves the start of the episode, if one runs.
+    #[cfg(test)]
+    pub(crate) fn set_since(&mut self, at: T) {
+        if self.since.is_some() {
+            self.since = Some(at);
+        }
     }
 }
 

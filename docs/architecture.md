@@ -70,7 +70,8 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   periodic status, inside inference and NFC enrollment polling. Its controller
   and logging/idle maintenance run independently of the UI executor; the
   presence controller wakes on observations and stops, with a one-second tick
-  for its time-based transitions.
+  for its time-based transitions; a status poll that finds the key
+  disconnected is followed by a reconnection at once.
 - **Radio** (`helper/src/bluez`, Rust): finds the car, keeps the GATT link and
   carries messages over it; see [Bluetooth transport](#bluetooth-transport).
   `ble.rs` puts it and the protocol library together as one session.
@@ -242,8 +243,10 @@ car in one of two ways:
   refusing the key, for example) back off up to 60 s. Counting dropped links
   had the retry most of a minute away when the driver reached the car (field
   test, 0.5.4). Retrying without a new link would only cancel the pending
-  connection; one such attempt remains possible when a link drops before
-  presence takes it.
+  connection: a lost link takes its target with it, and a connect checks
+  that a reported link is still up before it pauses the watcher. A link is
+  reported once when it comes up, on its `Connected` signal, which comes
+  before the reply to the pending request.
   The radio reports whether `ConnectDevice` is available and the car's address
   after a connection (saved by `Core` in `config.json`, cleared with the VIN).
   With `ConnectDevice` and a known address no scan is ever started.

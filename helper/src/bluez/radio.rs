@@ -11,6 +11,7 @@ use super::context::{Canceller, Context, Token};
 use super::error::Error;
 use super::link::{Link, Protocol};
 use super::watcher::{Pacing, Reporter, Resumer, Setup, Watcher};
+use crate::clock::Clock;
 use crate::ids::BtAddress;
 use crate::sync::lock;
 use crate::tesla_ble::{self, Domain, Observation, ObservationKind, Operation, Outcome, Status};
@@ -28,15 +29,27 @@ pub(crate) struct Radio {
     /// Where `BlueZ` is, for tests.
     address: Option<String>,
     pacing: Pacing,
+    clock: Clock,
+    /// Reaches the current watcher without the state's lock.
+    resumer: Resumer,
+    /// The latest link's id and whether its task runs, while it is kept:
+    /// the model replay reads it without taking the state's lock, which
+    /// would refuse the operation that comes meanwhile.
+    #[cfg(test)]
+    link_shadow: LinkShadow,
 }
+
+#[cfg(test)]
+type LinkShadow = Arc<Mutex<(u64, Option<Arc<std::sync::atomic::AtomicBool>>)>>;
 
 #[derive(Default)]
 struct State {
     // Dropped in this order: the link and the watcher use the bus.
     link: Option<Link>,
     watcher: Option<Watcher>,
-    resumer: Resumer,
     bus: Option<Arc<Bus>>,
+    #[cfg(test)]
+    link_shadow: LinkShadow,
     links: u64,
     /// This process connected to the car, so it can be waited for with
     /// `Device1.Connect` too.
@@ -59,7 +72,7 @@ impl Radio {
         vin: &str,
         saved: Option<BtAddress>,
     ) -> Self {
-        Self::at(protocol, vin, saved, None, Pacing::default())
+        Self::at(protocol, vin, saved, None, Pacing::default(), Clock::Real)
     }
 
     pub(crate) fn at(
@@ -68,8 +81,11 @@ impl Radio {
         saved: Option<BtAddress>,
         address: Option<String>,
         pacing: Pacing,
+        clock: Clock,
     ) -> Self {
         let (stop, stopped) = Canceller::new();
+        #[cfg(test)]
+        let link_shadow = LinkShadow::default();
         Self {
             protocol,
             beacon: adapter::beacon_name(vin),
@@ -78,10 +94,16 @@ impl Radio {
             operation: Mutex::new(None),
             state: async_lock::Mutex::new(State {
                 saved,
+                #[cfg(test)]
+                link_shadow: Arc::clone(&link_shadow),
                 ..State::default()
             }),
             address,
             pacing,
+            clock,
+            resumer: Resumer::default(),
+            #[cfg(test)]
+            link_shadow,
         }
     }
 
@@ -162,6 +184,42 @@ impl Radio {
     }
 }
 
+/// The radio's link, for the model replay.
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LinkProbe {
+    /// As the model names it: "none", "up" (its task runs) or "ended" (its
+    /// task is done, and it was not closed yet).
+    pub(crate) link: &'static str,
+    /// The Go library asked to close the latest link.
+    pub(crate) closed: bool,
+}
+
+#[cfg(test)]
+impl Radio {
+    pub(crate) fn link_probe(&self) -> LinkProbe {
+        let (id, up) = &*lock(&self.link_shadow);
+        let link = match up {
+            None => "none",
+            Some(up) if up.load(std::sync::atomic::Ordering::SeqCst) => "up",
+            Some(_) => "ended",
+        };
+        let closed = *id > 0 && self.protocol.link_closed(*id);
+        LinkProbe { link, closed }
+    }
+
+    /// `None` without a watcher.
+    pub(crate) fn watcher_probe(&self) -> Option<super::watcher::Probe> {
+        futures_lite::future::block_on(self.resumer.probe())
+    }
+
+    /// Ends the watcher's wait in progress (`Command::Expire`). False without
+    /// a watcher.
+    pub(crate) fn expire_watcher(&self) -> bool {
+        self.resumer.expire()
+    }
+}
+
 impl State {
     async fn bus(&mut self, radio: &Radio, context: &Context) -> Result<Arc<Bus>, Error> {
         if let Some(bus) = self.bus.as_ref().filter(|bus| !bus.is_closed()) {
@@ -189,13 +247,14 @@ impl State {
             connected_before: self.connected_before,
             report,
             pacing: radio.pacing,
+            clock: radio.clock,
             stop: radio.stopped.clone(),
         };
         let watcher = Watcher::start(context, setup).await?;
-        self.resumer.follow(&watcher);
+        radio.resumer.follow(&watcher);
         if self.link.as_ref().is_none_or(Link::is_ending) {
             // It ended before it could tell this watcher.
-            self.resumer.resume();
+            radio.resumer.resume();
         }
         self.watcher = Some(watcher);
         Ok(())
@@ -211,6 +270,10 @@ impl State {
     async fn end_link(&mut self) {
         if let Some(link) = self.link.take() {
             link.close().await;
+            #[cfg(test)]
+            {
+                lock(&self.link_shadow).1 = None;
+            }
         }
     }
 
@@ -238,6 +301,20 @@ impl State {
             if self.watcher.is_some() && target.is_none() {
                 let error = Error::Other("no fresh advertisement target".into());
                 return Ok(error.outcome());
+            }
+            // The link the watcher reported is gone: pausing the watcher would
+            // only abandon the request it made for the next one, and
+            // bluetoothd turns the requests after an abandoned one down until
+            // it gives up on it. The watcher reports the link when it is back.
+            if let Some(target) = target.as_ref().filter(|target| target.linked) {
+                let bus = match self.bus(radio, context).await {
+                    Ok(bus) => bus,
+                    Err(error) => return Ok(error.outcome()),
+                };
+                if bus.connected(context, &target.path).await != Ok(true) {
+                    super::log!("connect: the reported link is gone; the watcher goes on");
+                    return Ok(Error::LinkLost.outcome());
+                }
             }
             if let Err(error) = self.open_link(radio, context, target).await {
                 return Ok(error.outcome());
@@ -273,7 +350,7 @@ impl State {
         let established = match connect::connect(&bus, context, &radio.beacon, target).await {
             Ok(established) => established,
             Err(error) => {
-                self.resumer.resume();
+                radio.resumer.resume();
                 return Err(error);
             }
         };
@@ -291,16 +368,22 @@ impl State {
             established,
             protocol,
             requests,
-            self.resumer.clone(),
+            radio.resumer.clone(),
             radio.stopped.clone(),
         );
         match link {
-            Ok(link) => self.link = Some(link),
+            Ok(link) => {
+                #[cfg(test)]
+                {
+                    *lock(&self.link_shadow) = (id, Some(link.up_flag()));
+                }
+                self.link = Some(link);
+            }
             Err(error) => {
                 radio.protocol.link_down(id);
                 connect::abort(&bus, &device).await;
                 connect::remove_rules(&bus, &rules).await;
-                self.resumer.resume();
+                radio.resumer.resume();
                 return Err(error);
             }
         }

@@ -6,7 +6,8 @@ name: CI
 #   Rust : cargo fmt --check, clippy -D warnings (all targets AND the shipped
 #          `app-entry` feature set), cargo test, committed C header in sync
 #   Kani : bounded model-checking proofs of the Rust core (docs/verification.md)
-#   Quint: bounded model check of the phone-key lifecycle (docs/verification.md)
+#   Quint: bounded model checks of the phone-key lifecycle and the radio
+#          (docs/verification.md)
 #   Miri : the unit tests under Miri, for undefined behaviour (docs/verification.md)
 #   FFI  : host-built Go libteslable.so + ignored Rust<->Go integration tests
 #          (the radio against a fake BlueZ on a private D-Bus daemon)
@@ -108,7 +109,7 @@ jobs:
           -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
 
   quint:
-    name: Phone-key lifecycle model (Quint)
+    name: Phone-key lifecycle and radio models (Quint)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -119,15 +120,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Typecheck (version pinned here and in docs/verification.md)
-        run: $QUINT typecheck phone_key_lifecycle.qnt
+        run: |
+          $QUINT typecheck phone_key_lifecycle.qnt
+          $QUINT typecheck radio.qnt
       - name: Every property, for every interleaving of up to 10 steps
         run: JAVA_HOME="$JAVA_HOME_21_X64" $QUINT verify phone_key_lifecycle.qnt --invariant=safety --max-steps=10
-      - name: Committed replay traces match the model
-        # The Rust job replays these against the code (core/replay_tests.rs).
+      - name: Radio, every property, for every interleaving of up to 10 steps
+        # sleepHasWaker is left out: it does not hold yet (docs/verification.md).
+        run: JAVA_HOME="$JAVA_HOME_21_X64" $QUINT verify radio.qnt --invariant=safety --max-steps=10
+      - name: Committed replay traces match the models
+        # The Rust job replays these against the code (core/replay_tests.rs,
+        # bluez/replay_tests.rs).
         run: |
           ./generate-traces.sh
-          git status --porcelain -- traces
-          test -z "$(git status --porcelain -- traces)"
+          git status --porcelain -- traces radio-traces
+          test -z "$(git status --porcelain -- traces radio-traces)"
 
   ffi:
     name: Rust/Go FFI integration (host libteslable.so, C smoke)

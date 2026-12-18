@@ -170,6 +170,12 @@ impl Link {
         !self.is_ending() && !self.protocol.closed(self.id)
     }
 
+    /// Set while the link's task runs.
+    #[cfg(test)]
+    pub(crate) fn up_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.up)
+    }
+
     /// Whether the link's task is done with it, apart from cleaning up.
     pub(crate) fn is_ending(&self) -> bool {
         !self.up.load(Ordering::SeqCst)

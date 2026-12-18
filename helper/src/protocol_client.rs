@@ -4,9 +4,10 @@ use crate::keys::PrivateKey;
 use crate::sync::lock;
 use crate::{
     ble::Session,
+    clock::Clock,
     commands::Command,
     ids::{BtAddress, Vin},
-    phone_key::{PresenceEvent, Proximity},
+    phone_key::{PresenceEvent, Proximity, RetryAwake},
     tesla_ble::{self, Domain, ObservationKind, Operation, Status, Value},
 };
 use serde::Deserialize;
@@ -164,7 +165,12 @@ struct Inner {
     mode: AtomicBool,
     cancelled: AtomicBool,
     connected: AtomicBool,
+    /// The presence controller's time, and its state that depends on it.
+    clock: Clock,
     proximity: Mutex<Proximity>,
+    keep_awake: Mutex<RetryAwake>,
+    /// The last status poll while connected.
+    status_at: Mutex<Option<Instant>>,
     last_command: Mutex<Option<Instant>>,
     events: Mutex<VecDeque<SessionEvent>>,
     terminal: Mutex<Option<SessionEvent>>,
@@ -176,6 +182,8 @@ struct Inner {
     /// Wakes the presence controller so a stop does not wait for its tick.
     controller_wake: async_channel::Sender<()>,
     controller_wait: async_channel::Receiver<()>,
+    #[cfg(all(test, feature = "runtime"))]
+    make_radio: Option<crate::ble::MakeRadio>,
 }
 
 impl Inner {
@@ -227,7 +235,10 @@ impl ProtocolClient {
                 mode: AtomicBool::new(false),
                 cancelled: AtomicBool::new(false),
                 connected: AtomicBool::new(false),
+                clock: Clock::Real,
                 proximity: Mutex::new(Proximity::default()),
+                keep_awake: Mutex::new(RetryAwake::default()),
+                status_at: Mutex::new(None),
                 last_command: Mutex::new(None),
                 events: Mutex::new(VecDeque::new()),
                 terminal: Mutex::new(None),
@@ -237,6 +248,8 @@ impl ProtocolClient {
                 maintenance_wait,
                 controller_wake,
                 controller_wait,
+                #[cfg(all(test, feature = "runtime"))]
+                make_radio: None,
             }),
             controller: Mutex::new(None),
             maintenance: Mutex::new(None),
@@ -306,8 +319,14 @@ impl ProtocolClient {
             (Some(saved), Some(address)) if saved == vin => Some(address),
             _ => None,
         };
-        let session =
-            Arc::new(Session::new(library, vin.as_str(), &scalar, address).map_err(failure)?);
+        #[cfg(all(test, feature = "runtime"))]
+        let session = match &self.inner.make_radio {
+            Some(make) => Session::with_radio(library, vin.as_str(), &scalar, address, make),
+            None => Session::new(library, vin.as_str(), &scalar, address),
+        };
+        #[cfg(not(all(test, feature = "runtime")))]
+        let session = Session::new(library, vin.as_str(), &scalar, address);
+        let session = Arc::new(session.map_err(failure)?);
         *lock(&self.inner.session) = Some((vin, key.clone(), Arc::clone(&session)));
         self.inner.connected.store(false, Ordering::SeqCst);
         // The old session's report says nothing about this one. Not reset in
@@ -518,7 +537,7 @@ impl ProtocolClient {
         let session = self.ensure(vin, key)?;
         if self.inner.mode.load(Ordering::SeqCst)
             && !self.inner.connected.load(Ordering::SeqCst)
-            && !lock(&self.inner.proximity).can_connect(Instant::now())
+            && !lock(&self.inner.proximity).can_connect(self.inner.clock.now())
         {
             return Err(failure(
                 "vehicle not nearby; wait for phone key to connect and retry",
@@ -716,11 +735,15 @@ fn controller(
     connect: Duration,
     command: Duration,
 ) {
+    let clock = inner.clock;
+    // The key was found disconnected after this pass's connection step: the
+    // next pass reconnects at once, not a tick later.
+    let mut again = false;
     let mut connected_at = None;
-    let mut status_at = None;
     let mut present = false;
     let mut inside = false;
-    let mut retry_awake = crate::phone_key::RetryAwake::default();
+    *lock(&inner.status_at) = None;
+    *lock(&inner.keep_awake) = RetryAwake::default();
     while inner.mode.load(Ordering::SeqCst)
         && !inner.cancelled.load(Ordering::SeqCst)
         && generation == inner.generation.load(Ordering::SeqCst)
@@ -747,15 +770,16 @@ fn controller(
                 ObservationKind::Advertisement => {
                     let mut proximity = lock(&inner.proximity);
                     let was_near = proximity.near;
-                    proximity.advertisement(Instant::now(), event.target, event.rssi);
+                    proximity.advertisement(clock.now(), event.target, event.rssi);
                     if proximity.near && !was_near {
                         crate::keylog::log("presence", &format!("near rssi={}", event.rssi));
                     }
                 }
                 ObservationKind::Disconnected => {
+                    lock(&inner.proximity).link_lost();
                     inner.connected.store(false, Ordering::SeqCst);
                     connected_at = None;
-                    status_at = None;
+                    *lock(&inner.status_at) = None;
                     inside = false;
                     emit(
                         inner,
@@ -795,7 +819,7 @@ fn controller(
             }
         }
         let connected = inner.connected.load(Ordering::SeqCst);
-        let now = Instant::now();
+        let now = clock.now();
         let (depart, can_connect, target) = {
             let mut proximity = lock(&inner.proximity);
             (
@@ -821,8 +845,8 @@ fn controller(
                     Ok(result) if result.status == Status::Ok => {
                         inner.connected.store(true, Ordering::SeqCst);
                         lock(&inner.proximity).connected();
-                        connected_at = Some(Instant::now());
-                        status_at = None;
+                        connected_at = Some(clock.now());
+                        *lock(&inner.status_at) = None;
                         inside = false;
                         emit(inner, vin, generation, PresenceEvent::Near, "", Status::Ok);
                     }
@@ -833,29 +857,29 @@ fn controller(
                         };
                         let mut proximity = lock(&inner.proximity);
                         if status == Status::NotConnected {
-                            proximity.link_dropped(Instant::now());
+                            proximity.link_dropped(clock.now());
                         } else {
-                            proximity.failed(Instant::now());
+                            proximity.failed(clock.now());
                         }
                         drop(proximity);
                         emit(inner, vin, generation, PresenceEvent::Error, &error, status);
                     }
                 }
             }
-            if inner.connected.load(Ordering::SeqCst)
-                && status_at.is_none_or(|at: Instant| at.elapsed() >= Duration::from_secs(15))
-            {
+            let poll_due = lock(&inner.status_at)
+                .is_none_or(|at| clock.now().duration_since(at) >= Duration::from_secs(15));
+            if inner.connected.load(Ordering::SeqCst) && poll_due {
                 match execute(session, Operation::BodyControllerState, command) {
                     Ok(result) if result.status == Status::Ok => {
                         present = user_present(&result.payload);
-                        status_at = Some(Instant::now());
+                        *lock(&inner.status_at) = Some(clock.now());
                         if connected_at.is_none() {
-                            connected_at = Some(Instant::now());
+                            connected_at = Some(clock.now());
                         }
                     }
                     result => {
                         present = false;
-                        status_at = Some(Instant::now());
+                        *lock(&inner.status_at) = Some(clock.now());
                         if let Ok(result) = result {
                             if [
                                 Status::Uncertain,
@@ -868,6 +892,7 @@ fn controller(
                                 inner.connected.store(false, Ordering::SeqCst);
                                 connected_at = None;
                                 inside = false;
+                                again = true;
                                 emit(
                                     inner,
                                     vin,
@@ -882,11 +907,12 @@ fn controller(
                 }
             }
         }
+        let status_at = *lock(&inner.status_at);
         if !inside
             && connected_at
                 .zip(status_at)
                 .is_some_and(|(connected, status)| {
-                    crate::phone_key::inside(connected, status, Instant::now(), present)
+                    crate::phone_key::inside(connected, status, clock.now(), present)
                 })
         {
             inside = true;
@@ -900,9 +926,15 @@ fn controller(
             );
         }
         let near = lock(&inner.proximity).near;
-        let awake =
-            retry_awake.wanted(Instant::now(), near, inner.connected.load(Ordering::SeqCst));
+        let awake = lock(&inner.keep_awake).wanted(
+            clock.now(),
+            near,
+            inner.connected.load(Ordering::SeqCst),
+        );
         set_retry_awake(inner, awake);
+        if std::mem::take(&mut again) {
+            continue;
+        }
         // Advertisements, link changes and stops wake the loop; the tick only
         // drives the time-based transitions (departure, retry backoff, status
         // polls), all of which have second-scale windows. Sleeping in 100 ms
@@ -912,7 +944,7 @@ fn controller(
                 let _ = inner.controller_wait.recv().await;
             }),
             async {
-                async_io::Timer::after(CONTROLLER_TICK).await;
+                clock.timer(CONTROLLER_TICK).await;
             },
         ));
     }
@@ -1090,6 +1122,77 @@ impl ProtocolClient {
         client
     }
 
+    /// Test-only: sessions use the radio `make` builds (the fake bluetoothd),
+    /// and presence runs on `clock`.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn with_radio(
+        library: Arc<tesla_ble::Library>,
+        clock: Clock,
+        make: crate::ble::MakeRadio,
+    ) -> Self {
+        let mut client = Self::with_library(library).on_clock(clock);
+        Arc::get_mut(&mut client.inner)
+            .expect("not shared yet")
+            .make_radio = Some(make);
+        client
+    }
+
+    /// Test-only: presence runs on `clock`.
+    pub(crate) fn on_clock(mut self, clock: Clock) -> Self {
+        Arc::get_mut(&mut self.inner).expect("not shared yet").clock = clock;
+        self
+    }
+
+    pub(crate) fn session_for_test(&self) -> Option<Arc<Session>> {
+        self.inner.current()
+    }
+
+    /// Presence as the radio model sees it.
+    pub(crate) fn presence_probe(&self) -> PresenceProbe {
+        let now = self.inner.clock.now();
+        let proximity = lock(&self.inner.proximity);
+        PresenceProbe {
+            connected: self.inner.connected.load(Ordering::SeqCst),
+            near: proximity.near,
+            fresh_target: proximity.fresh_target(now),
+            retry_due: proximity.retry_due(now),
+            episode: lock(&self.inner.keep_awake).episode(now),
+            connects_by_address: self.connects_by_address(),
+            retry_awake: self.retry_awake(),
+        }
+    }
+
+    /// Makes `deadline` pass, on a frozen clock, and wakes the controller.
+    pub(crate) fn expire_for_test(&self, deadline: Deadline) {
+        let now = self.inner.clock.now();
+        let long_ago = now
+            .checked_sub(Duration::from_hours(1))
+            .expect("a frozen clock starts a day ahead");
+        match deadline {
+            Deadline::Target => {
+                let mut proximity = lock(&self.inner.proximity);
+                if proximity.target_at.is_some() {
+                    proximity.target_at = Some(long_ago);
+                }
+            }
+            Deadline::Retry => {
+                let mut proximity = lock(&self.inner.proximity);
+                if proximity.retry_at.is_some() {
+                    proximity.retry_at = Some(now);
+                }
+            }
+            Deadline::Departure => lock(&self.inner.proximity).set_last_seen(long_ago),
+            Deadline::KeepAwake => lock(&self.inner.keep_awake).set_since(long_ago),
+            Deadline::StatusPoll => {
+                let mut status_at = lock(&self.inner.status_at);
+                if status_at.is_some() {
+                    *status_at = Some(long_ago);
+                }
+            }
+        }
+        self.inner.wake_controller();
+    }
+
     /// Test-only: publish a phone-key event as the controller would.
     pub(crate) fn emit_for_test(
         &self,
@@ -1144,6 +1247,37 @@ impl ProtocolClient {
             .as_ref()
             .map_or(0, |event| event.generation)
     }
+}
+
+/// The presence controller's state, for the radio model replay.
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub(crate) struct PresenceProbe {
+    pub connected: bool,
+    pub near: bool,
+    pub fresh_target: bool,
+    pub retry_due: bool,
+    /// `RetryAwake`: "off", "on" or "spent".
+    pub episode: &'static str,
+    pub connects_by_address: bool,
+    pub retry_awake: bool,
+}
+
+/// A deadline of the presence controller.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Deadline {
+    /// The target is too old to connect to.
+    Target,
+    /// The connection retry is due.
+    Retry,
+    /// The car was not heard for 15 s.
+    Departure,
+    /// `RetryAwake`'s cap ran out.
+    KeepAwake,
+    /// The next status poll is due.
+    StatusPoll,
 }
 
 #[cfg(test)]
@@ -1381,6 +1515,88 @@ mod tests {
         let before = attempts();
         thread::sleep(Duration::from_millis(2500));
         assert_eq!(attempts(), before, "retried without a link");
+        client.stop_presence().unwrap();
+    }
+
+    /// Connect operations submitted so far for `vin`.
+    fn connects(vin: &str) -> usize {
+        crate::tesla_ble::fake::submitted(vin)
+            .iter()
+            .filter(|operation| **operation == crate::tesla_ble::fake::CONNECT)
+            .count()
+    }
+
+    fn eventually(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !done() {
+            assert!(Instant::now() < deadline, "no {what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Retrying on what was heard before the link was lost paused the
+    /// watcher just as the link's end resumed it (radio model replay).
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn a_lost_link_takes_its_target_with_it() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499971";
+        // Frozen: the target stays fresh, and the tick never comes.
+        let client = ProtocolClient::with_library(fake::library()).on_clock(Clock::frozen());
+        fake::script(text, fake::Script::default());
+        client
+            .start_presence(crate::ids::vin(text), &PrivateKey::generate(), 1, 1)
+            .unwrap();
+        fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 7, 0);
+        eventually("connection", || client.presence_probe().connected);
+        fake::observe(
+            text,
+            fake::ObservationKind::Disconnected,
+            fake::NOT_CONNECTED,
+        );
+        eventually("loss", || !client.presence_probe().connected);
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(connects(text), 1, "retried on the lost link's target");
+        assert!(!client.presence_probe().fresh_target);
+        // The next report is connected to.
+        fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 8, 0);
+        eventually("reconnection", || connects(text) == 2);
+        client.stop_presence().unwrap();
+    }
+
+    /// The reconnection waited for the next tick, a timer that stops in
+    /// suspend (radio model replay).
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn a_failed_status_poll_is_followed_by_a_reconnection_at_once() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499972";
+        let client = ProtocolClient::with_library(fake::library()).on_clock(Clock::frozen());
+        let timed_out = fake::Planned {
+            status: fake::TIMED_OUT,
+            error: "no answer".into(),
+            close: None,
+        };
+        fake::script(
+            text,
+            fake::Script {
+                planned: [(fake::BODY_CONTROLLER_STATE, [timed_out].into())].into(),
+                ..fake::Script::default()
+            },
+        );
+        client
+            .start_presence(crate::ids::vin(text), &PrivateKey::generate(), 1, 1)
+            .unwrap();
+        fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 7, 0);
+        // On a frozen clock only the controller's own next pass can do it.
+        eventually("reconnection", || connects(text) == 2);
+        eventually("connection", || client.presence_probe().connected);
         client.stop_presence().unwrap();
     }
 

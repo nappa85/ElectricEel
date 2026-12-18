@@ -660,6 +660,7 @@ impl Task {
             } => {
                 if interface == bus::ADAPTER && path == self.adapter {
                     self.checked = None;
+                    self.adapter_changed(&properties).await;
                     return;
                 }
                 if interface != bus::DEVICE {
@@ -704,6 +705,20 @@ impl Task {
                 }
             }
         }
+    }
+
+    /// Bluetooth coming back on ends the wait after attempts it refused:
+    /// otherwise the next one could be up to `Pacing::max_retry` away.
+    async fn adapter_changed(&mut self, properties: &Properties) {
+        if self.paused
+            || as_bool(properties, "Powered") != Some(true)
+            || !matches!(self.pending, Pending::Waiting(_))
+        {
+            return;
+        }
+        log!("watcher adapter powered on: pending connect again");
+        self.reset_failures();
+        self.attempt().await;
     }
 
     fn read_rssi(&self, path: String) -> Boxed<Option<i16>> {
@@ -933,6 +948,14 @@ impl Task {
             // the phone when the car comes.
             self.reset_failures();
             self.attempt().await;
+            return;
+        }
+        if error.is_bluetooth_off() || error.is("org.bluez.Error.NotReady") {
+            // Bluetooth is off, not the car away: no step towards discovery.
+            // The adapter's Powered signal ends the wait; the timer is a
+            // fallback should the signal be missed.
+            self.pending = Pending::Waiting(self.clock.timer(self.retry));
+            self.retry = (self.retry * 2).min(self.pacing.max_retry);
             return;
         }
         self.fast_failures += 1;

@@ -876,6 +876,28 @@ fn an_attempt_the_kernel_gave_up_is_reissued_at_once() {
     fake.wait_calls("ConnectDevice", 4);
 }
 
+/// Field log: with Bluetooth switched back on the next attempt was 11-15 s
+/// away, the wait doubling while it was off.
+#[test]
+fn bluetooth_coming_back_on_brings_the_next_attempt_at_once() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.retry = Duration::from_secs(3600);
+    // A refusal while off must not count towards discovery.
+    options.pacing.max_fast_address = 1;
+    let _watched = Watched::start(&bus, options);
+    fake.wait_calls("ConnectDevice", 1);
+    fake.state().powered = false;
+    fake.attempts_end("org.bluez.Error.NotReady");
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(fake.calls("ConnectDevice"), 1, "an attempt while off");
+    fake.powers_on();
+    fake.wait_calls("ConnectDevice", 2);
+    assert!(!fake.state().discovering);
+}
+
 #[test]
 fn attempts_that_keep_failing_fall_back_to_discovery() {
     for (experimental, method, most) in [(true, "ConnectDevice", 4), (false, "Connect", 3)] {

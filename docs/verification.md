@@ -311,7 +311,9 @@ both in the shipped code (0.5.5 too):
   15-17 December show it 28 to 55 times a day: the phone fell asleep less
   than 2 s of awake time after a fast failure, so before the retry, for 7
   to 23 minutes a day in all and up to 189 s at a time. Other wakeups add
-  up the awake time, so the retry is late, not lost.
+  up the awake time, so the retry is late, not lost. A request refused
+  because Bluetooth is off is the exception: switching Bluetooth on ends the
+  wait, and such refusals do not count towards falling back to discovery.
 - **The `RetryAwake` cap.** With the car near and its link up and held, a
   connection retry still in its backoff and the 60 s of `RetryAwake` used,
   the phone sleeps with nothing left to wake it: the link is already up,

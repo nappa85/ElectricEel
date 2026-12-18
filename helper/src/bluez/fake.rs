@@ -197,6 +197,12 @@ impl FakeBluez {
         self.changed(CAR, DEVICE, &[("Connected", true.into())]);
     }
 
+    /// Bluetooth is switched on, as the settings do: `BlueZ` signals it.
+    pub(super) fn powers_on(&self) {
+        self.state().powered = true;
+        self.changed(HCI, ADAPTER, &[("Powered", true.into())]);
+    }
+
     /// Waiting attempts succeed.
     pub(super) fn attempts_succeed(&self) {
         let waiting = std::mem::take(&mut self.state().waiting);
@@ -447,6 +453,7 @@ fn handle(state: &mut State, call: &zbus::Message, member: &str, path: &str) -> 
         "ConnectDevice" if !state.experimental => {
             Reply::Error("org.freedesktop.DBus.Error.UnknownMethod")
         }
+        "ConnectDevice" | "Connect" if !state.powered => Reply::Error("org.bluez.Error.NotReady"),
         "ConnectDevice" => {
             let (car,): (HashMap<String, zbus::OwnedVariant>,) = body.deserialize().unwrap();
             assert_eq!(<&str>::try_from(&car["Address"]).unwrap(), ADDRESS);

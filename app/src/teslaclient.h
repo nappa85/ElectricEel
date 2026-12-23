@@ -114,6 +114,9 @@ signals:
     void phoneKeyLinkChanged();
     void phoneKeyStateChanged(bool active, const QString &link, const QString &status);
     void statusRefreshRequested();
+    // A reading the phone key made while connected: the same stdout as
+    // runCommand(command) would give.
+    void vehicleStatusReceived(const QString &vin, const QString &command, const QString &stdOut);
     void phoneKeyEvent(const QString &kind, const QString &vin,
                        const QString &time, const QString &errorMessage);
     void automagicExportBusyChanged();

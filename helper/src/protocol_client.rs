@@ -34,6 +34,16 @@ pub(crate) struct SessionEvent {
     pub generation: u64,
 }
 
+/// The body controller's state, as the connected phone key's status poll
+/// read it: the dashboard shows it without a request of its own.
+#[derive(Debug)]
+pub(crate) struct BodyStatus {
+    pub vin: Vin,
+    pub generation: u64,
+    /// The same JSON the `body-controller-state` command prints.
+    pub json: String,
+}
+
 /// Result of one vehicle command.
 #[derive(Debug)]
 pub(crate) struct RunOutcome {
@@ -171,6 +181,8 @@ struct Inner {
     keep_awake: Mutex<RetryAwake>,
     /// The last status poll while connected.
     status_at: Mutex<Option<Instant>>,
+    /// The last successful status poll's reading, until the runtime takes it.
+    body_status: Mutex<Option<BodyStatus>>,
     last_command: Mutex<Option<Instant>>,
     events: Mutex<VecDeque<SessionEvent>>,
     terminal: Mutex<Option<SessionEvent>>,
@@ -239,6 +251,7 @@ impl ProtocolClient {
                 proximity: Mutex::new(Proximity::default()),
                 keep_awake: Mutex::new(RetryAwake::default()),
                 status_at: Mutex::new(None),
+                body_status: Mutex::new(None),
                 last_command: Mutex::new(None),
                 events: Mutex::new(VecDeque::new()),
                 terminal: Mutex::new(None),
@@ -277,6 +290,10 @@ impl ProtocolClient {
         self.inner.wait_mode_changed.swap(false, Ordering::SeqCst)
     }
     /// A newly reported vehicle address and its VIN, once.
+    /// The latest reading of the connected phone key's status poll, once.
+    pub(crate) fn take_body_status(&self) -> Option<BodyStatus> {
+        lock(&self.inner.body_status).take()
+    }
     pub(crate) fn take_reported_address(&self) -> Option<VehicleAddress> {
         lock(&self.inner.reported_address).take()
     }
@@ -873,6 +890,12 @@ fn controller(
                     Ok(result) if result.status == Status::Ok => {
                         present = user_present(&result.payload);
                         *lock(&inner.status_at) = Some(clock.now());
+                        *lock(&inner.body_status) = Some(BodyStatus {
+                            vin,
+                            generation,
+                            json: String::from_utf8_lossy(&result.payload).into_owned(),
+                        });
+                        let _ = inner.ready.try_send(());
                         if connected_at.is_none() {
                             connected_at = Some(clock.now());
                         }
@@ -1597,6 +1620,33 @@ mod tests {
         // On a frozen clock only the controller's own next pass can do it.
         eventually("reconnection", || connects(text) == 2);
         eventually("connection", || client.presence_probe().connected);
+        client.stop_presence().unwrap();
+    }
+
+    /// The dashboard shows the phone key's status polls instead of asking
+    /// for the same reading itself.
+    #[cfg_attr(
+        miri,
+        ignore = "async-io timers need timerfd, which Miri cannot emulate"
+    )]
+    #[test]
+    fn a_status_poll_reading_is_kept_for_the_dashboard() {
+        use crate::tesla_ble::fake;
+        let text = "5YJ3E1EA0PF499973";
+        let client = ProtocolClient::with_library(fake::library()).on_clock(Clock::frozen());
+        client
+            .start_presence(crate::ids::vin(text), &PrivateKey::generate(), 1, 1)
+            .unwrap();
+        assert!(client.take_body_status().is_none(), "nothing read yet");
+        fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 7, 0);
+        let taken = std::cell::RefCell::new(None);
+        eventually("a reading", || {
+            *taken.borrow_mut() = client.take_body_status();
+            taken.borrow().is_some()
+        });
+        let status = taken.into_inner().unwrap();
+        assert_eq!(status.vin, crate::ids::vin(text));
+        assert!(client.take_body_status().is_none(), "handed over once");
         client.stop_presence().unwrap();
     }
 

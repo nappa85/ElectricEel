@@ -471,78 +471,93 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="60" />
-      <location filename="../qml/pages/FirstPage.qml" line="277" />
+      <location filename="../qml/pages/FirstPage.qml" line="104" />
+      <location filename="../qml/pages/FirstPage.qml" line="330" />
       <source>No VIN configured</source>
       <translation>Aucun VIN configuré</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="56" />
+      <location filename="../qml/pages/FirstPage.qml" line="100" />
       <source>No key: generate and pair a key first</source>
       <translation>Aucune clé : générez et associez d'abord une clé</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>Key ready</source>
       <translation>Clé prête</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Pas de clé - touchez pour Paramètres / Jumelage</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="335" />
+      <location filename="../qml/pages/FirstPage.qml" line="388" />
       <source> • charging</source>
       <translation> • en charge</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="344" />
+      <location filename="../qml/pages/FirstPage.qml" line="397" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="369" />
+      <location filename="../qml/pages/FirstPage.qml" line="422" />
       <source>Updating...</source>
       <translation>Mise à jour...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="371" />
+      <location filename="../qml/pages/FirstPage.qml" line="424" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>État indisponible (%1). Le véhicule dort peut-être - essayez Réveiller le véhicule (Attention), puis Actualiser l'état.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="373" />
+      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <source>Waiting for the car: the status updates when the phone key connects</source>
+      <translation>En attente de la voiture : l'état se met à jour quand la clé téléphone se connecte</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <source>Updated just now, waiting for the car</source>
+      <translation>Mis à jour à l'instant, en attente de la voiture</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <source>Updated %1m ago, waiting for the car</source>
+      <translation>Mis à jour il y a %1 min, en attente de la voiture</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="432" />
       <source>Pull down to refresh status</source>
       <translation>Tirez vers le bas pour actualiser l'état</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="375" />
+      <location filename="../qml/pages/FirstPage.qml" line="434" />
       <source>Updated just now</source>
       <translation>Mis à jour à l'instant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="376" />
+      <location filename="../qml/pages/FirstPage.qml" line="435" />
       <source>Updated %1m ago</source>
       <translation>Mis à jour il y a %1 min</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="489" />
       <source>Categories</source>
       <translation>Catégories</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="479" />
+      <location filename="../qml/pages/FirstPage.qml" line="538" />
       <source>Send Destination</source>
       <translation>Envoyer la destination</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="483" />
+      <location filename="../qml/pages/FirstPage.qml" line="542" />
       <source>Pair Vehicle</source>
       <translation>Jumeler le véhicule</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="487" />
+      <location filename="../qml/pages/FirstPage.qml" line="546" />
       <source>Settings</source>
       <translation>Paramètres</translation>
     </message>
@@ -552,7 +567,7 @@
       <translation>Actualiser</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="491" />
+      <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>Actualiser l'état</translation>
     </message>

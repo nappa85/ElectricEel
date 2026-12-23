@@ -113,6 +113,9 @@ void TeslaClient::deliverNotification(const QByteArray &json)
         emit shareFinished(id, ok, event.value("output").toString(), error);
     } else if (type == "status_refresh_requested") {
         emit statusRefreshRequested();
+    } else if (type == "vehicle_status") {
+        emit vehicleStatusReceived(event.value("vin").toString(), event.value("command").toString(),
+                                   event.value("stdout").toString());
     } else if (!type.isEmpty()) {
         qWarning() << "TeslaClient: unknown notification type" << type;
     } else {

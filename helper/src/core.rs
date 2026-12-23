@@ -741,6 +741,11 @@ impl Core {
         self.keepalive_wakeup.1.notify_all();
     }
 
+    /// The latest body controller reading of the connected phone key.
+    pub(crate) fn take_body_status(&self) -> Option<crate::protocol_client::BodyStatus> {
+        self.session.as_ref()?.take_body_status()
+    }
+
     /// Event observation is independent of lifecycle locks and radio I/O.
     pub(crate) fn drain_phone_key_event(&self) -> Option<SessionEvent> {
         let session = self.session.as_ref()?;

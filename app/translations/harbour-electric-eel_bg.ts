@@ -471,78 +471,93 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="60" />
-      <location filename="../qml/pages/FirstPage.qml" line="277" />
+      <location filename="../qml/pages/FirstPage.qml" line="104" />
+      <location filename="../qml/pages/FirstPage.qml" line="330" />
       <source>No VIN configured</source>
       <translation>Няма конфигуриран VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="56" />
+      <location filename="../qml/pages/FirstPage.qml" line="100" />
       <source>No key: generate and pair a key first</source>
       <translation>Няма ключ: първо генерирайте и сдвоете ключ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>Key ready</source>
       <translation>Ключът е готов</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Няма ключ – докосни за Настройки / Сдвояване</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="335" />
+      <location filename="../qml/pages/FirstPage.qml" line="388" />
       <source> • charging</source>
       <translation> • зарежда се</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="344" />
+      <location filename="../qml/pages/FirstPage.qml" line="397" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="369" />
+      <location filename="../qml/pages/FirstPage.qml" line="422" />
       <source>Updating...</source>
       <translation>Обновяване...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="371" />
+      <location filename="../qml/pages/FirstPage.qml" line="424" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>Състоянието е недостъпно (%1). Автомобилът може да спи – пробвай Събуди автомобила (Внимание), после Обнови състоянието.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="373" />
+      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <source>Waiting for the car: the status updates when the phone key connects</source>
+      <translation>Чакане на колата: състоянието се обновява, когато телефонният ключ се свърже</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <source>Updated just now, waiting for the car</source>
+      <translation>Обновено току-що, чакане на колата</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <source>Updated %1m ago, waiting for the car</source>
+      <translation>Обновено преди %1 мин, чакане на колата</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="432" />
       <source>Pull down to refresh status</source>
       <translation>Дръпни надолу, за да обновиш състоянието</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="375" />
+      <location filename="../qml/pages/FirstPage.qml" line="434" />
       <source>Updated just now</source>
       <translation>Обновено току-що</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="376" />
+      <location filename="../qml/pages/FirstPage.qml" line="435" />
       <source>Updated %1m ago</source>
       <translation>Обновено преди %1 мин</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="489" />
       <source>Categories</source>
       <translation>Категории</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="479" />
+      <location filename="../qml/pages/FirstPage.qml" line="538" />
       <source>Send Destination</source>
       <translation>Изпрати дестинация</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="483" />
+      <location filename="../qml/pages/FirstPage.qml" line="542" />
       <source>Pair Vehicle</source>
       <translation>Сдвои автомобил</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="487" />
+      <location filename="../qml/pages/FirstPage.qml" line="546" />
       <source>Settings</source>
       <translation>Настройки</translation>
     </message>
@@ -552,7 +567,7 @@
       <translation>Обнови</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="491" />
+      <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>Обнови състоянието</translation>
     </message>

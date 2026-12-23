@@ -46,6 +46,14 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   are explicit errors rather than fabricated empty data. The dashboard
   refreshes when the VIN or key changes, when Rust requests it, and on
   pull-down; a refresh requested while a chain is running is re-run after it.
+  While the phone key runs, commands go over its connection, so until the
+  car is connected a refresh waits instead of failing ("Waiting for the
+  car"). The connection then brings the status by itself: every status poll
+  of the connected phone key (`body-controller-state`, every 15 s) is pushed
+  to the dashboard (`vehicle_status`), except over a lock/unlock in flight;
+  and the infotainment reads (closures, climate, charge) run once per
+  connection, when the app is in the foreground. They are not repeated: they
+  keep the car's infotainment computer awake.
   Only state-changing commands (`Catalog.refreshesStatus`, including cover
   actions) request a post-command refresh. Dashboard requests are tagged by
   page, sequence and VIN; changing VIN clears telemetry and rejects late

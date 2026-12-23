@@ -516,6 +516,15 @@ impl PhoneState {
             });
             self.publish(sink);
         }
+        if let Some(status) = core.take_body_status() {
+            if crate::lifecycle::is_current(status.generation, core.session_generation()) {
+                sink.send(&Notification::VehicleStatus {
+                    vin: Some(status.vin),
+                    command: "body-controller-state".into(),
+                    stdout: status.json,
+                });
+            }
+        }
         stop_seen
     }
 }

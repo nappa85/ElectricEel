@@ -471,78 +471,93 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="60" />
-      <location filename="../qml/pages/FirstPage.qml" line="277" />
+      <location filename="../qml/pages/FirstPage.qml" line="104" />
+      <location filename="../qml/pages/FirstPage.qml" line="330" />
       <source>No VIN configured</source>
       <translation>VIN ਸੰਰਚਿਤ ਨਹੀਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="56" />
+      <location filename="../qml/pages/FirstPage.qml" line="100" />
       <source>No key: generate and pair a key first</source>
       <translation>ਕੋਈ ਕੁੰਜੀ ਨਹੀਂ: ਪਹਿਲਾਂ ਕੁੰਜੀ ਬਣਾਓ ਅਤੇ ਪੇਅਰ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>Key ready</source>
       <translation>ਚਾਬੀ ਤਿਆਰ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="281" />
+      <location filename="../qml/pages/FirstPage.qml" line="334" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>ਚਾਬੀ ਨਹੀਂ - ਸੈਟਿੰਗਾਂ / ਜੋੜਨ ਲਈ ਟੈਪ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="335" />
+      <location filename="../qml/pages/FirstPage.qml" line="388" />
       <source> • charging</source>
       <translation> • ਚਾਰਜ ਹੋ ਰਿਹਾ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="344" />
+      <location filename="../qml/pages/FirstPage.qml" line="397" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="369" />
+      <location filename="../qml/pages/FirstPage.qml" line="422" />
       <source>Updating...</source>
       <translation>ਅੱਪਡੇਟ ਹੋ ਰਿਹਾ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="371" />
+      <location filename="../qml/pages/FirstPage.qml" line="424" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>ਸਥਿਤੀ ਉਪਲਬਧ ਨਹੀਂ (%1)। ਵਾਹਨ ਸੁੱਤਾ ਹੋ ਸਕਦਾ ਹੈ - ਵਾਹਨ ਜਗਾਓ (ਧਿਆਨ) ਅਜ਼ਮਾਓ, ਫਿਰ ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਕਰੋ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="373" />
+      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <source>Waiting for the car: the status updates when the phone key connects</source>
+      <translation>ਕਾਰ ਦੀ ਉਡੀਕ: ਫ਼ੋਨ ਚਾਬੀ ਜੁੜਨ 'ਤੇ ਸਥਿਤੀ ਅੱਪਡੇਟ ਹੋਵੇਗੀ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <source>Updated just now, waiting for the car</source>
+      <translation>ਹੁਣੇ ਅੱਪਡੇਟ ਹੋਇਆ, ਕਾਰ ਦੀ ਉਡੀਕ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <source>Updated %1m ago, waiting for the car</source>
+      <translation>%1 ਮਿੰਟ ਪਹਿਲਾਂ ਅੱਪਡੇਟ ਹੋਇਆ, ਕਾਰ ਦੀ ਉਡੀਕ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="432" />
       <source>Pull down to refresh status</source>
       <translation>ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਲਈ ਹੇਠਾਂ ਖਿੱਚੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="375" />
+      <location filename="../qml/pages/FirstPage.qml" line="434" />
       <source>Updated just now</source>
       <translation>ਹੁਣੇ ਅੱਪਡੇਟ ਹੋਇਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="376" />
+      <location filename="../qml/pages/FirstPage.qml" line="435" />
       <source>Updated %1m ago</source>
       <translation>%1 ਮਿੰਟ ਪਹਿਲਾਂ ਅੱਪਡੇਟ ਹੋਇਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="489" />
       <source>Categories</source>
       <translation>ਸ਼੍ਰੇਣੀਆਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="479" />
+      <location filename="../qml/pages/FirstPage.qml" line="538" />
       <source>Send Destination</source>
       <translation>ਮੰਜ਼ਿਲ ਭੇਜੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="483" />
+      <location filename="../qml/pages/FirstPage.qml" line="542" />
       <source>Pair Vehicle</source>
       <translation>ਵਾਹਨ ਜੋੜੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="487" />
+      <location filename="../qml/pages/FirstPage.qml" line="546" />
       <source>Settings</source>
       <translation>ਸੈਟਿੰਗਾਂ</translation>
     </message>
@@ -552,7 +567,7 @@
       <translation>ਰਿਫਰੈਸ਼</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="491" />
+      <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਕਰੋ</translation>
     </message>

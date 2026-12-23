@@ -37,6 +37,14 @@ pub(crate) enum Notification {
         generation: u64,
     },
     StatusRefreshRequested,
+    /// A reading the phone key made while connected, for the dashboard: the
+    /// same `stdout` as `command` run from the UI.
+    VehicleStatus {
+        #[serde(serialize_with = "crate::ids::or_empty")]
+        vin: Option<crate::ids::Vin>,
+        command: String,
+        stdout: String,
+    },
     AutomagicExportFinished {
         ok: bool,
         path: String,
@@ -150,6 +158,18 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Notification::StatusRefreshRequested).unwrap(),
             json!({"type":"status_refresh_requested"})
+        );
+        let status = Notification::VehicleStatus {
+            vin: Some(crate::ids::vin("5YJ3E1EA0PF000001")),
+            command: "body-controller-state".into(),
+            stdout: "{}".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            json!({
+                "type":"vehicle_status", "vin":"5YJ3E1EA0PF000001",
+                "command":"body-controller-state", "stdout":"{}"
+            })
         );
     }
 }

@@ -75,3 +75,56 @@ test("late success and failure for a previous VIN cannot modify a new refresh", 
     assert.equal(context.page.statusError, "");
     assert.equal(requests.length, 2);
 });
+
+test("while the phone key waits for the car a refresh asks for nothing and clears old failures", () => {
+    const { context, requests } = dashboard();
+    context.page.waitingForCar = true;
+    context.page.statusError = "vehicle not nearby";
+    context.refreshStatus();
+    assert.equal(requests.length, 0);
+    assert.equal(context.page.statusStage, "");
+    assert.equal(context.page.statusError, "");
+});
+
+test("the phone key's pushed body reading updates the dashboard, except mid-toggle or for another car", () => {
+    const { context } = dashboard();
+    context.vin = "VIN A";
+    context.command = "body-controller-state";
+    context.stdOut = '{"vehicleLockState":"VEHICLELOCKSTATE_LOCKED"}';
+    runHandler(source, "onVehicleStatusReceived", context);
+    assert.equal(context.page.vehicleStatus.locked, true);
+    assert.ok(context.page.vehicleStatus.bodyUpdatedAt > 0);
+
+    context.stdOut = '{"vehicleLockState":"VEHICLELOCKSTATE_UNLOCKED"}';
+    context.page.statusStage = "toggle";
+    runHandler(source, "onVehicleStatusReceived", context);
+    assert.equal(context.page.vehicleStatus.locked, true, "a lock/unlock in flight keeps its intended state");
+
+    context.page.statusStage = "";
+    context.vin = "VIN B";
+    runHandler(source, "onVehicleStatusReceived", context);
+    assert.equal(context.page.vehicleStatus.locked, true, "another car's reading");
+
+    context.vin = "VIN A";
+    runHandler(source, "onVehicleStatusReceived", context);
+    assert.equal(context.page.vehicleStatus.locked, false);
+});
+
+test("a connection refreshes the infotainment legs once, in the foreground, skipping a fresh body reading", () => {
+    const { context, requests } = dashboard();
+    loadFunctions(source, ["maybeConnectRefresh"], context);
+    Object.assign(context.page, { connectRefreshDue: true, appActive: false, phoneKeyConnected: true });
+    context.maybeConnectRefresh();
+    assert.equal(requests.length, 0, "the app is in the background");
+
+    context.page.appActive = true;
+    context.page.vehicleStatus = context.mergeBodyControllerState(
+        context.page.vehicleStatus, '{"vehicleLockState":"VEHICLELOCKSTATE_LOCKED"}');
+    context.maybeConnectRefresh();
+    assert.equal(requests.length, 1);
+    assert.equal(context.page.statusStage, "closures", "the pushed body reading is fresh");
+    assert.equal(context.page.connectRefreshDue, false);
+
+    context.maybeConnectRefresh();
+    assert.equal(requests.length, 1, "once per connection");
+});

@@ -35,6 +35,45 @@ Page {
     // label recomputes between refreshes.
     property int statusAgeTick: 0
 
+    // While the phone key runs, commands go over its connection: until the
+    // car is connected a refresh could only fail with "vehicle not nearby".
+    // It waits instead, and the connection brings the status by itself: the
+    // phone key's status polls push the body reading (vehicleStatusReceived),
+    // and the infotainment legs run once per connection while the app is in
+    // the foreground (they keep the car's infotainment awake, so they are not
+    // repeated).
+    readonly property bool phoneKeyConnected: teslaClient
+        ? (teslaClient.phoneKeyLink === "connected" || teslaClient.phoneKeyLink === "authorized")
+        : false
+    readonly property bool waitingForCar: teslaClient ? teslaClient.phoneKeyActive && !page.phoneKeyConnected : false
+    property bool connectRefreshDue: false
+    readonly property bool appActive: Qt.application.state === Qt.ApplicationActive
+
+    onPhoneKeyConnectedChanged: {
+        page.connectRefreshDue = page.phoneKeyConnected
+        page.maybeConnectRefresh()
+    }
+    onAppActiveChanged: page.maybeConnectRefresh()
+    onWaitingForCarChanged: {
+        // A failure from before the phone key reported its state.
+        if (page.waitingForCar && page.statusStage.length === 0)
+            page.statusError = ""
+    }
+
+    function maybeConnectRefresh() {
+        if (!page.connectRefreshDue || !page.appActive || !page.phoneKeyConnected)
+            return
+        if (page.statusStage.length > 0) {
+            page.refreshPending = true
+            page.connectRefreshDue = false
+            return
+        }
+        page.connectRefreshDue = false
+        // The connection's first status poll has just pushed the body reading.
+        var bodyFresh = Date.now() - (page.vehicleStatus.bodyUpdatedAt || 0) < 20000
+        page.refreshStatus(bodyFresh ? 1 : 0)
+    }
+
     Timer {
         id: statusAgeTimer
         interval: 30000
@@ -46,12 +85,17 @@ Page {
     // Rust schedules the post-toggle settle delay before asking this dashboard
     // to render a fresh reading. Only the label-age timer above stays in QML.
 
-    function refreshStatus() {
+    // firstLeg skips legs read moments ago (the connect refresh).
+    function refreshStatus(firstLeg) {
         if (page.statusStage.length > 0) {
             page.refreshPending = true
             return
         }
         page.refreshPending = false
+        if (page.waitingForCar) {
+            page.statusError = ""
+            return
+        }
         if (!page.hasKey) {
             page.statusError = qsTr("No key: generate and pair a key first")
             return
@@ -61,7 +105,7 @@ Page {
             return
         }
         page.statusError = ""
-        var leg = VState.STATUS_LEGS[0]
+        var leg = VState.STATUS_LEGS[firstLeg || 0]
         runStatus(leg.stage, leg.command, leg.args)
     }
 
@@ -181,6 +225,15 @@ Page {
     Connections {
         target: teslaClient
         onStatusRefreshRequested: page.refreshStatus()
+        onVehicleStatusReceived: {
+            if (vin !== page.vin || command !== "body-controller-state")
+                return
+            // A lock/unlock in flight shows its intended state; Rust's
+            // post-command refresh settles it.
+            if (page.statusStage === "toggle")
+                return
+            page.vehicleStatus = VState.mergeBodyControllerState(page.vehicleStatus, stdOut)
+        }
         onCommandFinished: {
             if (requestId !== page.statusRequestId || page.statusStage.length === 0)
                 return
@@ -369,6 +422,12 @@ Page {
                                     return qsTr("Updating...")
                                 if (page.statusError.length > 0)
                                     return qsTr("Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.").arg(page.statusError)
+                                if (page.waitingForCar && age < 0)
+                                    return qsTr("Waiting for the car: the status updates when the phone key connects")
+                                if (page.waitingForCar && age === 0)
+                                    return qsTr("Updated just now, waiting for the car")
+                                if (page.waitingForCar)
+                                    return qsTr("Updated %1m ago, waiting for the car").arg(age)
                                 if (age < 0)
                                     return qsTr("Pull down to refresh status")
                                 if (age === 0)

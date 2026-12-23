@@ -9,6 +9,7 @@ use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use crate::sync::lock;
@@ -136,7 +137,32 @@ pub(crate) fn log(tag: &str, message: &str) {
     let line = format!("{}  {tag:<10}  {message}\n", local_stamp());
     let _ = log.append(dir, &day, line.as_bytes());
     drop(log);
-    eprintln!("phone-key: {tag}  {message}");
+    if !STDERR_CAPTURED.load(Ordering::Relaxed) {
+        eprintln!("phone-key: {tag}  {message}");
+    }
+}
+
+#[cfg_attr(any(test, not(feature = "app-entry")), allow(dead_code))]
+/// [`log`], unless the log is being written right now: for a panic hook,
+/// which may run on a thread that holds the log's lock.
+pub(crate) fn try_log(tag: &str, message: &str) {
+    let message = redact(message);
+    let Ok(mut log) = DAILY_LOG.try_lock() else {
+        return;
+    };
+    let day = local_day_string();
+    let line = format!("{}  {tag:<10}  {message}\n", local_stamp());
+    let _ = log.append(log_dir(), &day, line.as_bytes());
+}
+
+/// Whether stderr goes to a file in the log directory (`crashlog`): then the
+/// daily log stops copying its lines there.
+pub(crate) static STDERR_CAPTURED: AtomicBool = AtomicBool::new(false);
+
+/// Today's date as the log file names spell it.
+#[cfg_attr(any(test, not(feature = "app-entry")), allow(dead_code))]
+pub(crate) fn day_string() -> String {
+    local_day_string()
 }
 
 pub(crate) fn utc_stamp() -> String {
@@ -206,6 +232,7 @@ fn prune_old_logs(dir: &Path, today: &str) {
         let name = name.to_string_lossy();
         let Some(day) = name
             .strip_prefix("phone-key-")
+            .or_else(|| name.strip_prefix("stderr-"))
             .and_then(|s| s.strip_suffix(".log"))
         else {
             continue;

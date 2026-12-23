@@ -32,6 +32,8 @@ pub unsafe extern "C" fn electric_eel_app_main(
     let state = unsafe { CStr::from_ptr(state) }
         .to_string_lossy()
         .into_owned();
+    // The log directory is known now: from here on a bad end leaves a trace.
+    let run = crate::crashlog::start();
     let session = ProtocolClient::new("/usr/share/harbour-electric-eel/lib/libteslable.so".into());
     // The key is read from Sailfish Secrets now, while the phone is unlocked
     // (the user just launched the app), and kept in memory from then on.
@@ -50,5 +52,6 @@ pub unsafe extern "C" fn electric_eel_app_main(
         }
     };
     unsafe { electric_eel_ui_cleanup() };
+    run.finish();
     result
 }

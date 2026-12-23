@@ -324,6 +324,14 @@ and the 10 MiB daily cap. Go's callbacks enqueue diagnostics (observation
 kind 6) for Rust's logging worker. Overflow is
 counted and reported; private key material is not diagnostic data.
 
+A run that ends badly leaves traces next to the daily logs (`crashlog.rs`):
+the phone's system journal keeps only about 90 s, so a crash at night would
+leave none. Rust panics go to the daily log with their thread. The process's
+stderr goes to `stderr-YYYY-MM-DD.log`, where Go and Qt print their fatal
+errors, and where a SIGTERM leaves a line; the daily log no longer copies its
+lines there. A `running` marker is removed on a clean exit: found at the
+next start, it is logged as a run that crashed, was killed or hung.
+
 Phone-key events are also published on the session bus through
 `org.electriceel.PhoneKey1`, including the fork's settled `presence_inside`
 notification. See [phone-key-events.md](phone-key-events.md) for the signal

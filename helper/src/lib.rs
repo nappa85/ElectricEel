@@ -49,6 +49,8 @@ mod unlock;
 
 #[cfg(all(feature = "app-entry", not(test)))]
 mod app;
+#[cfg(any(feature = "app-entry", test))]
+mod crashlog;
 
 #[cfg(test)]
 mod review_round3_tests;

@@ -42,8 +42,8 @@ report `SATISFIED`.
 | `phone_key::proofs::proximity_policy` | Over every sequence of 6 calls, any timing and any argument: a connection is only allowed to the target of the latest advertisement, if it was not "far" and is at most 4 s old; retries back off 1, 2, 4, … 60 s, or after a dropped link come 1 s later at the earliest, however many dropped before, and only once the car is heard again; "near" needs a strong advertisement or a live link first and lasts at most 15 s past the latest presence; departure is reported only for a near car and never early; no target is kept while away. |
 | `phone_key::proofs::proximity_invariant_holds_at_start`, `proximity_invariant_is_inductive` | The same policy without a bound on the number of calls, by induction: a new `Proximity` satisfies an invariant (no target while away, a near car has been seen, no stored time in the future, a retry pending exactly while there is a backoff of 1, 2, 4 … 60 s), and any call at any later time keeps it. Each call also keeps its promise: a car not seen for 15 s always departs, departure is reported only for a near car, no connection is allowed within 1 s of a failure, and after a dropped link the retry is due in exactly 1 s. |
 | `phone_key::proofs::away_deadline_matches_specification` | `AwayDeadline` matches a specification written over the whole call history (with and without a VIN, two generations, 5 calls): a departure is confirmed 180 s after the first `Far`, never early, never twice, never for another session, never after `Inside`, `Stopped` or `Restarted`. |
-| `phone_key::proofs::retry_awake_policy` | Over every sequence of 6 calls, any timing and any inputs, against the call history: the phone is kept awake for retries only while the car is near and the key not connected, and at most 60 s from the first call of that approach; every approach starts awake; once released, it stays released until the approach ends. |
-| `phone_key::proofs::retry_awake_is_inductive` | The same without a bound on the number of calls: a call continuing an approach never moves its start, so the 60 s cap counts from the approach's first call, and any other call clears it. |
+| `phone_key::proofs::retry_awake_policy` | Over every sequence of 6 calls, any timing and any inputs, against the call history: the phone is kept awake for retries only while the car is near and the key not connected, and at most 60 s from the first call of that approach; an approach goes on through connections shorter than 30 s and ends when the car is far or a connection has lasted 30 s; every approach starts awake; once released, it stays released until the approach ends. |
+| `phone_key::proofs::retry_awake_is_inductive` | The same without a bound on the number of calls: a call continuing an approach, or a connection shorter than 30 s, never moves its start, so the 60 s cap counts from the approach's first call; a connection that has lasted 30 s ends it, and a far call clears everything. |
 | `phone_key::proofs::inside_needs_settled_link_and_fresh_report` | "Inside" needs a link up for 45 s and a fresh (≤ 30 s) positive vehicle report. |
 | `lifecycle::proofs::start_decisions`, `maintenance_decisions` | The lifecycle rules: presence is left alone only while it runs, never started without a paired VIN and key, and retired first exactly when it was started but died; only a `Stopped` of the current generation counts, and a restart needs the phone key on, a due retry and presence not running. |
 | `config::proofs::config_version_round_trips_and_orders` | Every schema byte round-trips, and only bytes above the current schema count as newer (so a newer config is never rewritten). |
@@ -239,8 +239,10 @@ or not (whether `Device1.Connect` succeeds), a pending request that
 completes or fails, a link that drops, an advertisement. It makes each
 deadline pass by moving that one deadline into the past: the watcher's
 retry wait, hold refresh and the age of its pending request, and the
-controller's target age, retry backoff, departure, keep-awake cap and
-status poll. The model's choices script the fake Go library before the
+controller's target age, retry backoff, departure, keep-awake cap, the
+30 s a connection takes to end the keep-awake episode, and status poll.
+Traces stop after a fixed number of steps, possibly in the middle of the
+reactions to their last event, so that last event is not compared. The model's choices script the fake Go library before the
 event they follow: a handshake or status poll that fails, and whether Go
 closes the link as unusable. Then the replay waits for the code to reach
 the model's state and stay there, and compares the link to the car, the

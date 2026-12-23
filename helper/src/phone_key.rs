@@ -177,6 +177,9 @@ impl<T: Moment> Proximity<T> {
 /// phone key is not connected (see [`RetryAwake`]).
 pub(crate) const RETRY_AWAKE_CAP: Duration = Duration::from_secs(60);
 
+/// How long a connection must last to end an approach (see [`RetryAwake`]).
+pub(crate) const RETRY_AWAKE_SETTLED: Duration = Duration::from_secs(30);
+
 /// Whether the phone must stay awake so a deferred connection retry runs.
 ///
 /// While the phone may sleep, only the pending connection completing wakes
@@ -185,25 +188,42 @@ pub(crate) const RETRY_AWAKE_CAP: Duration = Duration::from_secs(60);
 /// a field test (0.5.2) had the car linked, the retry due 4 s later and the
 /// phone asleep until it was taken out of the pocket 40 s later. An episode
 /// starts when the car is near and the key not connected, and ends when the
-/// car is far or the key connects. The lease is wanted for at most
-/// [`RETRY_AWAKE_CAP`] of each episode, so a car hovering at the edge of
-/// range cannot keep the phone awake indefinitely.
+/// car is far or a connection has lasted [`RETRY_AWAKE_SETTLED`]. The lease
+/// is wanted for at most [`RETRY_AWAKE_CAP`] of each episode, so a car
+/// hovering at the edge of range cannot keep the phone awake indefinitely.
+/// A shorter connection does not end the episode: at the edge of range the
+/// key connected and dropped about 3 s later over a thousand times a night,
+/// each drop a new episode, and the phone was held awake 39 minutes an hour
+/// (a user's logs, 0.6.0).
 pub(crate) struct RetryAwake<T = Instant> {
     since: Option<T>,
+    /// The first call that saw the current connection.
+    connected_since: Option<T>,
 }
 
 impl<T> Default for RetryAwake<T> {
     fn default() -> Self {
-        Self { since: None }
+        Self {
+            since: None,
+            connected_since: None,
+        }
     }
 }
 
 impl<T: Moment> RetryAwake<T> {
     pub fn wanted(&mut self, now: T, near: bool, connected: bool) -> bool {
-        if !near || connected {
-            self.since = None;
+        if !near {
+            *self = Self::default();
             return false;
         }
+        if connected {
+            let connected_since = *self.connected_since.get_or_insert(now);
+            if now.duration_since(connected_since) >= RETRY_AWAKE_SETTLED {
+                self.since = None;
+            }
+            return false;
+        }
+        self.connected_since = None;
         let since = *self.since.get_or_insert(now);
         now.duration_since(since) < RETRY_AWAKE_CAP
     }
@@ -211,8 +231,12 @@ impl<T: Moment> RetryAwake<T> {
     /// As the model names it: "off" (no episode), "on" or "spent".
     #[cfg(test)]
     pub(crate) fn episode(&self, now: T) -> &'static str {
+        let settled = self
+            .connected_since
+            .is_some_and(|at| now.duration_since(at) >= RETRY_AWAKE_SETTLED);
         match self.since {
             None => "off",
+            Some(_) if settled => "off",
             Some(since) if now.duration_since(since) < RETRY_AWAKE_CAP => "on",
             Some(_) => "spent",
         }
@@ -223,6 +247,14 @@ impl<T: Moment> RetryAwake<T> {
     pub(crate) fn set_since(&mut self, at: T) {
         if self.since.is_some() {
             self.since = Some(at);
+        }
+    }
+
+    /// Moves the start of the connection, if one was seen.
+    #[cfg(test)]
+    pub(crate) fn set_connected_since(&mut self, at: T) {
+        if self.connected_since.is_some() {
+            self.connected_since = Some(at);
         }
     }
 }
@@ -351,7 +383,7 @@ mod tests {
     }
 
     #[test]
-    fn retry_awake_ends_once_the_key_connects() {
+    fn retry_awake_ends_once_a_connection_lasts() {
         let start = Instant::now();
         let at = |secs| start + Duration::from_secs(secs);
         let mut awake = RetryAwake::default();
@@ -360,10 +392,30 @@ mod tests {
             !awake.wanted(at(5), true, true),
             "connected: the phone may sleep"
         );
+        assert!(!awake.wanted(at(35), true, true), "lasted 30 s");
         assert!(!awake.wanted(at(3600), true, true));
         // The link drops while the car is still near: retries need the CPU.
         assert!(awake.wanted(at(3601), true, false));
         assert!(!awake.wanted(at(3662), true, false));
+    }
+
+    /// At the edge of range: each short connection used to start a new
+    /// episode with a full cap.
+    #[test]
+    fn retry_awake_short_connections_share_the_cap() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut awake = RetryAwake::default();
+        let mut secs = 0;
+        while secs < 600 {
+            let wanted = awake.wanted(at(secs), true, false);
+            assert_eq!(wanted, secs < 60, "at {secs} s");
+            assert!(!awake.wanted(at(secs + 1), true, true));
+            assert!(!awake.wanted(at(secs + 4), true, true));
+            secs += 5;
+        }
+        assert!(!awake.wanted(at(secs), false, false), "car far ends it");
+        assert!(awake.wanted(at(secs + 1), true, false), "a new approach");
     }
 
     fn car() -> Vin {

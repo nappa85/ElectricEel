@@ -820,14 +820,18 @@ fn controller(
         }
         let connected = inner.connected.load(Ordering::SeqCst);
         let now = clock.now();
-        let (depart, can_connect, target) = {
+        let (depart, can_connect, target, near) = {
             let mut proximity = lock(&inner.proximity);
             (
                 proximity.tick(now, connected),
                 proximity.can_connect(now),
                 proximity.target,
+                proximity.near,
             )
         };
+        // The approach starts now even if this pass connects: a connection
+        // that soon drops must not give the next attempt a fresh cap.
+        let _ = lock(&inner.keep_awake).wanted(now, near, connected);
         if let Some(_operation) = inner.operation.try_lock() {
             if depart {
                 let _ = execute(session, Operation::Disconnect, command);
@@ -1183,6 +1187,7 @@ impl ProtocolClient {
             }
             Deadline::Departure => lock(&self.inner.proximity).set_last_seen(long_ago),
             Deadline::KeepAwake => lock(&self.inner.keep_awake).set_since(long_ago),
+            Deadline::Settled => lock(&self.inner.keep_awake).set_connected_since(long_ago),
             Deadline::StatusPoll => {
                 let mut status_at = lock(&self.inner.status_at);
                 if status_at.is_some() {
@@ -1276,6 +1281,8 @@ pub(crate) enum Deadline {
     Departure,
     /// `RetryAwake`'s cap ran out.
     KeepAwake,
+    /// The key has been connected long enough to end `RetryAwake`'s episode.
+    Settled,
     /// The next status poll is due.
     StatusPoll,
 }

@@ -229,6 +229,7 @@ impl Replay {
             "targetExpires" => self.client.expire_for_test(Deadline::Target),
             "retryElapses" => self.client.expire_for_test(Deadline::Retry),
             "capElapses" => self.client.expire_for_test(Deadline::KeepAwake),
+            "connectionLasts" => self.client.expire_for_test(Deadline::Settled),
             "pollElapses" => self.client.expire_for_test(Deadline::StatusPoll),
             "departs" => self.client.expire_for_test(Deadline::Departure),
             other => panic!("the replay does not know the model action {other}"),
@@ -318,10 +319,11 @@ impl Replay {
                 text(model, "episode").into(),
                 presence.episode.into(),
             ),
-            // core.rs `cpu_lease_wanted` with "Let the phone sleep" on.
+            // core.rs `cpu_lease_wanted` with "Let the phone sleep" on: the
+            // model's `leaseWanted`.
             (
                 "leaseWanted",
-                (text(model, "episode") == "on").to_string(),
+                (text(model, "episode") == "on" && !flag(model, "keyConnected")).to_string(),
                 (!presence.connects_by_address || presence.retry_awake).to_string(),
             ),
             (
@@ -376,6 +378,11 @@ fn replay(path: &Path) {
         let mut end = at + 1;
         while end < states.len() && REACTIONS.contains(&action(&states[end])) {
             end += 1;
+        }
+        // A trace stops after a fixed number of steps, maybe in the middle of
+        // the reactions to its last event, which the code would go on with.
+        if end == states.len() {
+            break;
         }
         script(&states[at..end]);
         replay.apply(event);

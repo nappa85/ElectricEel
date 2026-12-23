@@ -82,7 +82,8 @@ module radio {
   // ---------------------------------------------------------------- views
 
   // core.rs `cpu_lease_wanted` with phone_may_sleep and ConnectDevice.
-  pure def leaseWanted(s: State): bool = s.episode == "on"
+  // An episode runs on through short connections, which need no lease.
+  pure def leaseWanted(s: State): bool = s.episode == "on" and not(s.keyConnected)
 
   // Work an event started that runs before the phone can suspend again,
   // including a connection the controller can start now: it does in the
@@ -178,9 +179,11 @@ module radio {
 
   // ----------------------------------------------------- presence pieces
 
-  // `RetryAwake::wanted` in the controller's loop.
+  // `RetryAwake::wanted` in the controller's loop. A connection leaves the
+  // episode as it is: only one that lasts ends it (`connectionLasts`).
   pure def retryAwake(s: State): State =
-    if (not(s.near) or s.keyConnected) { ...s, episode: "off" }
+    if (not(s.near)) { ...s, episode: "off" }
+    else if (s.keyConnected) s
     else if (s.episode == "off") { ...s, episode: "on" }
     else s
 
@@ -382,6 +385,15 @@ module radio {
 
   action capElapses = all { not(st.asleep), st.episode == "on", st' = { ...st, episode: "spent" } }
 
+  // The key stayed connected 30 s (`RETRY_AWAKE_SETTLED`): the approach is
+  // over, and the next drop starts a new one with a full cap.
+  action connectionLasts = all {
+    not(st.asleep),
+    st.keyConnected,
+    st.episode != "off",
+    st' = { ...st, episode: "off" },
+  }
+
   // 15 s since the last status poll.
   action pollElapses = all {
     not(st.asleep),
@@ -423,7 +435,7 @@ module radio {
     watcherResumes, watcherRetries, watcherRefreshes,
     linkSeesDrop, linkSeesClose,
     presenceTick, connectStarts, linkOpens, handshakeEnds, statusPolls,
-    targetExpires, retryElapses, capElapses, pollElapses, departs,
+    targetExpires, retryElapses, capElapses, connectionLasts, pollElapses, departs,
   }
 
   // ---------------------------------------------------------------- replay
@@ -463,7 +475,7 @@ module radio {
   action externalStep = any {
     carComes, carGoes, aclUp, aclDrop, callFailsFast, callTimesOut, advertisement, suspend,
     watcherRetries, watcherRefreshes,
-    targetExpires, retryElapses, capElapses, pollElapses, departs,
+    targetExpires, retryElapses, capElapses, connectionLasts, pollElapses, departs,
   }
 
   action replayStep = if (promptPending(st)) promptStep else externalStep

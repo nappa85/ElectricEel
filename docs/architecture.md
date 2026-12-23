@@ -299,8 +299,12 @@ while the car is away" (`phone_may_sleep` in `config.json`) chooses:
   link is up, nothing is left pending to wake the phone, and the retry backoff
   is a timer, which does not run while the phone is suspended. In a field test
   (0.5.2) the retry waited 40 s for the phone to be taken out of a pocket. An
-  approach ends when the car is far (15 s unseen) or the key connects; the cap
-  stops a car hovering at the edge of range from keeping the phone awake.
+  approach ends when the car is far (15 s unseen) or the key has stayed
+  connected for 30 s; the cap stops a car hovering at the edge of range from
+  keeping the phone awake. Shorter connections do not end it: at the edge of
+  range the key can connect and drop seconds later all night, and with each
+  drop starting a new approach a user's phone was held awake 39 minutes an
+  hour (0.6.0).
 
 `phone_may_sleep` replaces the former `cpu_keepalive` setting: `"never"` reads
 as on; `"always"` and `"battery_saver"` (a 30-second background job keeping

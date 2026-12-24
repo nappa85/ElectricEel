@@ -182,7 +182,7 @@ pub(crate) enum VinState {
     Paired,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub(crate) struct Config {
     /// Schema version of this file. `Core::new` migrates older files up to
     /// `ConfigVersion::CURRENT` and rewrites them at that version.
@@ -724,7 +724,7 @@ mod tests {
     // One long, flat table of cases reads more clearly here than splitting
     // into several shorter test functions that would each re-establish the
     // same "all valid except one field" setup.
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     fn test_validate_config() {
         let valid_vin = "5YJ3E1EA0PF000000";
         let default_key_name = "harbour-electric-eel";

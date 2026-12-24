@@ -272,7 +272,7 @@ fn delay(text: &str) -> Result<Value, String> {
     let (value, unit) = unit(text);
     let seconds = match unit {
         // Integer seconds are exactly representable in f64.
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss)]
         None | Some('s') => value.trim().parse::<u64>().map_err(|_| "invalid delay")? as f64,
         Some('m') => finite(value).map_err(|_| "invalid delay")? * 60.0,
         Some('h') => finite(value).map_err(|_| "invalid delay")? * 3600.0,
@@ -317,7 +317,7 @@ pub(crate) fn domain(cmd: Command) -> Domain {
     }
 }
 
-#[allow(clippy::too_many_lines)] // Exhaustive typed mapping of the app command catalogue.
+#[expect(clippy::too_many_lines)] // Exhaustive typed mapping of the app command catalogue.
 pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> {
     let values = match cmd {
         Command::RenameKey | Command::ProductInfo => {

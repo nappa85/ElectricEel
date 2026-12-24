@@ -5,8 +5,9 @@
 //! through the link Rust keeps (`link_*`, [`LinkEvent`]).
 //!
 //! Submission is non-blocking; completion callbacks copy into Rust channels.
-//! Call `shutdown().await` on a backend worker before dropping a session. Drop
-//! is a blocking safety backstop, never an excuse to destroy live callback data.
+//! A session is stopped ([`Session::stop`], non-blocking) and then dropped.
+//! Drop stops it too, then blocks in Go's destroy until no callback still
+//! runs: only then is the callback data freed.
 //! Successfully loaded Go libraries remain loaded for the process lifetime.
 
 use std::collections::HashMap;
@@ -16,6 +17,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use tokio::sync::{mpsc, oneshot, Notify};
+use tokio_util::sync::CancellationToken;
 
 use crate::sync::lock;
 
@@ -30,9 +34,17 @@ struct Bytes {
 }
 
 impl Bytes {
+    /// Empty bytes are `NULL`, never the dangling pointer of an empty slice
+    /// (`0x1`): Go holds `data` as a pointer, and its stack copying aborts
+    /// the process on a pointer below 4096 ("invalid pointer found on
+    /// stack", field crash in `ee_link_sent`, 2026-12-23).
     fn borrowed(bytes: &[u8]) -> Self {
         Self {
-            data: bytes.as_ptr(),
+            data: if bytes.is_empty() {
+                std::ptr::null()
+            } else {
+                bytes.as_ptr()
+            },
             len: bytes.len() as u64,
         }
     }
@@ -197,6 +209,17 @@ pub enum Status {
     BluetoothOff,
     AuthenticationFailed,
     Unknown(u32),
+}
+
+impl Status {
+    /// Whether an operation that ended so may have lost the link: the
+    /// session no longer counts as connected.
+    pub(crate) fn may_have_lost_link(self) -> bool {
+        matches!(
+            self,
+            Self::Uncertain | Self::Cancelled | Self::TimedOut | Self::NotConnected
+        )
+    }
 }
 
 impl From<u32> for Status {
@@ -379,14 +402,16 @@ unsafe fn symbol(handle: *mut libc::c_void, name: &CStr) -> Result<*mut libc::c_
 
 struct CallbackState {
     handle: AtomicU64,
-    pending: Mutex<HashMap<u64, async_channel::Sender<Outcome>>>,
-    stopped: async_channel::Sender<()>,
-    diagnostics: async_channel::Sender<String>,
+    pending: Mutex<HashMap<u64, oneshot::Sender<Outcome>>>,
+    /// Cancelled by the `Stopped` callback.
+    stopped: CancellationToken,
+    diagnostics: mpsc::Sender<String>,
     lost_diagnostics: AtomicU64,
     faulted: AtomicBool,
     events: Mutex<std::collections::VecDeque<Observation>>,
-    event_ready: async_channel::Sender<()>,
-    link_events: async_channel::Sender<LinkEvent>,
+    /// One stored wake-up at most, like a channel of capacity one.
+    event_ready: Notify,
+    link_events: mpsc::UnboundedSender<LinkEvent>,
     /// The last link the library asked to end. Link ids only grow.
     closed_link: AtomicU64,
 }
@@ -396,7 +421,7 @@ impl CallbackState {
         self.faulted.store(true, Ordering::SeqCst);
         let pending = std::mem::take(&mut *lock(&self.pending));
         for (_, sender) in pending {
-            let _ = sender.try_send(Outcome {
+            let _ = sender.send(Outcome {
                 status: Status::InternalBug,
                 payload: Vec::new(),
                 error: reason.into(),
@@ -450,7 +475,7 @@ impl CallbackState {
         } else {
             events.push_back(event);
         }
-        let _ = self.event_ready.try_send(());
+        self.event_ready.notify_one();
     }
 }
 
@@ -467,8 +492,9 @@ unsafe fn copy_bytes(bytes: Bytes) -> Option<Vec<u8>> {
 }
 
 unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Message) {
-    // Never unwind into Go/C. The context remains owned until destroy's barrier.
-    let delivery = std::panic::catch_unwind(|| {
+    // The context remains owned until destroy's barrier. A panic here ends the
+    // process, as any other: it cannot unwind into Go.
+    let deliver = || {
         if context.is_null() || message.is_null() {
             return;
         }
@@ -508,7 +534,7 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                 }
                 let sender = lock(&state.pending).remove(&message.request);
                 if let Some(sender) = sender {
-                    let _ = sender.try_send(outcome); // Capacity one, exactly one completion.
+                    let _ = sender.send(outcome); // Exactly one completion.
                 } else {
                     state.fail("duplicate or unknown operation completion");
                 }
@@ -520,10 +546,9 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                 }
             }
             CallbackKind::Stopped => {
-                let _ = state.stopped.try_send(());
-                state.stopped.close();
-                state.diagnostics.close();
-                state.event_ready.close();
+                // Ends the waits for a diagnostic or an observation. A pending
+                // operation ends only when Go completes it or `fail` runs.
+                state.stopped.cancel();
             }
             CallbackKind::Observation => state.observe(message),
             CallbackKind::LinkSend => {
@@ -532,14 +557,14 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                     state.fail("invalid link message");
                     return;
                 };
-                let _ = state.link_events.try_send(LinkEvent::Send {
+                let _ = state.link_events.send(LinkEvent::Send {
                     link: message.link,
                     send: message.request,
                     message: bytes,
                 });
             }
             CallbackKind::LinkClose => {
-                let _ = state.link_events.try_send(LinkEvent::Close {
+                let _ = state.link_events.send(LinkEvent::Close {
                     link: message.link,
                     unusable: message.value != 0,
                 });
@@ -547,12 +572,13 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                 state.closed_link.fetch_max(message.link, Ordering::SeqCst);
             }
         }
-    });
-    if delivery.is_err() && !context.is_null() {
-        // SAFETY: this is the same still-live callback context used above.
-        unsafe { &*context.cast::<CallbackState>() }.fail("Rust ABI callback panicked");
-    }
+    };
+    deliver();
 }
+
+/// The library's link requests, handed from link to link: the current link
+/// alone reads them.
+pub(crate) type LinkEvents = Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<LinkEvent>>>;
 
 pub struct Session {
     library: Arc<Library>,
@@ -561,12 +587,11 @@ pub struct Session {
     /// callback context) until `destroy` returns. Shared, not boxed: a `Box`
     /// would claim unique access while Go's thread reads the same state.
     state: Arc<CallbackState>,
-    stopped: async_channel::Receiver<()>,
-    diagnostics: async_channel::Receiver<String>,
+    /// Read by one waiter at a time (the maintenance task).
+    diagnostics: tokio::sync::Mutex<mpsc::Receiver<String>>,
     next_id: AtomicU64,
     admission: Mutex<()>,
-    event_wait: async_channel::Receiver<()>,
-    link_events: async_channel::Receiver<LinkEvent>,
+    link_events: LinkEvents,
     #[cfg(test)]
     link_losses: AtomicU64,
 }
@@ -577,19 +602,17 @@ impl Session {
     /// # Errors
     /// Returns a rejection if the VIN, key or ABI configuration is invalid.
     pub fn new(library: Arc<Library>, vin: &str, private_scalar: &[u8; 32]) -> Result<Self, Error> {
-        let (stop_tx, stopped) = async_channel::bounded(1);
-        let (log_tx, diagnostics) = async_channel::bounded(64);
-        let (event_ready, event_wait) = async_channel::bounded(1);
-        let (link_tx, link_events) = async_channel::unbounded();
+        let (log_tx, diagnostics) = mpsc::channel(64);
+        let (link_tx, link_events) = mpsc::unbounded_channel();
         let state = Arc::new(CallbackState {
             handle: AtomicU64::new(0),
             pending: Mutex::new(HashMap::new()),
-            stopped: stop_tx,
+            stopped: CancellationToken::new(),
             diagnostics: log_tx,
             lost_diagnostics: AtomicU64::new(0),
             faulted: AtomicBool::new(false),
             events: Mutex::new(std::collections::VecDeque::new()),
-            event_ready,
+            event_ready: Notify::new(),
             link_events: link_tx,
             closed_link: AtomicU64::new(0),
         });
@@ -624,23 +647,21 @@ impl Session {
             library,
             handle,
             state,
-            stopped,
-            diagnostics,
+            diagnostics: tokio::sync::Mutex::new(diagnostics),
             next_id: AtomicU64::new(1),
             admission: Mutex::new(()),
-            event_wait,
-            link_events,
+            link_events: Arc::new(tokio::sync::Mutex::new(link_events)),
             #[cfg(test)]
             link_losses: AtomicU64::new(0),
         })
     }
 
-    #[allow(clippy::too_many_lines)] // Explicit ABI layouts and operation mapping.
+    #[expect(clippy::too_many_lines)] // Explicit ABI layouts and operation mapping.
     fn submit(
         &self,
         operation: &Operation,
         timeout: Duration,
-    ) -> Result<(u64, async_channel::Receiver<Outcome>), Error> {
+    ) -> Result<(u64, oneshot::Receiver<Outcome>), Error> {
         let _admission = lock(&self.admission);
         if self.state.faulted.load(Ordering::SeqCst) {
             return Err(Error::Rejected(Status::InternalBug));
@@ -734,10 +755,15 @@ impl Session {
                 request.command = *command;
                 request.count = u32::try_from(raw_values.len())
                     .map_err(|_| Error::Rejected(Status::Invalid))?;
-                request.values = raw_values.as_ptr();
+                // Like `Bytes`: never a dangling pointer for Go.
+                request.values = if raw_values.is_empty() {
+                    std::ptr::null()
+                } else {
+                    raw_values.as_ptr()
+                };
             }
         }
-        let (sender, receiver) = async_channel::bounded(1);
+        let (sender, receiver) = oneshot::channel();
         lock(&self.state.pending).insert(id, sender);
         // SAFETY: live handle; request/buffers remain valid until Go has copied them.
         let status = unsafe { (self.library.submit)(self.handle, &raw mut request) };
@@ -760,7 +786,7 @@ impl Session {
             id,
             armed: true,
         };
-        let result = receiver.recv().await.map_err(|_| Error::Closed);
+        let result = receiver.await.map_err(|_| Error::Closed);
         cancellation.armed = false;
         result
     }
@@ -778,19 +804,18 @@ impl Session {
         }
     }
 
-    /// Invoke on a backend worker. Drop afterwards performs the final callback
-    /// return barrier; receiving stopped alone does not authorize freeing context.
-    pub async fn shutdown(&self) {
-        self.stop();
-        let _ = self.stopped.recv().await;
-    }
-
     /// Receive a panic diagnostic without doing file I/O on a Go callback thread.
     ///
     /// # Errors
     /// Returns an error if the diagnostic channel has closed.
     pub async fn diagnostic(&self) -> Result<String, Error> {
-        self.diagnostics.recv().await.map_err(|_| Error::Closed)
+        let mut diagnostics = self.diagnostics.lock().await;
+        tokio::select! {
+            // What came before the stop is still read.
+            biased;
+            message = diagnostics.recv() => message.ok_or(Error::Closed),
+            () = self.state.stopped.cancelled() => Err(Error::Closed),
+        }
     }
 
     pub fn lost_diagnostics(&self) -> u64 {
@@ -817,7 +842,7 @@ impl Session {
         unsafe { (self.library.link_open)(self.handle, link) };
     }
 
-    /// The car sent `message`. In order: call from one thread per link.
+    /// The car sent `message`. In order: call from one task per link.
     pub(crate) fn link_received(&self, link: u64, message: &[u8]) {
         // SAFETY: live handle; the library copies the message.
         unsafe { (self.library.link_receive)(self.handle, link, Bytes::borrowed(message)) };
@@ -854,8 +879,8 @@ impl Session {
         self.state.closed_link.load(Ordering::SeqCst) >= link
     }
 
-    pub(crate) fn link_events(&self) -> async_channel::Receiver<LinkEvent> {
-        self.link_events.clone()
+    pub(crate) fn link_events(&self) -> LinkEvents {
+        Arc::clone(&self.link_events)
     }
 
     pub fn poll_observation(&self) -> Option<Observation> {
@@ -863,11 +888,20 @@ impl Session {
     }
 
     pub async fn wait_observation(&self) {
-        let _ = self.event_wait.recv().await;
+        tokio::select! {
+            () = self.state.event_ready.notified() => {}
+            () = self.state.stopped.cancelled() => {}
+        }
+    }
+
+    /// Gives back a wake-up [`Self::wait_observation`] took for a waiter that
+    /// no longer reads the observations.
+    pub(crate) fn wake_observation(&self) {
+        self.state.event_ready.notify_one();
     }
 
     pub fn poll_diagnostic(&self) -> Option<String> {
-        self.diagnostics.try_recv().ok()
+        self.diagnostics.try_lock().ok()?.try_recv().ok()
     }
 
     pub fn faulted(&self) -> bool {
@@ -875,7 +909,7 @@ impl Session {
     }
 
     pub fn stopped(&self) -> bool {
-        self.stopped.is_closed()
+        self.state.stopped.is_cancelled()
     }
 }
 
@@ -933,10 +967,12 @@ pub(crate) mod fake {
 
     /// Operation codes from `tesla_ble.h`.
     pub(crate) const CONNECT: u32 = 1;
+    pub(crate) const DISCONNECT: u32 = 2;
     pub(crate) const BODY_CONTROLLER_STATE: u32 = 3;
     pub(crate) const WATCH_START: u32 = 6;
     pub(crate) const WATCH_STOP: u32 = 7;
     pub(crate) const PASSIVE_ENTRY: u32 = 8;
+    pub(crate) const ENROLLMENT_STATUS: u32 = 9;
     pub(crate) const VEHICLE_COMMAND: u32 = 10;
     /// Status codes.
     pub(crate) const FAILED: u32 = 5;
@@ -1006,6 +1042,15 @@ pub(crate) mod fake {
             .unwrap()
             .get(vin)
             .map_or(0, |script| script.planned.values().map(VecDeque::len).sum())
+    }
+
+    /// Sessions for this VIN that Go has not destroyed.
+    pub(crate) fn live(vin: &str) -> usize {
+        LIVE.lock()
+            .unwrap()
+            .values()
+            .filter(|live| live.vin == vin)
+            .count()
     }
 
     /// Number of held (not yet completed) operations for this VIN.
@@ -1311,6 +1356,16 @@ mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
 
+    /// Go aborts on a pointer below 4096 in a pointer-typed value.
+    #[test]
+    fn empty_bytes_are_passed_as_null() {
+        assert!(Bytes::borrowed(&[]).data.is_null());
+        assert!(Bytes::borrowed(b"").data.is_null());
+        assert!(Bytes::borrowed(String::new().as_bytes()).data.is_null());
+        let text = b"x";
+        assert_eq!(Bytes::borrowed(text).data, text.as_ptr());
+    }
+
     #[cfg_attr(miri, ignore = "dlopen is outside Miri")]
     #[test]
     fn missing_library_is_an_explicit_error() {
@@ -1335,7 +1390,7 @@ mod tests {
         ));
         let session = Session::new(library, "5YJ3E1EA7KF000001", &scalar).unwrap();
         scalar.fill(0);
-        futures_lite::future::block_on(async {
+        crate::rt::block_on(async {
             let key = session
                 .execute(Operation::PublicKey, Duration::from_secs(1))
                 .await
@@ -1371,7 +1426,8 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(result.status, Status::Invalid);
-            session.shutdown().await;
+            session.stop();
+            session.state.stopped.cancelled().await;
             assert!(matches!(
                 session
                     .execute(Operation::Disconnect, Duration::from_secs(1))

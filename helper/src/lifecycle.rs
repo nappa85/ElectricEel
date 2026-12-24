@@ -4,7 +4,7 @@
 //!
 //! The Quint model `model/phone_key_lifecycle.qnt` states the same rules
 //! (`startDecision`, `maintainDecision`, `isCurrent`) and checks how the
-//! threads around them interleave. `core/replay_tests.rs` replays the
+//! tasks and threads around them interleave. `core/replay_tests.rs` replays the
 //! model's traces against `Core`, so the two cannot drift apart unnoticed.
 
 /// What `Core::start_phone_key` does.

@@ -73,7 +73,7 @@ jobs:
         # Kani brings its own nightly toolchain; rust-toolchain.toml only
         # builds the cargo-kani binary.
         run: |
-          cargo install --locked kani-verifier@0.68.0
+          cargo install --locked kani-verifier@0.69.0
           cargo kani setup
       - name: Every proof harness (see docs/verification.md)
         run: cargo kani -j "$(nproc)" --output-format terse
@@ -86,7 +86,7 @@ jobs:
         working-directory: helper
     env:
       # Miri only ships with nightly; pinned here and in docs/verification.md.
-      MIRI_TOOLCHAIN: nightly-2026-11-24
+      MIRI_TOOLCHAIN: nightly-2026-12-24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
@@ -95,7 +95,7 @@ jobs:
         run: rustup toolchain install "$MIRI_TOOLCHAIN" --profile minimal --component miri,rust-src
       - name: Install cargo-nextest (version pinned here and in docs/verification.md)
         # Runs every test in its own process, so Miri uses every core.
-        run: cargo install --locked cargo-nextest@0.9.152
+        run: cargo install --locked cargo-nextest@0.9.154
       - name: Tests of the modules with unsafe code (see docs/verification.md)
         env:
           # Tests use temporary files and the clock.
@@ -116,7 +116,7 @@ jobs:
         working-directory: helper/model
     env:
       # Apalache, which Quint downloads, needs Java 17+; the runner has 21.
-      QUINT: npx --yes @informalsystems/quint@0.35.0
+      QUINT: npx --yes @informalsystems/quint@0.35.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Typecheck (version pinned here and in docs/verification.md)
@@ -153,9 +153,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/teslable"
           CC=gcc GOEXPERIMENT=cgocheck2 bash helper/session/build-library.sh "$RUNNER_TEMP/teslable/libteslable.so"
       - name: Rust integration tests against the real Go library
+        # From helper/, so rustup uses the pinned toolchain (it reads
+        # rust-toolchain.toml from the working directory, not the manifest's).
+        working-directory: helper
         env:
           TESLA_BLE_TEST_LIBRARY: ${{ runner.temp }}/teslable/libteslable.so
-        run: cargo test --locked --manifest-path helper/Cargo.toml --lib --features runtime -- --include-ignored
+        run: cargo test --locked --lib --features runtime -- --include-ignored
       - name: C ABI smoke test
         working-directory: helper/session
         run: |

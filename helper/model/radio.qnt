@@ -134,7 +134,7 @@ module radio {
 
   // The link task ends (`link::Task::end`): `Disconnected` unless we or Go
   // released it, the disconnect unless the car dropped it, and the
-  // watcher's `Resumer` at the end of its thread.
+  // watcher's `Resumer` at the end of its task.
   pure def linkEnds(s: State, reason: str): State = {
     val reported = reason != "released"
     {
@@ -430,7 +430,7 @@ module radio {
 
   // `bluez/replay_tests.rs` replays runs of `replayStep` against the code:
   // presence over the radio and the fake bluetoothd, with time frozen. The
-  // code reacts to an event on its own threads, promptly but not at a
+  // code reacts to an event on its own tasks, promptly but not at a
   // moment a test can pick, so here those reactions (`promptStep`) all come
   // before the next event or deadline (`externalStep`): the replay does the
   // latter and compares once the former are done. The exhaustive checks use

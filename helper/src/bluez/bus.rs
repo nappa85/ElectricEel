@@ -1,14 +1,15 @@
 //! The system-bus connection: calls to `BlueZ`, its properties and signals.
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
-use futures_lite::StreamExt;
+use tokio_stream::StreamExt;
 use zbus::{names::OwnedInterfaceName, OwnedObjectPath, OwnedVariant, Variant};
 
 use super::context::Context;
 use super::error::Error;
+use crate::rt;
 use crate::sync::lock;
 
 pub(crate) const SERVICE: &str = "org.bluez";
@@ -49,63 +50,47 @@ pub(crate) fn as_rssi(properties: &Properties) -> Option<i16> {
     i16::try_from(properties.get("RSSI")?).ok()
 }
 
-type Subscribers = Arc<Mutex<Vec<(u64, async_channel::Sender<Signal>)>>>;
+/// Dropping its [`Signals`] ends a subscription: the pump then drops the
+/// sender at the next signal.
+type Subscribers = Arc<Mutex<Vec<mpsc::UnboundedSender<Signal>>>>;
 
 /// One connection per protocol session, shared by the watcher and the link.
 pub(crate) struct Bus {
     connection: zbus::Connection,
     subscribers: Subscribers,
-    next: AtomicU64,
     /// Reads every incoming message: zbus stops reading replies once a
     /// stream's queue is full, so nobody who also waits for replies may own
     /// the stream.
-    pump: Option<JoinHandle<()>>,
+    pump: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// Receives signals from now on, until dropped. Each watcher and link has its
-/// own, so a new link never sees the previous one's last signals.
-pub(crate) struct Subscription {
-    id: u64,
-    subscribers: Subscribers,
-    pub(crate) signals: async_channel::Receiver<Signal>,
-}
-
-impl Drop for Subscription {
-    fn drop(&mut self) {
-        lock(&self.subscribers).retain(|(id, _)| *id != self.id);
-    }
-}
+/// Signals from the moment of [`Bus::subscribe`] on, until dropped. Each
+/// watcher and link has its own, so a new link never sees the previous one's
+/// last signals.
+pub(crate) type Signals = mpsc::UnboundedReceiver<Signal>;
 
 impl Bus {
-    /// Must not run inside `zbus::block_on`: a connection built outside it is
-    /// driven by zbus's helper thread, so it works from any thread.
+    /// The connection runs on the app's runtime (`rt`), so it works from any
+    /// thread.
     pub(crate) async fn open(builder: zbus::connection::Builder<'_>) -> Result<Self, Error> {
         let connection = builder.build().await?;
         let mut stream = zbus::MessageStream::from(&connection);
         let subscribers = Subscribers::default();
         let sinks = Arc::clone(&subscribers);
-        let pump = thread::Builder::new()
-            .name("ble-signals".into())
-            .spawn(move || {
-                futures_lite::future::block_on(async {
-                    while let Some(message) = stream.next().await {
-                        let Some(signal) = message.ok().as_ref().and_then(decode) else {
-                            continue;
-                        };
-                        for (_, sink) in &*lock(&sinks) {
-                            let _ = sink.try_send(signal.clone());
-                        }
-                    }
-                });
-                // The connection is gone: let every subscriber know.
-                lock(&sinks).clear();
-            })
-            .map_err(|error| Error::Other(format!("bluez: signal thread: {error}")))?;
+        let pump = rt::spawn(async move {
+            while let Some(message) = stream.next().await {
+                let Some(signal) = message.ok().as_ref().and_then(decode) else {
+                    continue;
+                };
+                lock(&sinks).retain(|sink| sink.send(signal.clone()).is_ok());
+            }
+            // The connection is gone: let every subscriber know.
+            lock(&sinks).clear();
+        });
         Ok(Self {
             connection,
             subscribers,
-            next: AtomicU64::new(0),
-            pump: Some(pump),
+            pump: Mutex::new(Some(pump)),
         })
     }
 
@@ -113,14 +98,19 @@ impl Bus {
         self.connection.is_closed()
     }
 
-    pub(crate) fn subscribe(&self) -> Subscription {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (sender, signals) = async_channel::unbounded();
-        lock(&self.subscribers).push((id, sender));
-        Subscription {
-            id,
-            subscribers: Arc::clone(&self.subscribers),
-            signals,
+    pub(crate) fn subscribe(&self) -> Signals {
+        let (sender, signals) = mpsc::unbounded_channel();
+        lock(&self.subscribers).push(sender);
+        signals
+    }
+
+    /// Closes the connection and waits for the signal pump to end. `BlueZ`
+    /// releases what this client held (a discovery session, for example).
+    pub(crate) async fn close(&self) {
+        let _ = self.connection.clone().close().await;
+        let pump = lock(&self.pump).take();
+        if let Some(pump) = pump {
+            let _ = pump.await;
         }
     }
 
@@ -202,6 +192,19 @@ impl Bus {
         self.get_bool(context, device, DEVICE, "Connected").await
     }
 
+    /// [`Bus::connected`] within `timeout`, as a future that borrows
+    /// nothing: a task can wait on it without holding a reference to its own
+    /// state, which would then have to be `Sync` to move between workers.
+    pub(crate) fn connected_within(
+        self: &Arc<Self>,
+        device: &str,
+        timeout: std::time::Duration,
+    ) -> impl std::future::Future<Output = Result<bool, Error>> + Send + 'static {
+        let bus = Arc::clone(self);
+        let device = device.to_owned();
+        async move { bus.connected(&Context::timeout(timeout), &device).await }
+    }
+
     pub(crate) async fn objects(&self, context: &Context) -> Result<Objects, Error> {
         type Tree = HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, Properties>>;
         let reply = self
@@ -245,13 +248,18 @@ impl Bus {
 }
 
 impl Drop for Bus {
+    /// Without [`Bus::close`] the connection still closes, unwaited: a bus
+    /// may be dropped on one of the runtime's workers.
     fn drop(&mut self) {
-        // Ends the pump's stream. BlueZ also releases what this client held
-        // (a discovery session, for example).
-        let _ = futures_lite::future::block_on(self.connection.clone().close());
-        if let Some(pump) = self.pump.take() {
-            let _ = pump.join();
+        // Closed already. Otherwise the pump ends with the connection;
+        // nothing waits for it.
+        if lock(&self.pump).take().is_none() {
+            return;
         }
+        let connection = self.connection.clone();
+        rt::spawn(async move {
+            let _ = connection.close().await;
+        });
     }
 }
 

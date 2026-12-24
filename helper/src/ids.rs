@@ -183,7 +183,7 @@ impl serde::Serialize for KeyName {
 
 /// Serializes an optional identifier as its text, or `""` when absent: the
 /// form config.json and the UI have always used.
-#[allow(clippy::ref_option)] // serde's `serialize_with` passes `&Option<T>`.
+#[expect(clippy::ref_option)] // serde's `serialize_with` passes `&Option<T>`.
 pub(crate) fn or_empty<T: fmt::Display, S: serde::Serializer>(
     value: &Option<T>,
     serializer: S,

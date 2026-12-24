@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::adapter;
 use super::bus::Bus;
 use super::connect;
-use super::context::{Canceller, Context, Token};
+use super::context::Context;
 use super::error::Error;
 use super::link::{Link, Protocol};
 use super::watcher::{Pacing, Reporter, Resumer, Setup, Watcher};
@@ -15,17 +15,18 @@ use crate::clock::Clock;
 use crate::ids::BtAddress;
 use crate::sync::lock;
 use crate::tesla_ble::{self, Domain, Observation, ObservationKind, Operation, Outcome, Status};
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 pub(crate) struct Radio {
     protocol: Arc<tesla_ble::Session>,
     beacon: String,
-    /// Cancelled when the session stops.
-    stop: Canceller,
-    stopped: Token,
-    /// Cancels the operation in progress.
-    operation: Mutex<Option<Canceller>>,
+    /// Cancelled when the session stops, or the radio is dropped.
+    stop: CancellationToken,
+    _stop_on_drop: DropGuard,
+    /// The operation in progress: a child of `stop`.
+    operation: Mutex<Option<CancellationToken>>,
     /// Held during an operation: they run one at a time.
-    state: async_lock::Mutex<State>,
+    state: tokio::sync::Mutex<State>,
     /// Where `BlueZ` is, for tests.
     address: Option<String>,
     pacing: Pacing,
@@ -44,7 +45,8 @@ type LinkShadow = Arc<Mutex<(u64, Option<Arc<std::sync::atomic::AtomicBool>>)>>;
 
 #[derive(Default)]
 struct State {
-    // Dropped in this order: the link and the watcher use the bus.
+    // `Radio::close` ends them in this order (the link and the watcher use
+    // the bus); dropping alone does not wait for them.
     link: Option<Link>,
     watcher: Option<Watcher>,
     bus: Option<Arc<Bus>>,
@@ -83,16 +85,16 @@ impl Radio {
         pacing: Pacing,
         clock: Clock,
     ) -> Self {
-        let (stop, stopped) = Canceller::new();
+        let stop = CancellationToken::new();
         #[cfg(test)]
         let link_shadow = LinkShadow::default();
         Self {
             protocol,
             beacon: adapter::beacon_name(vin),
+            _stop_on_drop: stop.clone().drop_guard(),
             stop,
-            stopped,
             operation: Mutex::new(None),
-            state: async_lock::Mutex::new(State {
+            state: tokio::sync::Mutex::new(State {
                 saved,
                 #[cfg(test)]
                 link_shadow: Arc::clone(&link_shadow),
@@ -108,9 +110,22 @@ impl Radio {
     }
 
     /// Non-blocking: cancels the operation in progress and refuses new ones.
-    /// Dropping the radio waits for the link and the watcher to end.
+    /// [`Radio::close`] then waits for the link and the watcher to end.
     pub(crate) fn stop(&self) {
         self.stop.cancel();
+    }
+
+    /// Ends the radio and waits until it is cleaned up: the operation in
+    /// progress, the link (the car disconnected), the watcher, then the bus.
+    /// A radio dropped without it ends the same way, unwaited.
+    pub(crate) async fn close(&self) {
+        self.stop.cancel();
+        let mut state = self.state.lock().await;
+        state.end_link().await;
+        state.end_watcher().await;
+        if let Some(bus) = state.bus.take() {
+            bus.close().await;
+        }
     }
 
     pub(crate) fn cancel_operation(&self) {
@@ -124,18 +139,18 @@ impl Radio {
         operation: Operation,
         timeout: Duration,
     ) -> Result<Outcome, tesla_ble::Error> {
-        let Some(mut state) = self.state.try_lock() else {
+        let Ok(mut state) = self.state.try_lock() else {
             return Err(tesla_ble::Error::Rejected(Status::Busy));
         };
-        if self.stopped.is_cancelled() {
+        if self.stop.is_cancelled() {
             return Err(tesla_ble::Error::Rejected(Status::Stopping));
         }
-        let (canceller, token) = Canceller::new();
-        *lock(&self.operation) = Some(canceller);
-        let context = Context::new(&[&self.stopped, &token], timeout);
+        let token = self.stop.child_token();
+        *lock(&self.operation) = Some(token.clone());
+        let context = Context::new(&token, timeout);
         // A watcher that failed has reported it: a new one may start.
         if state.watcher.as_ref().is_some_and(Watcher::is_finished) {
-            state.watcher = None;
+            state.end_watcher().await;
         }
         let outcome = match operation {
             Operation::WatchStart => Ok(state
@@ -143,7 +158,7 @@ impl Radio {
                 .await
                 .map_or_else(|error| error.outcome(), |()| ok())),
             Operation::WatchStop => {
-                state.watcher = None;
+                state.end_watcher().await;
                 Ok(ok())
             }
             Operation::Connect(domain) => state.connect(self, &context, domain, None).await,
@@ -173,14 +188,15 @@ impl Radio {
         operation: Operation,
         timeout: Duration,
     ) -> Result<Outcome, tesla_ble::Error> {
-        // Polled first, which submits the operation.
-        let outcome = self.protocol.execute(operation, timeout);
-        let cancel = async {
-            context.cancelled().await;
-            self.protocol.cancel_operations();
-            std::future::pending().await
-        };
-        futures_lite::future::or(outcome, cancel).await
+        let mut outcome = std::pin::pin!(self.protocol.execute(operation, timeout));
+        tokio::select! {
+            // Polled first, which submits the operation.
+            biased;
+            outcome = &mut outcome => return outcome,
+            () = context.cancelled() => self.protocol.cancel_operations(),
+        }
+        // Go ends the operation it was asked to cancel.
+        outcome.await
     }
 }
 
@@ -210,7 +226,7 @@ impl Radio {
 
     /// `None` without a watcher.
     pub(crate) fn watcher_probe(&self) -> Option<super::watcher::Probe> {
-        futures_lite::future::block_on(self.resumer.probe())
+        crate::rt::block_on(self.resumer.probe())
     }
 
     /// Ends the watcher's wait in progress (`Command::Expire`). False without
@@ -248,7 +264,7 @@ impl State {
             report,
             pacing: radio.pacing,
             clock: radio.clock,
-            stop: radio.stopped.clone(),
+            stop: radio.stop.clone(),
         };
         let watcher = Watcher::start(context, setup).await?;
         radio.resumer.follow(&watcher);
@@ -274,6 +290,12 @@ impl State {
             {
                 lock(&self.link_shadow).1 = None;
             }
+        }
+    }
+
+    async fn end_watcher(&mut self) {
+        if let Some(watcher) = self.watcher.take() {
+            watcher.stop().await;
         }
     }
 
@@ -360,8 +382,6 @@ impl State {
         radio.protocol.link_open(id);
         let protocol: Arc<dyn Protocol> = Arc::clone(&radio.protocol) as _;
         let requests = radio.protocol.link_events();
-        let device = established.device.clone();
-        let rules = connect::link_rules(&device, &established.from_vehicle);
         let link = Link::start(
             id,
             Arc::clone(&bus),
@@ -369,24 +389,13 @@ impl State {
             protocol,
             requests,
             radio.resumer.clone(),
-            radio.stopped.clone(),
+            radio.stop.clone(),
         );
-        match link {
-            Ok(link) => {
-                #[cfg(test)]
-                {
-                    *lock(&self.link_shadow) = (id, Some(link.up_flag()));
-                }
-                self.link = Some(link);
-            }
-            Err(error) => {
-                radio.protocol.link_down(id);
-                connect::abort(&bus, &device).await;
-                connect::remove_rules(&bus, &rules).await;
-                radio.resumer.resume();
-                return Err(error);
-            }
+        #[cfg(test)]
+        {
+            *lock(&self.link_shadow) = (id, Some(link.up_flag()));
         }
+        self.link = Some(link);
         self.connected_before = true;
         if let Some(watcher) = &self.watcher {
             watcher.connected();

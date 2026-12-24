@@ -10,23 +10,25 @@
 //! - or runs discovery and reports the car's advertisements.
 use std::collections::VecDeque;
 use std::future::Future;
-use std::pin::{pin, Pin};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::Poll;
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 
 use zbus::Variant;
 
 use super::adapter::{self, Target};
-use super::bus::{self, as_bool, as_rssi, Bus, Properties, Signal, Subscription};
-use super::context::{Context, Token};
+use super::bus::{self, as_bool, as_rssi, Bus, Properties, Signal, Signals};
+use super::context::Context;
 use super::error::Error;
 use super::{log, rounded};
 use crate::clock::Clock;
 use crate::ids::BtAddress;
+use crate::rt;
 use crate::sync::lock;
 use crate::tesla_ble::{Observation, ObservationKind};
+use tokio_util::sync::CancellationToken;
 
 /// How long discovery is trusted to be running without a sign it stopped.
 const DISCOVERY_RECHECK: Duration = Duration::from_secs(10);
@@ -106,14 +108,14 @@ impl Targets {
 enum Command {
     /// A link is being made or is up: stop looking for the car. Answered once
     /// nothing of ours is in the way of a connection.
-    Pause(async_channel::Sender<()>),
+    Pause(oneshot::Sender<()>),
     Resume,
     /// This process connected to the car.
     Connected,
     /// The car's address and address type, if known.
-    Address(async_channel::Sender<Option<(String, String)>>),
+    Address(oneshot::Sender<Option<(String, String)>>),
     #[cfg(test)]
-    Probe(async_channel::Sender<Probe>),
+    Probe(oneshot::Sender<Probe>),
     /// The wait in progress is over: the retry wait or the hold refresh is
     /// due, or the pending attempt lasted long enough to have been given up
     /// by the kernel (see `Pacing::failed_fast`).
@@ -133,10 +135,11 @@ pub(crate) struct Probe {
 }
 
 pub(crate) struct Watcher {
-    /// Closed to stop the task.
-    commands: async_channel::Sender<Command>,
+    /// The only strong sender (the `Resumer`'s is weak): dropping it ends
+    /// the task.
+    commands: mpsc::UnboundedSender<Command>,
     targets: Arc<Mutex<Targets>>,
-    thread: Option<JoinHandle<()>>,
+    task: JoinHandle<()>,
 }
 
 /// What a watcher starts from.
@@ -154,38 +157,44 @@ pub(crate) struct Setup {
     pub(crate) pacing: Pacing,
     pub(crate) clock: Clock,
     /// Ends the watcher, like dropping it.
-    pub(crate) stop: Token,
+    pub(crate) stop: CancellationToken,
 }
 
 impl Watcher {
     /// Starts watching. Fails if there is no usable adapter.
     pub(crate) async fn start(context: &Context, setup: Setup) -> Result<Self, Error> {
-        let (commands, receiver) = async_channel::unbounded();
+        let (commands, receiver) = mpsc::unbounded_channel();
         let targets = Arc::new(Mutex::new(Targets {
             clock: setup.clock,
             ..Targets::default()
         }));
-        let mut task = Task::new(context, setup, Arc::clone(&targets)).await?;
+        let (mut task, signals) = Task::new(context, setup, Arc::clone(&targets)).await?;
         // The first step reports a radio that cannot scan as a failed start.
         if let Err(error) = task.seek(context).await {
             task.finish().await;
             return Err(error);
         }
         log!("event watcher started adapter={}", task.adapter);
-        let thread = thread::Builder::new()
-            .name("ble-watch".into())
-            .spawn(move || futures_lite::future::block_on(task.run(receiver)))
-            .map_err(|error| Error::Other(format!("bluez: watcher thread: {error}")))?;
+        let task = rt::spawn(task.run(receiver, signals));
         Ok(Self {
             commands,
             targets,
-            thread: Some(thread),
+            task,
         })
     }
 
     /// Whether the task ended by itself, after reporting why.
     pub(crate) fn is_finished(&self) -> bool {
-        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+        self.task.is_finished()
+    }
+
+    /// Ends the watcher and waits until it has cleaned up: its pending
+    /// connection abandoned, discovery stopped, its match rules removed.
+    /// Dropped instead, it ends the same way, unwaited.
+    pub(crate) async fn stop(self) {
+        let Self { commands, task, .. } = self;
+        drop(commands);
+        let _ = task.await;
     }
 
     pub(crate) fn target(&self, token: Option<u64>) -> Option<Target> {
@@ -193,34 +202,25 @@ impl Watcher {
     }
 
     pub(crate) async fn pause(&self) {
-        let (sender, done) = async_channel::bounded(1);
-        if self.commands.send(Command::Pause(sender)).await.is_ok() {
-            let _ = done.recv().await;
+        let (sender, done) = oneshot::channel();
+        if self.commands.send(Command::Pause(sender)).is_ok() {
+            let _ = done.await;
         }
     }
 
     pub(crate) fn connected(&self) {
-        let _ = self.commands.try_send(Command::Connected);
+        let _ = self.commands.send(Command::Connected);
     }
 
     pub(crate) async fn address(&self) -> Option<(String, String)> {
-        let (sender, answer) = async_channel::bounded(1);
-        self.commands.send(Command::Address(sender)).await.ok()?;
-        answer.recv().await.ok()?
+        let (sender, answer) = oneshot::channel();
+        self.commands.send(Command::Address(sender)).ok()?;
+        answer.await.ok()?
     }
 
     #[cfg(test)]
     pub(crate) fn resume(&self) {
-        let _ = self.commands.try_send(Command::Resume);
-    }
-}
-
-impl Drop for Watcher {
-    fn drop(&mut self) {
-        self.commands.close();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let _ = self.commands.send(Command::Resume);
     }
 }
 
@@ -228,7 +228,7 @@ impl Drop for Watcher {
 /// ended. Shared with the link, which may be older than the watcher (a
 /// command connected before the phone key started).
 #[derive(Clone, Default)]
-pub(crate) struct Resumer(Arc<Mutex<Option<async_channel::WeakSender<Command>>>>);
+pub(crate) struct Resumer(Arc<Mutex<Option<mpsc::WeakUnboundedSender<Command>>>>);
 
 impl Resumer {
     pub(crate) fn follow(&self, watcher: &Watcher) {
@@ -237,29 +237,29 @@ impl Resumer {
 
     pub(crate) fn resume(&self) {
         if let Some(commands) = self.commands() {
-            let _ = commands.try_send(Command::Resume);
+            let _ = commands.send(Command::Resume);
         }
     }
 
-    fn commands(&self) -> Option<async_channel::Sender<Command>> {
+    fn commands(&self) -> Option<mpsc::UnboundedSender<Command>> {
         lock(&self.0)
             .as_ref()
-            .and_then(async_channel::WeakSender::upgrade)
+            .and_then(mpsc::WeakUnboundedSender::upgrade)
     }
 
     /// What the current watcher is doing.
     #[cfg(test)]
     pub(crate) async fn probe(&self) -> Option<Probe> {
-        let (sender, answer) = async_channel::bounded(1);
-        self.commands()?.send(Command::Probe(sender)).await.ok()?;
-        answer.recv().await.ok()
+        let (sender, answer) = oneshot::channel();
+        self.commands()?.send(Command::Probe(sender)).ok()?;
+        answer.await.ok()
     }
 
     /// Ends the current watcher's wait in progress. False without one.
     #[cfg(test)]
     pub(crate) fn expire(&self) -> bool {
         self.commands()
-            .is_some_and(|commands| commands.try_send(Command::Expire).is_ok())
+            .is_some_and(|commands| commands.send(Command::Expire).is_ok())
     }
 }
 
@@ -293,22 +293,26 @@ enum Pending {
         call: Boxed<Result<(), Error>>,
     },
     /// Waiting after a fast failure.
-    Waiting(async_io::Timer),
+    Waiting(rt::Timer),
     /// The link is up and reported, but not taken yet.
-    Held(async_io::Timer),
+    Held {
+        /// When to check it is still up.
+        timer: rt::Timer,
+        /// Its object path, as for `Calling`.
+        device: String,
+    },
 }
 
-#[allow(clippy::struct_excessive_bools)] // Independent facts, not a state machine.
+#[expect(clippy::struct_excessive_bools)] // Independent facts, not a state machine.
 struct Task {
     bus: Arc<Bus>,
     adapter: String,
     beacon: String,
-    subscription: Subscription,
     report: Reporter,
     targets: Arc<Mutex<Targets>>,
     pacing: Pacing,
     clock: Clock,
-    stop: Token,
+    stop: CancellationToken,
 
     paused: bool,
     connected_before: bool,
@@ -331,7 +335,7 @@ struct Task {
     pending: Pending,
     /// Fast failures in a row, and the wait after the next one.
     fast_failures: u32,
-    retry: Duration,
+    retry: crate::backoff::Backoff,
     /// The next attempt goes through `Device1.Connect`: `BlueZ` still holds
     /// the car's object, which `ConnectDevice` refuses.
     via_device_once: bool,
@@ -362,7 +366,7 @@ impl Task {
         context: &Context,
         setup: Setup,
         targets: Arc<Mutex<Targets>>,
-    ) -> Result<Self, Error> {
+    ) -> Result<(Self, Signals), Error> {
         let Setup {
             bus,
             beacon,
@@ -376,19 +380,12 @@ impl Task {
         } = setup;
         let adapter = adapter::find(&bus, context).await?;
         adapter::ensure_powered(&bus, context, &adapter).await?;
-        let subscription = bus.subscribe();
+        let signals = bus.subscribe();
         let device_rule = bus::changes_below(&adapter);
-        let rules = [
-            bus::changes_of(&adapter),
-            bus::devices_added(),
-            device_rule.clone(),
-        ];
+        let rules = watch_rules(&adapter, &device_rule);
         for (added, rule) in rules.iter().enumerate() {
             if let Err(error) = bus.add_match(context, rule).await {
-                let cleanup = Context::timeout(QUICK);
-                for rule in &rules[..added] {
-                    bus.remove_match(&cleanup, rule).await;
-                }
+                super::connect::remove_rules(&bus, &rules[..added]).await;
                 return Err(error.during("bluez: subscribe to device signals"));
             }
         }
@@ -396,7 +393,6 @@ impl Task {
             bus,
             adapter,
             beacon,
-            subscription,
             report,
             targets,
             pacing,
@@ -412,7 +408,7 @@ impl Task {
             checked: None,
             pending: Pending::None,
             fast_failures: 0,
-            retry: pacing.retry,
+            retry: crate::backoff::Backoff::new(pacing.retry, pacing.max_retry),
             via_device_once: false,
             passive_failed: false,
             announced: false,
@@ -422,7 +418,7 @@ impl Task {
             task.finish().await;
             return Err(error);
         }
-        Ok(task)
+        Ok((task, signals))
     }
 
     /// Finds out what is known about the car and what bluetoothd offers.
@@ -491,10 +487,9 @@ impl Task {
         });
     }
 
-    async fn run(mut self, commands: async_channel::Receiver<Command>) {
-        let signals = self.subscription.signals.clone();
+    async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>, mut signals: Signals) {
         loop {
-            match self.next(&commands, &signals).await {
+            match self.next(&mut commands, &mut signals).await {
                 Event::Command(None) => break,
                 Event::Command(Some(command)) => self.command(command).await,
                 Event::Signal(None) => {
@@ -507,9 +502,15 @@ impl Task {
                 Event::Rssi(rssi) => self.advertised(rssi),
                 Event::Recheck => {}
             }
-            if let Err(error) = self.seek(&Context::timeout(5 * QUICK)).await {
-                self.fail(&error);
-                break;
+            // Stopping ends it at once: a hung bluetoothd must not hold up
+            // closing the app for the whole limit.
+            match self.seek(&Context::new(&self.stop, 5 * QUICK)).await {
+                Ok(()) => {}
+                Err(Error::Cancelled) => break,
+                Err(error) => {
+                    self.fail(&error);
+                    break;
+                }
             }
         }
         log!("watcher stopping adapter={}", self.adapter);
@@ -518,53 +519,38 @@ impl Task {
 
     async fn next(
         &mut self,
-        commands: &async_channel::Receiver<Command>,
-        signals: &async_channel::Receiver<Signal>,
+        commands: &mut mpsc::UnboundedReceiver<Command>,
+        signals: &mut Signals,
     ) -> Event {
         // Only discovery needs looking after; a pending connection tells.
-        let recheck = match self.checked {
-            Some(checked) if !self.paused && self.discovering => {
-                async_io::Timer::at(checked + DISCOVERY_RECHECK)
+        let recheck = rt::sleep_until(
+            self.checked
+                .filter(|_| !self.paused && self.discovering)
+                .map(|checked| checked + DISCOVERY_RECHECK),
+        );
+        let pending = &mut self.pending;
+        let due = async {
+            match pending {
+                Pending::Calling { call, .. } => Event::Called(call.await),
+                Pending::Waiting(timer) | Pending::Held { timer, .. } => {
+                    timer.await;
+                    Event::Due
+                }
+                Pending::None => std::future::pending().await,
             }
-            _ => async_io::Timer::never(),
         };
-        let mut recheck = pin!(recheck);
-        let stop = self.stop.clone();
-        let mut stop = pin!(stop.cancelled());
-        let mut command = pin!(commands.recv());
-        let mut signal = pin!(signals.recv());
-        std::future::poll_fn(|cx| {
-            if stop.as_mut().poll(cx).is_ready() {
-                return Poll::Ready(Event::Command(None));
+        tokio::select! {
+            biased;
+            () = self.stop.cancelled() => Event::Command(None),
+            command = commands.recv() => Event::Command(command),
+            signal = signals.recv() => Event::Signal(signal),
+            event = due => event,
+            rssi = rt::if_some(self.rssi.as_mut()) => {
+                self.rssi = None;
+                Event::Rssi(rssi)
             }
-            if let Poll::Ready(command) = command.as_mut().poll(cx) {
-                return Poll::Ready(Event::Command(command.ok()));
-            }
-            if let Poll::Ready(signal) = signal.as_mut().poll(cx) {
-                return Poll::Ready(Event::Signal(signal.ok()));
-            }
-            match &mut self.pending {
-                Pending::None => {}
-                Pending::Calling { call, .. } => {
-                    if let Poll::Ready(result) = call.as_mut().poll(cx) {
-                        return Poll::Ready(Event::Called(result));
-                    }
-                }
-                Pending::Waiting(timer) | Pending::Held(timer) => {
-                    if Pin::new(timer).poll(cx).is_ready() {
-                        return Poll::Ready(Event::Due);
-                    }
-                }
-            }
-            if let Some(read) = &mut self.rssi {
-                if let Poll::Ready(rssi) = read.as_mut().poll(cx) {
-                    self.rssi = None;
-                    return Poll::Ready(Event::Rssi(rssi));
-                }
-            }
-            recheck.as_mut().poll(cx).map(|_| Event::Recheck)
-        })
-        .await
+            () = recheck => Event::Recheck,
+        }
     }
 
     async fn command(&mut self, command: Command) {
@@ -572,9 +558,9 @@ impl Task {
             Command::Pause(done) => {
                 self.paused = true;
                 self.rssi = None;
-                self.abandon_pending().await;
+                self.abandon_pending(false).await;
                 self.stop_discovery().await;
-                let _ = done.try_send(());
+                let _ = done.send(());
             }
             Command::Resume => self.paused = false,
             Command::Connected => {
@@ -584,11 +570,11 @@ impl Task {
                 self.passive_failed = false;
             }
             Command::Address(answer) => {
-                let _ = answer.try_send(self.address().await);
+                let _ = answer.send(self.address().await);
             }
             #[cfg(test)]
             Command::Probe(answer) => {
-                let _ = answer.try_send(self.probe());
+                let _ = answer.send(self.probe());
             }
             #[cfg(test)]
             Command::Expire => self.expire().await,
@@ -603,7 +589,7 @@ impl Task {
                 Pending::None => "none",
                 Pending::Calling { .. } => "calling",
                 Pending::Waiting(_) => "waiting",
-                Pending::Held(_) => "held",
+                Pending::Held { .. } => "held",
             },
             fast: self.fast_failures,
             passive_failed: self.passive_failed,
@@ -615,7 +601,7 @@ impl Task {
         let given_up = self.clock.now().checked_sub(self.pacing.failed_fast);
         match &mut self.pending {
             Pending::Calling { started, .. } => *started = given_up.unwrap_or(*started),
-            Pending::Waiting(_) | Pending::Held(_) => self.due().await,
+            Pending::Waiting(_) | Pending::Held { .. } => self.due().await,
             Pending::None => {}
         }
     }
@@ -686,14 +672,14 @@ impl Task {
             // Not paused, so this is the pending connection's link (or
             // another client's).
             // Once per link: a held one was reported when it was held.
-            Some(true) if !matches!(self.pending, Pending::Held(_)) => {
+            Some(true) if !matches!(self.pending, Pending::Held { .. }) => {
                 log!("watcher vehicle connected (pending connect)");
                 self.publish(0, true);
                 self.announced = true;
             }
             Some(true) => {}
             Some(false) => {
-                if matches!(self.pending, Pending::Held(_)) {
+                if matches!(self.pending, Pending::Held { .. }) {
                     self.check_held().await;
                 }
             }
@@ -739,9 +725,17 @@ impl Task {
     /// Reports the car to presence. A link has no RSSI of its own: 0 stands
     /// for "in range".
     fn publish(&self, rssi: i32, linked: bool) {
-        let Some(path) = self.device.clone().filter(|_| !self.paused) else {
+        if let Some(path) = self.device.clone() {
+            self.publish_at(path, rssi, linked);
+        }
+    }
+
+    /// Reports the car at `path`, which a held link keeps even when the car
+    /// has since appeared under another one.
+    fn publish_at(&self, path: String, rssi: i32, linked: bool) {
+        if self.paused {
             return;
-        };
+        }
         let target = lock(&self.targets).add(Target { path, linked });
         (self.report)(Observation {
             kind: ObservationKind::Advertisement,
@@ -798,7 +792,7 @@ impl Task {
             }
             return Ok(());
         }
-        self.abandon_pending().await;
+        self.abandon_pending(false).await;
         if self.discovering
             && self
                 .checked
@@ -842,7 +836,7 @@ impl Task {
 
     fn reset_failures(&mut self) {
         self.fast_failures = 0;
-        self.retry = self.pacing.retry;
+        self.retry.reset();
     }
 
     /// Issues the next attempt, or holds the link if it is up already.
@@ -852,7 +846,7 @@ impl Task {
             return;
         };
         if self.is_linked(&device).await {
-            self.hold(true);
+            self.hold(true, device);
             return;
         }
         self.announced = false;
@@ -897,13 +891,19 @@ impl Task {
         };
     }
 
-    async fn is_linked(&self, device: &str) -> bool {
-        self.bus.connected(&Context::timeout(QUICK), device).await == Ok(true)
+    /// Not an `async fn`: see [`Bus::connected_within`].
+    fn is_linked(&self, device: &str) -> impl Future<Output = bool> + Send + 'static {
+        let connected = self.bus.connected_within(device, QUICK);
+        async move { connected.await == Ok(true) }
     }
 
     async fn called(&mut self, result: Result<(), Error>) {
-        let Pending::Calling { via, started, .. } =
-            std::mem::replace(&mut self.pending, Pending::None)
+        let Pending::Calling {
+            via,
+            started,
+            device,
+            ..
+        } = std::mem::replace(&mut self.pending, Pending::None)
         else {
             return;
         };
@@ -920,9 +920,9 @@ impl Task {
             self.reset_failures();
             if std::mem::take(&mut self.announced) {
                 // Reported already: only held.
-                self.pending = Pending::Held(self.clock.timer(self.pacing.hold_refresh));
+                self.keep_held(device);
             } else {
-                self.hold(true);
+                self.hold(true, device);
             }
             return;
         };
@@ -954,8 +954,7 @@ impl Task {
             // Bluetooth is off, not the car away: no step towards discovery.
             // The adapter's Powered signal ends the wait; the timer is a
             // fallback should the signal be missed.
-            self.pending = Pending::Waiting(self.clock.timer(self.retry));
-            self.retry = (self.retry * 2).min(self.pacing.max_retry);
+            self.pending = Pending::Waiting(self.clock.timer(self.retry.next_delay()));
             return;
         }
         self.fast_failures += 1;
@@ -969,33 +968,41 @@ impl Task {
             self.passive_failed = true;
             return;
         }
-        self.pending = Pending::Waiting(self.clock.timer(self.retry));
-        self.retry = (self.retry * 2).min(self.pacing.max_retry);
+        self.pending = Pending::Waiting(self.clock.timer(self.retry.next_delay()));
     }
 
     async fn due(&mut self) {
         match self.pending {
             Pending::Waiting(_) => self.attempt().await,
-            Pending::Held(_) => self.check_held().await,
+            Pending::Held { .. } => self.check_held().await,
             Pending::None | Pending::Calling { .. } => {}
         }
     }
 
     /// Reports the link and keeps it until it is taken (`Pause`) or drops.
-    fn hold(&mut self, announce: bool) {
+    fn hold(&mut self, announce: bool, device: String) {
         if announce {
             log!("watcher vehicle connected (pending connect)");
         }
-        self.publish(0, true);
-        self.pending = Pending::Held(self.clock.timer(self.pacing.hold_refresh));
+        self.publish_at(device.clone(), 0, true);
+        self.keep_held(device);
+    }
+
+    /// Keeps the link, checking now and then that it is still up.
+    fn keep_held(&mut self, device: String) {
+        self.pending = Pending::Held {
+            timer: self.clock.timer(self.pacing.hold_refresh),
+            device,
+        };
     }
 
     async fn check_held(&mut self) {
-        let Some(device) = self.device.clone() else {
+        let Pending::Held { device, .. } = &self.pending else {
             return;
         };
+        let device = device.clone();
         if self.is_linked(&device).await {
-            self.hold(false);
+            self.hold(false, device);
         } else {
             log!("watcher vehicle link dropped before presence took it");
             self.reset_failures();
@@ -1004,39 +1011,63 @@ impl Task {
     }
 
     /// Ends the pending connection so that another can be made. A link that
-    /// just came up is kept.
-    async fn abandon_pending(&mut self) {
-        let Pending::Calling { via, device, .. } =
-            std::mem::replace(&mut self.pending, Pending::None)
-        else {
-            return;
-        };
-        if self.is_linked(&device).await {
-            return;
-        }
-        match via {
-            // bluetoothd tracks it by address only: it ends when the car
-            // connects or the kernel gives up.
-            Via::Adapter => {
-                log!("watcher pending connect: ConnectDevice attempt left to bluetoothd");
+    /// is up is kept for presence to take, unless `release`: the watcher is
+    /// stopping, and nobody would end it.
+    async fn abandon_pending(&mut self, release: bool) {
+        let device = match std::mem::replace(&mut self.pending, Pending::None) {
+            Pending::Calling { via, device, .. } => {
+                if self.is_linked(&device).await {
+                    // The attempt made its link: the failures in a row end
+                    // here, as its reply would have ended them, which is
+                    // then never read (radio model replay, under load). Not
+                    // on the link's signal alone: one that drops before the
+                    // reply is a failure.
+                    self.reset_failures();
+                    device
+                } else {
+                    match via {
+                        // Nothing can cancel it: bluetoothd's ConnectDevice
+                        // owns the ATT socket in the call alone, which no
+                        // device object, `Disconnect` or `RemoveDevice`
+                        // reaches (BlueZ 5.88 `adapter.c` `device_connect`).
+                        // It ends when the car connects or the kernel gives
+                        // up (41 s in field logs). Stopping, a car that
+                        // comes meanwhile stays connected with nobody to
+                        // disconnect it, until it leaves.
+                        Via::Adapter => log!(
+                            "watcher pending connect: ConnectDevice attempt left to bluetoothd"
+                        ),
+                        Via::Device => super::connect::abort(&self.bus, &device).await,
+                    }
+                    return;
+                }
             }
-            Via::Device => super::connect::abort(&self.bus, &device).await,
+            Pending::Held { device, .. } => device,
+            Pending::None | Pending::Waiting(_) => return,
+        };
+        if release {
+            log!("watcher stopping: ending the link presence did not take");
+            super::connect::abort(&self.bus, &device).await;
         }
     }
 
     async fn finish(&mut self) {
         self.paused = true;
-        self.abandon_pending().await;
+        self.abandon_pending(true).await;
         self.stop_discovery().await;
-        let context = Context::timeout(QUICK);
-        for rule in [
-            bus::changes_of(&self.adapter),
-            bus::devices_added(),
-            self.device_rule.clone(),
-        ] {
-            self.bus.remove_match(&context, &rule).await;
-        }
+        super::connect::remove_rules(&self.bus, &watch_rules(&self.adapter, &self.device_rule))
+            .await;
     }
+}
+
+/// The signals a watcher needs: the adapter's changes, new devices, and the
+/// car's changes (`device_rule`: all devices' until the car is known).
+fn watch_rules(adapter: &str, device_rule: &str) -> [String; 3] {
+    [
+        bus::changes_of(adapter),
+        bus::devices_added(),
+        device_rule.to_string(),
+    ]
 }
 
 fn is_advertisement(properties: &Properties) -> bool {

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::commands::Command;
@@ -16,12 +16,14 @@ use crate::ids::{KeyName, Vin};
 use crate::keys::PrivateKey;
 use crate::lifecycle::Start;
 use crate::protocol_client::{
-    ProtocolClient, RunOutcome, SessionError, SessionEvent, VehicleAddress,
+    ProtocolClient, RunOutcome, SessionError, SessionEvent, Timeouts, VehicleAddress,
 };
+use crate::rt;
 use crate::share::{parse_shared_text, Destination, DestinationKind};
 use crate::sync::lock;
 use crate::tesla_ble::{Domain, Operation};
 use crate::vault::KeyVault;
+use tokio::sync::Notify;
 
 /// `get_config`'s payload: (vin, model, `key_name`, `connect_timeout_sec`,
 /// `command_timeout_sec`, `has_key`, `public_key_pem`).
@@ -31,8 +33,7 @@ pub(crate) type GetConfigReply = (Option<Vin>, Model, KeyName, i32, i32, bool, S
 struct Pairing {
     vin: Vin,
     key: PrivateKey,
-    connect: i32,
-    command: i32,
+    timeouts: Timeouts,
     public_key_path: PathBuf,
     /// The public key being enrolled, to check it is still the one on file.
     public_key: Vec<u8>,
@@ -57,23 +58,34 @@ pub struct Core {
     cfg: Mutex<Config>,
     vault: Arc<dyn KeyVault>,
     key: Mutex<KeyState>,
-    /// Capacity-1 foreground-command admission gate. Background protocol
-    /// responses remain independent of foreground command scheduling.
-    ble_sem: Mutex<()>,
     state_dir: PathBuf,
     /// The protocol library client; `None` only when BLE is unavailable.
     session: Option<ProtocolClient>,
-    /// Serializes lifecycle/config/key mutations (every writer of `cfg` holds
-    /// it, so `cfg` itself is only locked briefly and never across I/O).
-    /// Always acquired before cfg.
-    phone_key_gate: Mutex<()>,
+    /// Serializes lifecycle and key changes, and the config changes that
+    /// affect them (VIN, pairing state, timeouts). Held through radio work
+    /// and key storage prompts. Always acquired before `cfg_write`.
+    phone_key_gate: tokio::sync::Mutex<()>,
+    /// Serializes config writers ([`Self::update_config`]): each holds it
+    /// only while it clones `cfg`, saves the copy and swaps it in, so `cfg`
+    /// itself is only locked briefly and never across I/O. A writer of a
+    /// setting nothing else depends on (a switch, the car's name or address)
+    /// takes only this, never waiting for radio work or a prompt. Always
+    /// acquired before `cfg`.
+    cfg_write: Mutex<()>,
+    /// The last save failed: the file may hold another configuration than
+    /// `cfg` (a rename done, its directory sync failed), so the next change
+    /// is written even if `cfg` would not change.
+    cfg_unsaved: AtomicBool,
     /// Whether the `BlueZ` proximity/authentication service is currently started.
     phone_key_started: AtomicBool,
     phone_key_enabled: AtomicBool,
-    pub(crate) keepalive_wakeup: Arc<(Mutex<u64>, Condvar)>,
+    /// Notified whenever the CPU lease may have to change; the lease task
+    /// waits for it (`cpukeepalive`). `Notify` stores one wake-up, so a change
+    /// between the task's check and its wait is never lost.
+    pub(crate) keepalive_wakeup: Notify,
     phone_key_retry_at: Mutex<Option<Instant>>,
-    /// When to try again to save a reported vehicle address that could not
-    /// be saved yet (gate busy or save failed); `None` while none waits.
+    /// When to try again to save a reported vehicle address whose save
+    /// failed; `None` while none waits.
     vehicle_address_retry_at: Mutex<Option<Instant>>,
     /// The phone key should run, but the key storage was locked.
     phone_key_awaits_key: AtomicBool,
@@ -85,8 +97,6 @@ pub struct Core {
 /// not bring the prompt back too.
 const KEY_PROMPT_PAUSE: Duration = Duration::from_secs(10);
 
-/// Retry delay for a vehicle address while the lifecycle gate is busy.
-const VEHICLE_ADDRESS_BUSY_RETRY: Duration = Duration::from_secs(1);
 /// Retry delay for a vehicle address whose save failed.
 const VEHICLE_ADDRESS_SAVE_RETRY: Duration = Duration::from_secs(30);
 
@@ -139,9 +149,13 @@ impl Core {
             cfg.version = ConfigVersion::CURRENT;
             dirty = true;
         }
+        // A migration whose save failed: the next change is written even if
+        // it changes nothing (see `cfg_unsaved`).
+        let mut unsaved = false;
         if dirty {
             if let Err(e) = cfg.save(&config_path) {
                 eprintln!("Core: could not persist config migration: {e}");
+                unsaved = true;
             }
         }
         if let Some(session) = &session {
@@ -152,13 +166,14 @@ impl Core {
             cfg: Mutex::new(cfg),
             vault,
             key: Mutex::new(key),
-            ble_sem: Mutex::new(()),
             state_dir,
             session,
-            phone_key_gate: Mutex::new(()),
+            phone_key_gate: tokio::sync::Mutex::new(()),
+            cfg_write: Mutex::new(()),
+            cfg_unsaved: AtomicBool::new(unsaved),
             phone_key_started: AtomicBool::new(false),
             phone_key_enabled: AtomicBool::new(false),
-            keepalive_wakeup: Arc::new((Mutex::new(0), Condvar::new())),
+            keepalive_wakeup: Notify::new(),
             phone_key_retry_at: Mutex::new(None),
             vehicle_address_retry_at: Mutex::new(None),
             phone_key_awaits_key: AtomicBool::new(false),
@@ -276,7 +291,7 @@ impl Core {
             return current;
         }
         // The read may wait on the prompt: keep the lock free meanwhile.
-        let loaded = Self::key_state(self.vault.load(interactive));
+        let loaded = Self::key_state(rt::blocking(|| self.vault.load(interactive)));
         if interactive && matches!(loaded, KeyState::Unavailable(_)) {
             *lock(&self.key_prompted_at) = Some(Instant::now());
         }
@@ -345,19 +360,19 @@ impl Core {
 
     /// VIN, key and timeouts for one operation (snapshot isolation: a
     /// concurrent config change applies to the next operation).
-    fn snapshot(&self) -> Result<(Vin, PrivateKey, i32, i32), HelperError> {
-        let _gate = lock(&self.phone_key_gate);
+    async fn snapshot(&self) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
+        let _gate = self.phone_key_gate.lock().await;
         self.snapshot_locked()
     }
 
     /// [`Self::snapshot`] for a caller holding the phone-key gate.
-    fn snapshot_locked(&self) -> Result<(Vin, PrivateKey, i32, i32), HelperError> {
+    fn snapshot_locked(&self) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
         let (vin, connect, command) = {
             let cfg = lock(&self.cfg);
             (cfg.vin, cfg.connect_timeout_sec, cfg.command_timeout_sec)
         };
         let (vin, key) = self.ensure_ready(vin)?;
-        Ok((vin, key, connect, command))
+        Ok((vin, key, Timeouts { connect, command }))
     }
 
     fn library(&self) -> Result<&ProtocolClient, HelperError> {
@@ -366,20 +381,45 @@ impl Core {
         })
     }
 
+    /// The one way to change the configuration: `change` edits a copy, which
+    /// is saved and then replaces it, all under `cfg_write`, so no writer
+    /// loses another's change. A copy equal to the configuration is not
+    /// written. `change` may refuse with an error; `failed` turns a failed
+    /// save into the caller's error. Returns whether it saved.
+    fn update_config<E>(
+        &self,
+        change: impl FnOnce(&mut Config) -> Result<(), E>,
+        failed: impl FnOnce(std::io::Error) -> E,
+    ) -> Result<bool, E> {
+        // All of it blocks: the save, and the wait for another writer's.
+        rt::blocking(|| {
+            let _write = lock(&self.cfg_write);
+            let mut candidate = lock(&self.cfg).clone();
+            change(&mut candidate)?;
+            if candidate == *lock(&self.cfg) && !self.cfg_unsaved.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            if let Err(error) = candidate.save(&self.config_path()) {
+                self.cfg_unsaved.store(true, Ordering::SeqCst);
+                return Err(failed(error));
+            }
+            self.cfg_unsaved.store(false, Ordering::SeqCst);
+            *lock(&self.cfg) = candidate;
+            Ok(true)
+        })
+    }
+
     /// Executes a known command through the protocol library.
-    pub(crate) fn run(&self, cmd: &str, args: &[String]) -> Result<RunOutcome, HelperError> {
+    pub(crate) async fn run(&self, cmd: &str, args: &[String]) -> Result<RunOutcome, HelperError> {
         let cmd: Command = cmd
             .parse()
             .map_err(|_| HelperError::UnknownCommand(cmd.to_string()))?;
         // The single argument parser validates ranges/arity/units and builds
         // the typed operation; a rejection is the caller's argument error.
-        let operation = crate::protocol_commands::parse(cmd, args)
+        // Key commands read a key file.
+        let operation = rt::blocking(|| crate::protocol_commands::parse(cmd, args))
             .map_err(|e| HelperError::InvalidArgument(format!("{cmd}: {e}")))?;
-        let _permit = self
-            .ble_sem
-            .try_lock()
-            .map_err(|_| HelperError::Busy("another BLE command is in progress".to_string()))?;
-        let (vin, key, connect, command) = self.snapshot()?;
+        let (vin, key, timeouts) = self.snapshot().await?;
         // PINs are always redacted; schedule coordinates are location data
         // and get the same treatment (arg count only, never values).
         if cmd.has_pin() || cmd.has_location() {
@@ -389,7 +429,8 @@ impl Core {
         }
         let result = self
             .library()?
-            .run(cmd, operation, vin, &key, connect, command)
+            .run(cmd, operation, vin, &key, timeouts)
+            .await
             .map_err(|e| HelperError::SessionUnavailable(format!("{cmd}: {e}")));
         if let Ok(outcome) = &result {
             if outcome.ok {
@@ -419,15 +460,16 @@ impl Core {
 
     /// Creates (or, without `force`, reuses) the private key and returns its
     /// PEM public key. A new key is stored in the vault before it is used.
-    pub(crate) fn generate_key(&self, force: bool) -> Result<String, OperationError> {
-        let _gate = lock(&self.phone_key_gate);
-        let current = lock(&self.cfg).clone();
-        current.ensure_writable().map_err(OperationError::Persist)?;
+    pub(crate) async fn generate_key(&self, force: bool) -> Result<String, OperationError> {
+        let _gate = self.phone_key_gate.lock().await;
+        lock(&self.cfg)
+            .ensure_writable()
+            .map_err(OperationError::Persist)?;
         let state = self.refreshed_key(true);
         match (&state, force) {
             (KeyState::Ready(key), false) => {
                 eprintln!("Core: generate_key(force=false) reusing the stored key");
-                return crate::keys::write_public(key, &self.public_key_path())
+                return rt::blocking(|| crate::keys::write_public(key, &self.public_key_path()))
                     .map_err(OperationError::KeygenFailed);
             }
             (KeyState::Invalid(error), false) => {
@@ -443,21 +485,28 @@ impl Core {
             _ => (),
         }
         // Persist the enrollment reset before a potentially destructive key
-        // write. A failure must never leave a new key marked paired.
-        let mut candidate = current;
-        candidate.vin_state = VinState::Unpaired;
-        candidate
-            .save(&self.config_path())
-            .map_err(OperationError::Persist)?;
-        *lock(&self.cfg) = candidate;
-        self.stop_phone_key_locked();
+        // write. A failure must never leave a new key marked paired. Copied
+        // only now: a switch may have changed during the prompt above.
+        self.update_config(
+            |cfg| {
+                cfg.vin_state = VinState::Unpaired;
+                Ok(())
+            },
+            OperationError::Persist,
+        )?;
+        self.stop_phone_key_locked().await;
         // A live session holds the old private key: retire it before the key
         // changes so nothing signs with a stale key.
         if let Some(session) = &self.session {
-            session.invalidate();
+            session.invalidate().await;
         }
         eprintln!("Core: generate_key(force={force})");
         let key = PrivateKey::generate();
+        rt::blocking(|| self.store_key(&key))
+    }
+
+    /// [`Self::generate_key`]'s vault and file work.
+    fn store_key(&self, key: &PrivateKey) -> Result<String, OperationError> {
         let stored = key
             .to_pem()
             .and_then(|pem| self.vault.store(pem.as_bytes()));
@@ -473,28 +522,23 @@ impl Core {
         if self.private_key_path().exists() {
             Self::scrub_legacy(&self.private_key_path());
         }
-        crate::keys::write_public(&key, &self.public_key_path())
+        crate::keys::write_public(key, &self.public_key_path())
             .map_err(OperationError::KeygenFailed)
     }
 
     /// Enrolls the current public key with the vehicle via BLE, requiring
     /// physical NFC-card approval at the center console.
-    pub(crate) fn pair(&self) -> Result<(bool, String, String), HelperError> {
-        let Ok(_permit) = self.ble_sem.try_lock() else {
-            return Err(HelperError::Busy(
-                "another BLE command is in progress".to_string(),
-            ));
-        };
-        let pairing = match self.prepare_pairing()? {
+    pub(crate) async fn pair(&self) -> Result<(bool, String, String), HelperError> {
+        let pairing = match self.prepare_pairing().await? {
             Ok(pairing) => pairing,
             Err(refusal) => return Ok((false, String::new(), refusal)),
         };
-        let outcome = self.enroll(&pairing)?;
+        let outcome = self.enroll(&pairing).await?;
         if !outcome.ok {
             return Ok((false, outcome.stdout, outcome.stderr.trim().to_string()));
         }
-        self.finish_pairing(&pairing)?;
-        if let Err(start_error) = self.start_phone_key() {
+        self.finish_pairing(&pairing).await?;
+        if let Err(start_error) = self.start_phone_key().await {
             return Ok((
                 false,
                 outcome.stdout,
@@ -506,8 +550,8 @@ impl Core {
 
     /// Pairing's first part, under the gate: stop presence and take what
     /// enrollment needs. `Ok(Err(_))` is a refusal to show the user.
-    fn prepare_pairing(&self) -> Result<Result<Pairing, String>, HelperError> {
-        let _gate = lock(&self.phone_key_gate);
+    async fn prepare_pairing(&self) -> Result<Result<Pairing, String>, HelperError> {
+        let _gate = self.phone_key_gate.lock().await;
         let session = self.session.as_ref().ok_or_else(|| {
             HelperError::SessionUnavailable(
                 "pairing requires a persistent session to confirm NFC enrollment".to_string(),
@@ -516,25 +560,27 @@ impl Core {
         lock(&self.cfg)
             .ensure_writable()
             .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
-        self.stop_phone_key_locked();
+        self.stop_phone_key_locked().await;
         // Start presence after pairing in a new generation: a `Stopped` from
         // the presence stopped here may still be queued, and must not match
         // (and retire) the restarted one (see model/phone_key_lifecycle.qnt).
-        session.invalidate();
-        let (vin, key, connect, command) = self.snapshot_locked()?;
+        session.invalidate().await;
+        let (vin, key, timeouts) = self.snapshot_locked()?;
         let public_key_path = self.public_key_path();
-        if std::fs::metadata(&public_key_path).is_err() {
-            return Ok(Err(
-                "no public key on file; call GenerateKey first".to_string()
-            ));
-        }
+        let data = match rt::blocking(|| std::fs::read(&public_key_path)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Err(
+                    "no public key on file; call GenerateKey first".to_string()
+                ));
+            }
+            read => read.map_err(|error| HelperError::SessionUnavailable(error.to_string()))?,
+        };
         let public_key =
-            crate::keys::public_bytes(&public_key_path).map_err(HelperError::SessionUnavailable)?;
+            crate::keys::parse_public(&data).map_err(HelperError::SessionUnavailable)?;
         Ok(Ok(Pairing {
             vin,
             key,
-            connect,
-            command,
+            timeouts,
             public_key_path,
             public_key,
         }))
@@ -543,16 +589,16 @@ impl Core {
     /// Pairing's second part, without the gate: configuration changes and
     /// presence stop must not wait for NFC approval. Only the protocol
     /// library confirms vehicle enrollment.
-    fn enroll(&self, pairing: &Pairing) -> Result<RunOutcome, HelperError> {
+    async fn enroll(&self, pairing: &Pairing) -> Result<RunOutcome, HelperError> {
         eprintln!("Core: pair()");
         self.library()?
             .pair(
                 &pairing.public_key_path,
                 pairing.vin,
                 &pairing.key,
-                pairing.connect,
-                pairing.command,
+                pairing.timeouts,
             )
+            .await
             .map_err(|e| {
                 HelperError::SessionUnavailable(format!(
                     "persistent session failed during pairing: {e}"
@@ -563,39 +609,51 @@ impl Core {
     /// Pairing's last part, under the gate again: mark the VIN paired if
     /// neither it nor the key changed meanwhile. The caller then starts
     /// presence.
-    fn finish_pairing(&self, pairing: &Pairing) -> Result<(), HelperError> {
-        let _gate = lock(&self.phone_key_gate);
-        let mut candidate = lock(&self.cfg).clone();
-        candidate
-            .ensure_writable()
-            .map_err(|e| HelperError::SessionUnavailable(e.to_string()))?;
-        if candidate.vin != Some(pairing.vin) {
-            return Err(HelperError::SessionUnavailable(
-                "configuration changed during pairing; refusing to mark another VIN paired".into(),
-            ));
-        }
-        if crate::keys::public_bytes(&pairing.public_key_path)
-            .map_err(HelperError::SessionUnavailable)?
-            != pairing.public_key
-        {
-            return Err(HelperError::SessionUnavailable(
-                "key changed during pairing; refusing to mark an unenrolled key paired".into(),
-            ));
-        }
-        candidate.vin_state = VinState::Paired;
-        candidate.save(&self.config_path()).map_err(|e| {
-            HelperError::SessionUnavailable(format!(
-                "paired key but could not persist phone-key state: {e}"
-            ))
-        })?;
-        *lock(&self.cfg) = candidate;
+    async fn finish_pairing(&self, pairing: &Pairing) -> Result<(), HelperError> {
+        let _gate = self.phone_key_gate.lock().await;
+        self.update_config(
+            // `save` refuses a configuration this version cannot write.
+            |cfg| {
+                if cfg.vin != Some(pairing.vin) {
+                    return Err(HelperError::SessionUnavailable(
+                        "configuration changed during pairing; refusing to mark another VIN paired"
+                            .into(),
+                    ));
+                }
+                if crate::keys::public_bytes(&pairing.public_key_path)
+                    .map_err(HelperError::SessionUnavailable)?
+                    != pairing.public_key
+                {
+                    return Err(HelperError::SessionUnavailable(
+                        "key changed during pairing; refusing to mark an unenrolled key paired"
+                            .into(),
+                    ));
+                }
+                cfg.vin_state = VinState::Paired;
+                Ok(())
+            },
+            |e| {
+                HelperError::SessionUnavailable(format!(
+                    "paired key but could not persist phone-key state: {e}"
+                ))
+            },
+        )?;
         Ok(())
     }
 
     /// Starts the background `BlueZ` proximity/authentication service when the
     /// current key is paired to the configured VIN. Idempotent.
-    pub(crate) fn start_phone_key(&self) -> Result<(), OperationError> {
-        let _gate = lock(&self.phone_key_gate);
+    pub(crate) async fn start_phone_key(&self) -> Result<(), OperationError> {
+        let _gate = self.phone_key_gate.lock().await;
+        // Shut down for good: a start could only fail, and would be retried
+        // every few seconds with the CPU lease held.
+        if self
+            .session
+            .as_ref()
+            .is_some_and(ProtocolClient::is_cancelled)
+        {
+            return Err(OperationError::NoSession);
+        }
         self.phone_key_awaits_key.store(false, Ordering::SeqCst);
         lock(&self.cfg)
             .ensure_writable()
@@ -645,14 +703,17 @@ impl Core {
         if retire_first {
             // Retire a dead/non-presence generation before starting scanning.
             // Its pending stopped event must not restart the replacement again.
-            session.invalidate();
+            session.invalidate().await;
         }
         self.set_phone_key_enabled(true);
         crate::keylog::log(
             "core",
             &format!("phone-key start vin={vin} connect={connect}s"),
         );
-        match session.start_presence(vin, &key, connect, command) {
+        match session
+            .start_presence(vin, &key, Timeouts { connect, command })
+            .await
+        {
             Ok(()) => {
                 self.phone_key_started.store(true, Ordering::SeqCst);
                 *lock(&self.phone_key_retry_at) = None;
@@ -672,12 +733,12 @@ impl Core {
     }
 
     /// Stops proximity mode and closes its live BLE connection. Idempotent.
-    pub(crate) fn stop_phone_key(&self) {
-        let _gate = lock(&self.phone_key_gate);
-        self.stop_phone_key_locked();
+    pub(crate) async fn stop_phone_key(&self) {
+        let _gate = self.phone_key_gate.lock().await;
+        self.stop_phone_key_locked().await;
     }
 
-    fn stop_phone_key_locked(&self) {
+    async fn stop_phone_key_locked(&self) {
         self.phone_key_awaits_key.store(false, Ordering::SeqCst);
         self.set_phone_key_enabled(false);
         *lock(&self.phone_key_retry_at) = None;
@@ -686,8 +747,8 @@ impl Core {
         }
         crate::keylog::log("core", "phone-key stop");
         if let Some(session) = &self.session {
-            if session.stop_presence().is_err() {
-                session.invalidate();
+            if session.stop_presence().await.is_err() {
+                session.invalidate().await;
             }
         }
         self.phone_key_started.store(false, Ordering::SeqCst);
@@ -716,29 +777,29 @@ impl Core {
         lock(&self.cfg).phone_may_sleep
     }
 
-    /// Persists whether the phone may sleep and wakes the lease thread so it
-    /// takes or drops the lease at once. Never touches the BLE session.
+    /// Persists whether the phone may sleep and wakes the lease task so it
+    /// takes or drops the lease at once. Never touches the BLE session, so
+    /// never waits for the lifecycle gate.
     pub(crate) fn set_phone_may_sleep(&self, enabled: bool) -> Result<(), OperationError> {
-        {
-            let _gate = lock(&self.phone_key_gate);
-            let mut candidate = lock(&self.cfg).clone();
-            candidate.phone_may_sleep = enabled;
-            candidate
-                .save(&self.config_path())
-                .map_err(OperationError::Persist)?;
-            *lock(&self.cfg) = candidate;
-        }
-        let mut generation = lock(&self.keepalive_wakeup.0);
-        *generation = generation.wrapping_add(1);
-        self.keepalive_wakeup.1.notify_all();
+        self.update_config(
+            |cfg| {
+                cfg.phone_may_sleep = enabled;
+                Ok(())
+            },
+            OperationError::Persist,
+        )?;
+        self.wake_keepalive();
         Ok(())
     }
 
     fn set_phone_key_enabled(&self, enabled: bool) {
-        let mut generation = lock(&self.keepalive_wakeup.0);
         self.phone_key_enabled.store(enabled, Ordering::SeqCst);
-        *generation = generation.wrapping_add(1);
-        self.keepalive_wakeup.1.notify_all();
+        self.wake_keepalive();
+    }
+
+    /// Has the CPU lease task look at the lease again.
+    pub(crate) fn wake_keepalive(&self) {
+        self.keepalive_wakeup.notify_one();
     }
 
     /// The latest body controller reading of the connected phone key.
@@ -750,9 +811,7 @@ impl Core {
     pub(crate) fn drain_phone_key_event(&self) -> Option<SessionEvent> {
         let session = self.session.as_ref()?;
         if session.take_wait_mode_changed() {
-            let mut generation = lock(&self.keepalive_wakeup.0);
-            *generation = generation.wrapping_add(1);
-            self.keepalive_wakeup.1.notify_all();
+            self.wake_keepalive();
         }
         let due = lock(&self.vehicle_address_retry_at).is_none_or(|at| Instant::now() >= at);
         if due {
@@ -764,40 +823,37 @@ impl Core {
     }
 
     /// Saves the car's Bluetooth address reported by the protocol session.
-    /// Never waits for the lifecycle gate: while it is busy, or when the save
-    /// fails, the address is put back and retried later (see
+    /// Never waits for the lifecycle gate, only for another config save.
+    /// When the save fails, the address is put back and retried later (see
     /// [`Self::wait_phone_key_event`]). An address for another VIN than the
     /// configured one is dropped.
     fn remember_vehicle_address(&self, session: &ProtocolClient, reported: VehicleAddress) {
-        let Ok(_gate) = self.phone_key_gate.try_lock() else {
-            self.retry_vehicle_address(session, reported, VEHICLE_ADDRESS_BUSY_RETRY);
-            return;
-        };
-        let mut candidate = lock(&self.cfg).clone();
-        if candidate.vin == Some(reported.vin)
-            && candidate.vehicle_address != Some(reported.address)
-        {
-            candidate.vehicle_address = Some(reported.address);
-            if let Err(error) = candidate.save(&self.config_path()) {
+        let saved = self.update_config(
+            |cfg| {
+                if cfg.vin == Some(reported.vin) {
+                    cfg.vehicle_address = Some(reported.address);
+                }
+                Ok(())
+            },
+            |error| error,
+        );
+        match saved {
+            Ok(true) => crate::keylog::log("core", "vehicle address saved"),
+            Ok(false) => (),
+            Err(error) => {
                 crate::keylog::log("core", &format!("vehicle address not saved: {error}"));
-                self.retry_vehicle_address(session, reported, VEHICLE_ADDRESS_SAVE_RETRY);
+                self.retry_vehicle_address(session, reported);
                 return;
             }
-            *lock(&self.cfg) = candidate;
-            crate::keylog::log("core", "vehicle address saved");
         }
         *lock(&self.vehicle_address_retry_at) = None;
     }
 
-    /// Puts a reported address back for another try after `delay`.
-    fn retry_vehicle_address(
-        &self,
-        session: &ProtocolClient,
-        reported: VehicleAddress,
-        delay: Duration,
-    ) {
+    /// Puts a reported address whose save failed back, for another try
+    /// after `VEHICLE_ADDRESS_SAVE_RETRY`.
+    fn retry_vehicle_address(&self, session: &ProtocolClient, reported: VehicleAddress) {
         session.restore_reported_address(reported);
-        *lock(&self.vehicle_address_retry_at) = Some(Instant::now() + delay);
+        *lock(&self.vehicle_address_retry_at) = Some(Instant::now() + VEHICLE_ADDRESS_SAVE_RETRY);
     }
 
     /// Waits for a phone-key event, or until a vehicle address that could
@@ -807,14 +863,9 @@ impl Core {
             return std::future::pending::<()>().await;
         };
         let retry_at = *lock(&self.vehicle_address_retry_at);
-        match retry_at {
-            Some(at) => {
-                futures_lite::future::race(session.wait_event(), async {
-                    async_io::Timer::at(at).await;
-                })
-                .await;
-            }
-            None => session.wait_event().await,
+        tokio::select! {
+            () = session.wait_event() => {}
+            () = rt::sleep_until(retry_at) => {}
         }
     }
 
@@ -822,26 +873,52 @@ impl Core {
         self.session.as_ref().map_or(0, ProtocolClient::generation)
     }
 
-    /// When a scheduled presence restart becomes due, if one is pending.
+    /// When a presence restart after a failed start becomes due, if one is
+    /// still to come. One that has passed is none: the executor sleeps until
+    /// this.
+    #[cfg(test)]
     pub(crate) fn phone_key_retry_deadline(&self) -> Option<Instant> {
-        *lock(&self.phone_key_retry_at)
+        self.phone_key_retry_deadline_at(Instant::now())
+    }
+
+    /// [`Self::phone_key_retry_deadline`] as of `now`: the executor decides
+    /// whether a restart is due, and how long to sleep, from one reading of
+    /// the clock. With two, a deadline passing in between was neither due
+    /// nor slept until.
+    pub(crate) fn phone_key_retry_deadline_at(&self, now: Instant) -> Option<Instant> {
+        (*lock(&self.phone_key_retry_at)).filter(|deadline| *deadline > now)
     }
 
     /// Called only by the serial lifecycle executor. Never from the UI/control
     /// event drain: restarting can wait for a complete radio round trip.
-    pub(crate) fn maintain_phone_key(
+    #[cfg(test)]
+    pub(crate) async fn maintain_phone_key(
         &self,
         stopped_generation: u64,
     ) -> Option<Result<(), OperationError>> {
-        self.retire_for_maintenance(stopped_generation)
-            .then(|| self.start_phone_key())
+        self.maintain_phone_key_at(stopped_generation, Instant::now())
+            .await
+    }
+
+    /// [`Self::maintain_phone_key`], due as of `now` (see
+    /// [`Self::phone_key_retry_deadline_at`]).
+    pub(crate) async fn maintain_phone_key_at(
+        &self,
+        stopped_generation: u64,
+        now: Instant,
+    ) -> Option<Result<(), OperationError>> {
+        if self.retire_for_maintenance(stopped_generation, now).await {
+            Some(self.start_phone_key().await)
+        } else {
+            None
+        }
     }
 
     /// The first half of [`Self::maintain_phone_key`], under the gate:
     /// whether presence must start again, its session already retired.
-    fn retire_for_maintenance(&self, stopped_generation: u64) -> bool {
-        let _gate = lock(&self.phone_key_gate);
-        let due = lock(&self.phone_key_retry_at).is_none_or(|deadline| Instant::now() >= deadline);
+    async fn retire_for_maintenance(&self, stopped_generation: u64, now: Instant) -> bool {
+        let _gate = self.phone_key_gate.lock().await;
+        let due = self.phone_key_retry_deadline_at(now).is_none();
         let decision = crate::lifecycle::maintain(
             stopped_generation,
             self.session_generation(),
@@ -854,7 +931,7 @@ impl Core {
         }
         if decision.restart {
             if let Some(session) = &self.session {
-                session.invalidate();
+                session.invalidate().await;
             }
         }
         decision.restart
@@ -868,9 +945,9 @@ impl Core {
         }
     }
 
-    pub(crate) fn reap_session(&self) {
+    pub(crate) async fn reap_session(&self) {
         if let Some(session) = &self.session {
-            session.invalidate();
+            session.invalidate().await;
         }
     }
 
@@ -882,14 +959,14 @@ impl Core {
     /// system-bus connection and any live GATT link are typically stale after
     /// the freezer, so retire the session; the caller then starts presence
     /// on a fresh one ([`Self::start_phone_key`]).
-    pub(crate) fn handle_resume(&self) {
-        let _gate = lock(&self.phone_key_gate);
+    pub(crate) async fn handle_resume(&self) {
+        let _gate = self.phone_key_gate.lock().await;
         crate::keylog::log("core", "resume from suspend - recycling BLE session");
         // Allow `start_phone_key` to claim the flag again.
         self.phone_key_started.store(false, Ordering::SeqCst);
         if let Some(session) = &self.session {
-            session.clear_events();
-            session.invalidate();
+            // Clears its events too.
+            session.invalidate().await;
         }
     }
 
@@ -900,7 +977,7 @@ impl Core {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_config(
+    pub(crate) async fn set_config(
         &self,
         vin: &str,
         model: &str,
@@ -916,13 +993,13 @@ impl Core {
             command_timeout_sec,
             None,
         )
+        .await
     }
 
     /// Persists new settings. Only a VIN or timeout change retires the
     /// protocol session; cosmetic settings (model, key name, cover actions)
     /// never disturb a live phone-key link.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn set_config_with_cover_actions(
+    pub(crate) async fn set_config_with_cover_actions(
         &self,
         vin: &str,
         model: &str,
@@ -943,51 +1020,57 @@ impl Core {
             command_timeout_sec,
         )?;
 
-        let gate = lock(&self.phone_key_gate);
-        let current = lock(&self.cfg).clone();
-        let vin_changed = current.vin != vin;
-        let session_changed = vin_changed
-            || current.connect_timeout_sec != connect_timeout_sec
-            || current.command_timeout_sec != command_timeout_sec;
-        let mut candidate = current;
-        candidate.vin = vin;
-        candidate.model = model;
-        candidate.key_name = key_name;
-        candidate.connect_timeout_sec = connect_timeout_sec;
-        candidate.command_timeout_sec = command_timeout_sec;
-        if let Some((left, right)) = cover_actions {
-            candidate.cover_left_action = left;
-            candidate.cover_right_action = right;
-        }
-        if vin_changed {
-            candidate.vin_state = VinState::Unpaired;
-            // A different car: its name and address have to be learned again.
-            candidate.vehicle_name.clear();
-            candidate.vehicle_address = None;
-        }
-        // The gate serializes writers, so the save needs no cfg lock.
-        candidate
-            .save(&self.config_path())
-            .map_err(OperationError::Persist)?;
+        let gate = self.phone_key_gate.lock().await;
+        let logged_key_name = key_name.clone();
+        let (mut vin_changed, mut session_changed) = (false, false);
+        self.update_config(
+            |cfg| {
+                vin_changed = cfg.vin != vin;
+                session_changed = vin_changed
+                    || cfg.connect_timeout_sec != connect_timeout_sec
+                    || cfg.command_timeout_sec != command_timeout_sec;
+                cfg.vin = vin;
+                cfg.model = model;
+                cfg.key_name = key_name;
+                cfg.connect_timeout_sec = connect_timeout_sec;
+                cfg.command_timeout_sec = command_timeout_sec;
+                if let Some((left, right)) = cover_actions {
+                    cfg.cover_left_action = left;
+                    cfg.cover_right_action = right;
+                }
+                if vin_changed {
+                    cfg.vin_state = VinState::Unpaired;
+                    // A different car: its name and address have to be
+                    // learned again.
+                    cfg.vehicle_name.clear();
+                    cfg.vehicle_address = None;
+                }
+                Ok(())
+            },
+            OperationError::Persist,
+        )?;
         eprintln!(
-            "Core: set_config(vin={}, model={:?}, keyName={:?}, connectTimeout={}s, commandTimeout={}s)",
-            crate::keylog::redact(&candidate.vin.map_or_default(|vin| vin.to_string())), candidate.model, candidate.key_name, connect_timeout_sec, command_timeout_sec
+            "Core: set_config(vin={}, model={model:?}, keyName={logged_key_name:?}, connectTimeout={connect_timeout_sec}s, commandTimeout={command_timeout_sec}s)",
+            crate::keylog::redact(&vin.map_or_default(|vin| vin.to_string())),
         );
-        if let Some(session) = &self.session {
-            session.set_vehicle_address(candidate.vin, candidate.vehicle_address);
+        // Only for a different car: an address the radio reported during
+        // the save must not be overwritten with the one read before it.
+        if vin_changed {
+            if let Some(session) = &self.session {
+                session.set_vehicle_address(vin, None);
+            }
         }
-        *lock(&self.cfg) = candidate;
         if !session_changed {
             return Ok(());
         }
         // Presence runs with the old VIN/timeouts: retire it.
-        self.stop_phone_key_locked();
+        self.stop_phone_key_locked().await;
         if let Some(session) = &self.session {
-            session.invalidate();
+            session.invalidate().await;
         }
         drop(gate);
         if !vin_changed {
-            let _ = self.start_phone_key();
+            let _ = self.start_phone_key().await;
         }
         Ok(())
     }
@@ -1007,17 +1090,13 @@ impl Core {
     /// Sends a parsed destination to the car navigation over the live BLE
     /// session (signed field-53/field-21 actions — see
     /// `docs/navigation-share.md`). Serializes against other BLE commands.
-    pub(crate) fn share_destination(
+    pub(crate) async fn share_destination(
         &self,
         text: &str,
     ) -> Result<(bool, String, String), HelperError> {
         let dest =
             parse_shared_text(text).map_err(|e| HelperError::InvalidArgument(e.to_string()))?;
-        let _permit = self
-            .ble_sem
-            .try_lock()
-            .map_err(|_| HelperError::Busy("another BLE command is in progress".to_string()))?;
-        let (vin, key, connect, command) = self.snapshot()?;
+        let (vin, key, timeouts) = self.snapshot().await?;
         let session = self.session.as_ref().ok_or_else(|| {
             HelperError::SessionUnavailable("persistent BLE session is unavailable".to_string())
         })?;
@@ -1030,7 +1109,8 @@ impl Core {
         };
         eprintln!("Core: share_destination()");
         session
-            .execute_in(Domain::Infotainment, operation, vin, &key, connect, command)
+            .execute_in(Domain::Infotainment, operation, vin, &key, timeouts)
+            .await
             .map(|o| (o.ok, o.stdout, o.stderr))
             .map_err(|e| HelperError::SessionUnavailable(format!("navigation share failed: {e}")))
     }
@@ -1053,7 +1133,8 @@ impl Core {
             )
         };
         // A key needs both halves: the public file and a stored private key.
-        let pub_key = std::fs::read_to_string(self.public_key_path()).unwrap_or_default();
+        let pub_key =
+            rt::blocking(|| std::fs::read_to_string(self.public_key_path())).unwrap_or_default();
         let has_key = !pub_key.trim().is_empty() && self.key_stored();
         (
             vin,
@@ -1067,20 +1148,22 @@ impl Core {
     }
 
     /// Persists the status-notification settings alone; a cosmetic change
-    /// that never touches the phone-key session.
+    /// that never touches the phone-key session, so never waits for the
+    /// lifecycle gate.
     pub(crate) fn set_notification(
         &self,
         enabled: bool,
         actions: &[CoverAction],
     ) -> Result<(), OperationError> {
-        let _gate = lock(&self.phone_key_gate);
-        let mut candidate = lock(&self.cfg).clone();
-        candidate.notification_enabled = enabled;
-        candidate.notification_actions = crate::config::normalize_notification_actions(actions);
-        candidate
-            .save(&self.config_path())
-            .map_err(OperationError::Persist)?;
-        *lock(&self.cfg) = candidate;
+        let actions = crate::config::normalize_notification_actions(actions);
+        self.update_config(
+            |cfg| {
+                cfg.notification_enabled = enabled;
+                cfg.notification_actions = actions;
+                Ok(())
+            },
+            OperationError::Persist,
+        )?;
         Ok(())
     }
 
@@ -1090,17 +1173,15 @@ impl Core {
         let Ok(name) = crate::config::validate_vehicle_name(name) else {
             return;
         };
-        let _gate = lock(&self.phone_key_gate);
-        let mut candidate = lock(&self.cfg).clone();
-        if candidate.vehicle_name == name {
-            return;
-        }
-        candidate.vehicle_name = name.to_string();
-        match candidate.save(&self.config_path()) {
-            Ok(()) => *lock(&self.cfg) = candidate,
-            Err(error) => {
-                crate::keylog::log("core", &format!("vehicle name not saved: {error}"));
-            }
+        let saved = self.update_config(
+            |cfg| {
+                cfg.vehicle_name = name.to_string();
+                Ok(())
+            },
+            |error| error,
+        );
+        if let Err(error) = saved {
+            crate::keylog::log("core", &format!("vehicle name not saved: {error}"));
         }
     }
 
@@ -1128,18 +1209,54 @@ impl Core {
 impl Drop for Core {
     fn drop(&mut self) {
         // The runtime explicitly cancels/stops workers before final destruction.
-        // Invalidation is the lifetime backstop.
+        // The protocol client, dropped next, retires its session.
         self.set_phone_key_enabled(false);
         *lock(&self.phone_key_retry_at) = None;
         self.phone_key_started.store(false, Ordering::SeqCst);
-        if let Some(session) = &self.session {
-            session.invalidate();
-        }
     }
 }
 
 #[cfg(test)]
 mod replay_tests;
+
+/// Test setup shared across modules.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::Core;
+    use crate::config::{Config, VinState};
+    use crate::protocol_client::ProtocolClient;
+    use crate::tesla_ble::fake;
+    use std::path::Path;
+
+    /// A core in `dir` for `vin`, with a key, on the production protocol
+    /// client over the fake Go library.
+    pub(crate) fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
+        fake_core_with(
+            dir,
+            &Config {
+                vin: Some(crate::ids::vin(vin)),
+                vin_state: state,
+                ..Config::default()
+            },
+        )
+    }
+
+    /// Waits until `done`, for up to 5 s, failing the test with `what`.
+    pub(crate) fn eventually(what: &str, done: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "no {what}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// [`fake_core`] with the configuration `config`.
+    pub(crate) fn fake_core_with(dir: &Path, config: &Config) -> Core {
+        config.save(&dir.join("config.json")).unwrap();
+        crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
+        Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -1147,6 +1264,7 @@ mod tests {
     use crate::config::{Config, VinState};
     use crate::keys::PrivateKey;
     use crate::protocol_client::{ProtocolClient, VehicleAddress};
+    use crate::rt;
     use crate::share::DestinationKind;
     use crate::tesla_ble::fake;
     use crate::vault::{KeyVault, TestVault};
@@ -1154,19 +1272,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    /// A paired-or-not core on the production protocol client over the fake
-    /// Go library, with a real key pair on disk.
-    fn fake_core(dir: &std::path::Path, vin: &str, state: VinState) -> Core {
-        Config {
-            vin: Some(crate::ids::vin(vin)),
-            vin_state: state,
-            ..Config::default()
-        }
-        .save(&dir.join("config.json"))
-        .unwrap();
-        crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
-        Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
-    }
+    use super::testing::fake_core;
 
     #[test]
     fn vehicle_address_is_saved_for_its_vin_and_cleared_with_the_vin() {
@@ -1189,29 +1295,143 @@ mod tests {
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
         core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:56"));
         assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:56")));
-        // While the lifecycle gate is busy it is kept, with a retry deadline
-        // that wakes the event loop, and saved by a later drain.
+        // The lifecycle gate does not hold it up.
         {
-            let _gate = core.phone_key_gate.lock().unwrap();
+            let _gate = core.phone_key_gate.blocking_lock();
             core.remember_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:57"));
         }
-        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:56")));
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:57")));
+        // One whose save failed is kept, with a retry deadline that wakes the
+        // event loop, and saved by a later drain.
+        core.retry_vehicle_address(session, reported(vin, "C0:FF:EE:12:34:58"));
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:57")));
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_some());
         let _ = core.drain_phone_key_event();
         assert_eq!(
             saved(),
-            Some(crate::ids::address("C0:FF:EE:12:34:56")),
+            Some(crate::ids::address("C0:FF:EE:12:34:57")),
             "not due yet"
         );
         *core.vehicle_address_retry_at.lock().unwrap() = Some(Instant::now());
-        futures_lite::future::block_on(core.wait_phone_key_event());
+        // The due retry wakes the event loop. Not under Miri: the wait starts
+        // the async runtime, whose worker threads outlive the test.
+        #[cfg(not(miri))]
+        rt::test_block_on(core.wait_phone_key_event());
         let _ = core.drain_phone_key_event();
-        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:57")));
+        assert_eq!(saved(), Some(crate::ids::address("C0:FF:EE:12:34:58")));
         assert!(core.vehicle_address_retry_at.lock().unwrap().is_none());
         // A different car: the address goes with the VIN.
-        core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5)
-            .unwrap();
+        rt::test_block_on(core.set_config("5YJ3E1EA0PF100010", "", "phone", 20, 5)).unwrap();
         assert_eq!(saved(), None);
+    }
+
+    /// After a failed save the file may differ from memory: the next change
+    /// is written even if memory would not change. A failed sync after the
+    /// rename could otherwise leave a new key marked paired on disk.
+    #[test]
+    fn a_failed_save_is_followed_by_a_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new(dir.path(), None).unwrap();
+        let path = dir.path().join("config.json");
+        let may_sleep = core.phone_may_sleep();
+        // A directory in its place: the save fails.
+        std::fs::remove_file(&path).ok();
+        std::fs::create_dir(&path).unwrap();
+        assert!(core.set_phone_may_sleep(!may_sleep).is_err());
+        std::fs::remove_dir(&path).unwrap();
+        // Unchanged in memory, written all the same.
+        core.set_phone_may_sleep(may_sleep).unwrap();
+        assert!(path.is_file());
+        // Then unchanged settings are skipped again.
+        std::fs::remove_file(&path).unwrap();
+        core.set_phone_may_sleep(may_sleep).unwrap();
+        assert!(!path.exists());
+    }
+
+    /// A migration whose save failed at startup is written by the next
+    /// change, even one that changes nothing.
+    #[test]
+    fn a_failed_migration_save_is_followed_by_a_write() {
+        use std::os::unix::fs::PermissionsExt;
+        // Root writes into a read-only directory: nothing would fail.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"vin":"5YJ3E1EA0PF100016","key_name":"phone","connect_timeout_sec":20,"command_timeout_sec":5,"paired_vin":""}"#,
+        )
+        .unwrap();
+        let mode =
+            |bits| std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(bits));
+        mode(0o555).unwrap();
+        let core = Core::new(dir.path(), None).unwrap();
+        mode(0o755).unwrap();
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""version":1"#));
+        core.set_phone_may_sleep(core.phone_may_sleep()).unwrap();
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""version":1"#));
+    }
+
+    /// A retry deadline that passes after the executor read the clock is
+    /// still one to sleep until, as of that reading: with a second reading
+    /// it was neither due nor slept until, and the retry came up to 30 s
+    /// late.
+    #[test]
+    fn a_deadline_passing_after_the_reading_is_still_slept_until() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new(dir.path(), None).unwrap();
+        let now = Instant::now();
+        let deadline = now + Duration::from_millis(20);
+        *core.phone_key_retry_at.lock().unwrap() = Some(deadline);
+        std::thread::sleep(Duration::from_millis(40));
+        assert_eq!(core.phone_key_retry_deadline_at(now), Some(deadline));
+        assert_eq!(core.phone_key_retry_deadline(), None, "passed by now");
+    }
+
+    /// A setting saved as it already is writes nothing: no file write, no
+    /// fsync on the phone's flash.
+    #[test]
+    fn unchanged_settings_are_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100015";
+        let core = fake_core(dir.path(), vin, VinState::Paired);
+        let path = dir.path().join("config.json");
+        std::fs::remove_file(&path).unwrap();
+        core.set_phone_may_sleep(core.phone_may_sleep()).unwrap();
+        let (enabled, actions) = core.notification_settings();
+        core.set_notification(enabled, &actions).unwrap();
+        let (_, model, key_name, connect, command, _, _) = core.get_config();
+        rt::test_block_on(core.set_config(vin, model.into(), key_name.as_str(), connect, command))
+            .unwrap();
+        assert!(!path.exists(), "an unchanged setting was written");
+        core.set_phone_may_sleep(!core.phone_may_sleep()).unwrap();
+        assert!(path.exists());
+    }
+
+    /// Saving the settings keeps an address the radio reported meanwhile,
+    /// not yet saved: the next session must start with it.
+    #[test]
+    fn saving_settings_keeps_a_newly_reported_vehicle_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF100018";
+        let core = fake_core(dir.path(), vin, VinState::Paired);
+        let session = core.session.as_ref().unwrap();
+        let reported = Some(crate::ids::address("C0:FF:EE:12:34:59"));
+        session.set_vehicle_address(Some(crate::ids::vin(vin)), reported);
+        rt::test_block_on(core.set_config(vin, "", "phone", 20, 5)).unwrap();
+        assert_eq!(session.vehicle_address().1, reported);
+        // A different car starts without one.
+        rt::test_block_on(core.set_config("5YJ3E1EA0PF100019", "", "phone", 20, 5)).unwrap();
+        assert_eq!(
+            session.vehicle_address(),
+            (Some(crate::ids::vin("5YJ3E1EA0PF100019")), None)
+        );
     }
 
     #[test]
@@ -1234,16 +1454,13 @@ mod tests {
         assert_eq!(loaded.vin, cfg.vin, "a bad address never costs the VIN");
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn renaming_the_car_caches_the_trimmed_name_and_rejects_bad_names() {
         let dir = tempfile::tempdir().unwrap();
-        let vin = "5YJ3E1EA0PF100009";
+        let vin = "5YJ3E1EA0PF100020";
         let core = fake_core(dir.path(), vin, VinState::Paired);
-        let outcome = core.run("set-vehicle-name", &["  Eel  ".into()]).unwrap();
+        let outcome = rt::test_block_on(core.run("set-vehicle-name", &["  Eel  ".into()])).unwrap();
         assert!(outcome.ok, "{outcome:?}");
         assert_eq!(core.cfg.lock().unwrap().vehicle_name, "Eel");
         assert_eq!(
@@ -1253,7 +1470,7 @@ mod tests {
             "Eel"
         );
         // Invalid names never reach the car or the config.
-        assert!(core.run("set-vehicle-name", &["   ".into()]).is_err());
+        assert!(rt::test_block_on(core.run("set-vehicle-name", &["   ".into()])).is_err());
         assert_eq!(core.cfg.lock().unwrap().vehicle_name, "Eel");
     }
 
@@ -1283,42 +1500,36 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn stale_stopped_generation_cannot_retire_a_replacement_session() {
         let dir = tempfile::tempdir().unwrap();
         let core = fake_core(dir.path(), "5YJ3E1EA0PF100001", VinState::Paired);
-        core.start_phone_key().unwrap();
+        rt::test_block_on(core.start_phone_key()).unwrap();
         let generation = core.session_generation();
-        core.session.as_ref().unwrap().invalidate();
+        rt::test_block_on(core.session.as_ref().unwrap().invalidate());
         // The replacement session (a new generation) is started.
-        core.start_phone_key().unwrap();
+        rt::test_block_on(core.start_phone_key()).unwrap();
         let current = core.session_generation();
         assert!(current > generation);
-        assert!(core.maintain_phone_key(generation).is_none());
+        assert!(rt::test_block_on(core.maintain_phone_key(generation)).is_none());
         assert_eq!(core.session_generation(), current);
         assert!(core.session.as_ref().unwrap().is_presence_active());
         assert!(core.phone_key_started.load(Ordering::SeqCst));
-        core.stop_phone_key();
+        rt::test_block_on(core.stop_phone_key());
     }
 
     /// Found by the Quint model (`model/phone_key_lifecycle.qnt`): presence
     /// died just before pairing, and its `Stopped` was still waiting for the
     /// executor when pairing restarted presence. That restart must run in a
     /// new generation, or the stale `Stopped` retires it.
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn stopped_before_pairing_cannot_retire_presence_started_by_pairing() {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF100013";
         let core = fake_core(dir.path(), vin, VinState::Paired);
-        core.start_phone_key().unwrap();
+        rt::test_block_on(core.start_phone_key()).unwrap();
         let generation = core.session_generation();
         core.protocol().emit_for_test(
             crate::ids::vin(vin),
@@ -1328,20 +1539,17 @@ mod tests {
         );
         let stopped = wait_for_event(&core, crate::phone_key::PresenceEvent::Stopped);
         assert_eq!(stopped.generation, generation);
-        let (ok, _, error) = core.pair().unwrap();
+        let (ok, _, error) = rt::test_block_on(core.pair()).unwrap();
         assert!(ok, "pairing failed: {error}");
         assert!(core.session.as_ref().unwrap().is_presence_active());
         let current = core.session_generation();
-        assert!(core.maintain_phone_key(stopped.generation).is_none());
+        assert!(rt::test_block_on(core.maintain_phone_key(stopped.generation)).is_none());
         assert_eq!(core.session_generation(), current);
         assert!(core.session.as_ref().unwrap().is_presence_active());
-        core.stop_phone_key();
+        rt::test_block_on(core.stop_phone_key());
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn concurrent_phone_key_starts_share_one_confirmed_service() {
         use std::sync::{Arc, Barrier};
@@ -1355,7 +1563,7 @@ mod tests {
                 let barrier = Arc::clone(&barrier);
                 std::thread::spawn(move || {
                     barrier.wait();
-                    core.start_phone_key()
+                    rt::test_block_on(core.start_phone_key())
                 })
             })
             .collect();
@@ -1367,25 +1575,26 @@ mod tests {
             .filter(|operation| *operation == fake::WATCH_START)
             .count();
         assert_eq!(starts, 1, "concurrent starts created duplicate services");
-        core.stop_phone_key();
+        rt::test_block_on(core.stop_phone_key());
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn phone_key_loss_restarts_and_failed_retries_keep_the_lease_without_spinning() {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF100003";
         let core = fake_core(dir.path(), vin, VinState::Paired);
-        core.start_phone_key().unwrap();
+        rt::test_block_on(core.start_phone_key()).unwrap();
         // The watcher fails: the controller reports a terminal stop.
         fake::observe(vin, fake::ObservationKind::WatchFailed, fake::FAILED);
         let stopped = wait_for_event(&core, crate::phone_key::PresenceEvent::Stopped);
         assert_eq!(stopped.vin, crate::ids::vin(vin));
         let generation = core.session_generation();
-        assert!(core.maintain_phone_key(stopped.generation).unwrap().is_ok());
+        assert!(
+            rt::test_block_on(core.maintain_phone_key(stopped.generation))
+                .unwrap()
+                .is_ok()
+        );
         assert!(core.session_generation() > generation);
         assert!(core.phone_key_started.load(Ordering::SeqCst));
 
@@ -1393,10 +1602,11 @@ mod tests {
         failing_watch(vin);
         fake::observe(vin, fake::ObservationKind::WatchFailed, fake::FAILED);
         let stopped = wait_for_event(&core, crate::phone_key::PresenceEvent::Stopped);
-        assert!(core
-            .maintain_phone_key(stopped.generation)
-            .unwrap()
-            .is_err());
+        assert!(
+            rt::test_block_on(core.maintain_phone_key(stopped.generation))
+                .unwrap()
+                .is_err()
+        );
         assert!(!core.phone_key_started.load(Ordering::SeqCst));
         assert!(
             core.phone_key_enabled(),
@@ -1404,46 +1614,42 @@ mod tests {
         );
         assert!(core.phone_key_retry_deadline().is_some());
         assert!(
-            core.maintain_phone_key(0).is_none(),
+            rt::test_block_on(core.maintain_phone_key(0)).is_none(),
             "a failed start must not spin before its retry deadline"
         );
         *core.phone_key_retry_at.lock().unwrap() = Some(Instant::now());
-        assert!(core.maintain_phone_key(0).unwrap().is_err());
+        assert!(rt::test_block_on(core.maintain_phone_key(0))
+            .unwrap()
+            .is_err());
         assert!(
             core.phone_key_enabled(),
             "a failed retry must retain the CPU lease intent"
         );
-        core.stop_phone_key();
+        rt::test_block_on(core.stop_phone_key());
         assert!(!core.phone_key_enabled());
         assert!(core.phone_key_retry_deadline().is_none());
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn failed_initial_start_retains_cpu_lease_intent_until_stop() {
         let dir = tempfile::tempdir().unwrap();
         let vin = "5YJ3E1EA0PF100004";
         failing_watch(vin);
         let core = fake_core(dir.path(), vin, VinState::Paired);
-        assert!(core.start_phone_key().is_err());
+        assert!(rt::test_block_on(core.start_phone_key()).is_err());
         assert!(
             core.phone_key_enabled(),
             "failed startup must keep the phone awake for retry"
         );
-        core.stop_phone_key();
+        rt::test_block_on(core.stop_phone_key());
         assert!(
             !core.phone_key_enabled(),
             "an explicit stop must release the lease intent"
         );
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn schedules_with_signed_coordinates_and_end_only_time_are_sent() {
         let dir = tempfile::tempdir().unwrap();
@@ -1454,7 +1660,7 @@ mod tests {
             ["all", "-06:00", "48.8584", "2.2945"],
         ] {
             let args = args.map(str::to_string);
-            let result = core.run("charging-schedule-add", &args);
+            let result = rt::test_block_on(core.run("charging-schedule-add", &args));
             assert!(
                 result.as_ref().is_ok_and(|outcome| outcome.ok),
                 "valid schedule {args:?} rejected: {result:?}"
@@ -1468,7 +1674,7 @@ mod tests {
         let vin = "5YJ3E1EA0PF100006";
         let core = fake_core(dir.path(), vin, VinState::Unpaired);
         assert!(matches!(
-            core.run("charging-set-limit", &["101".into()]),
+            rt::test_block_on(core.run("charging-set-limit", &["101".into()])),
             Err(crate::error::HelperError::InvalidArgument(_))
         ));
         assert_eq!(fake::submitted(vin), Vec::<u32>::new());
@@ -1482,7 +1688,7 @@ mod tests {
         let core = Core::new(dir.path(), None).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(core.generate_key(false));
+            let _ = tx.send(rt::test_block_on(core.generate_key(false)));
         });
         let pem = rx
             .recv_timeout(Duration::from_secs(5))
@@ -1496,14 +1702,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let core = fake_core(dir.path(), "5YJ3E1EA0PF100007", VinState::Paired);
         let existing = std::fs::read_to_string(core.public_key_path()).unwrap();
-        let pubkey = core
-            .generate_key(false)
+        let pubkey = rt::test_block_on(core.generate_key(false))
             .expect("reuse must preserve the existing enrollment");
         assert_eq!(pubkey, existing.trim());
         let cfg = Config::load(&dir.path().join("config.json")).unwrap();
         assert_eq!(cfg.vin_state, VinState::Paired);
         // Forcing a new key resets the enrollment.
-        let replaced = core.generate_key(true).unwrap();
+        let replaced = rt::test_block_on(core.generate_key(true)).unwrap();
         assert_ne!(replaced, pubkey);
         let cfg = Config::load(&dir.path().join("config.json")).unwrap();
         assert_eq!(cfg.vin_state, VinState::Unpaired);
@@ -1517,13 +1722,13 @@ mod tests {
         std::fs::write(&path, original).unwrap();
         let state_dir = dir.path().to_string_lossy().into_owned();
         let core = Core::new(state_dir, None).unwrap();
-        assert!(core
-            .set_config("5YJ3E1EA0PF111111", "", "phone", 20, 5)
-            .is_err());
-        assert!(core.generate_key(true).is_err());
-        assert!(core.pair().is_err());
+        assert!(
+            rt::test_block_on(core.set_config("5YJ3E1EA0PF111111", "", "phone", 20, 5)).is_err()
+        );
+        assert!(rt::test_block_on(core.generate_key(true)).is_err());
+        assert!(rt::test_block_on(core.pair()).is_err());
         assert!(matches!(
-            core.start_phone_key(),
+            rt::test_block_on(core.start_phone_key()),
             Err(crate::error::OperationError::Persist(_))
         ));
         assert_eq!(std::fs::read_to_string(path).unwrap(), original);
@@ -1535,17 +1740,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let state_dir = dir.path().to_string_lossy().into_owned();
         let core = Core::new(state_dir.clone(), None).unwrap();
-        core.set_config("5YJ3E1EA0PF000000", "", "phone", 20, 5)
-            .unwrap();
+        rt::test_block_on(core.set_config("5YJ3E1EA0PF000000", "", "phone", 20, 5)).unwrap();
         // A previous vehicle's key files remain when Settings changes VIN.
         std::fs::write(core.private_key_path(), "previous vehicle private key").unwrap();
         std::fs::write(core.public_key_path(), "previous vehicle public key").unwrap();
-        core.set_config("5YJ3E1EA0PF111111", "", "phone", 20, 5)
-            .unwrap();
+        rt::test_block_on(core.set_config("5YJ3E1EA0PF111111", "", "phone", 20, 5)).unwrap();
         drop(core);
 
         let reopened = Core::new(state_dir, None).unwrap();
-        let result = reopened.start_phone_key();
+        let result = rt::test_block_on(reopened.start_phone_key());
         assert!(
             matches!(result, Err(crate::error::OperationError::NotPaired)),
             "changing VIN requires enrollment for that vehicle, including after restart: {result:?}"
@@ -1574,15 +1777,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let state_dir = dir.path().to_string_lossy().into_owned();
         let core = Core::new(state_dir, None).unwrap();
-        core.set_config("5YJ3E1EA0PF000000", "model3", "phone", 20, 5)
-            .unwrap();
+        rt::test_block_on(core.set_config("5YJ3E1EA0PF000000", "model3", "phone", 20, 5)).unwrap();
         let before = core.get_config();
         // Deterministic rename failure, including when tests run as root.
         std::fs::remove_file(core.config_path()).unwrap();
         std::fs::create_dir(core.config_path()).unwrap();
-        assert!(core
-            .set_config("5YJ3E1EA0PF111111", "modely", "other", 30, 10)
-            .is_err());
+        assert!(
+            rt::test_block_on(core.set_config("5YJ3E1EA0PF111111", "modely", "other", 30, 10))
+                .is_err()
+        );
         assert_eq!(
             core.get_config(),
             before,
@@ -1623,21 +1826,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new(dir.path(), None).unwrap();
         // Unparseable text is refused before anything else.
-        assert!(core.share_destination("").is_err());
-        assert!(core.share_destination("999,999").is_err());
+        assert!(rt::test_block_on(core.share_destination("")).is_err());
+        assert!(rt::test_block_on(core.share_destination("999,999")).is_err());
         // No VIN configured (default config) is refused.
-        assert!(core
-            .share_destination("geo:48.8584,2.2945")
-            .unwrap_err()
-            .to_string()
-            .contains("VIN"));
+        assert!(
+            rt::test_block_on(core.share_destination("geo:48.8584,2.2945"))
+                .unwrap_err()
+                .to_string()
+                .contains("VIN")
+        );
     }
 
     #[test]
     fn test_phone_key_requires_completed_pairing() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new(dir.path(), None).unwrap();
-        let result = core.start_phone_key();
+        let result = rt::test_block_on(core.start_phone_key());
         assert!(
             result.is_err(),
             "unpaired core must refuse to start a phone key"
@@ -1677,7 +1881,7 @@ mod tests {
         .unwrap();
         let core = Core::new(dir.path(), None).unwrap();
         assert!(matches!(
-            core.start_phone_key(),
+            rt::test_block_on(core.start_phone_key()),
             Err(crate::error::OperationError::NotPaired)
         ));
         let cfg = crate::config::Config::load(&dir.path().join("config.json")).unwrap();
@@ -1690,7 +1894,7 @@ mod tests {
         std::fs::write(dir.path().join("private_key.pem"), "private").unwrap();
         std::fs::write(dir.path().join("public_key.pem"), "public").unwrap();
         let core = Core::new(dir.path(), None).unwrap();
-        let result = core.start_phone_key();
+        let result = rt::test_block_on(core.start_phone_key());
         assert!(
             result
                 .unwrap_err()
@@ -1802,14 +2006,14 @@ mod tests {
     fn generated_key_lives_in_the_vault_and_survives_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let (core, vault) = vault_core(dir.path());
-        let public = core.generate_key(false).unwrap();
+        let public = rt::test_block_on(core.generate_key(false)).unwrap();
         assert!(!core.private_key_path().exists());
         assert_eq!(stored_key(&vault), core.private_key(true).unwrap());
         drop(core);
         // Reuse after a restart needs no vault write.
         vault.fail_store.store(true, Ordering::SeqCst);
         let core = Core::with_vault(dir.path(), None, vault).unwrap();
-        assert_eq!(core.generate_key(false).unwrap(), public);
+        assert_eq!(rt::test_block_on(core.generate_key(false)).unwrap(), public);
     }
 
     #[test]
@@ -1817,7 +2021,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (core, vault) = vault_core(dir.path());
         vault.fail_store.store(true, Ordering::SeqCst);
-        let error = core.generate_key(false).unwrap_err().to_string();
+        let error = rt::test_block_on(core.generate_key(false))
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("secure storage"), "{error}");
         assert!(!core.private_key_path().exists());
         assert!(!core.public_key_path().exists());
@@ -1844,7 +2050,9 @@ mod tests {
 
         assert!(core.get_config().5, "a stored key is still reported");
         for force in [false, true] {
-            let error = core.generate_key(force).unwrap_err().to_string();
+            let error = rt::test_block_on(core.generate_key(force))
+                .unwrap_err()
+                .to_string();
             assert!(error.contains("unlock prompt"), "{error}");
         }
         assert_eq!(stored_key(&vault), key, "the stored key is never replaced");
@@ -1855,7 +2063,9 @@ mod tests {
             VinState::Paired,
             "a refused replacement keeps the pairing"
         );
-        let error = core.run("honk", &[]).unwrap_err().to_string();
+        let error = rt::test_block_on(core.run("honk", &[]))
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("secure key storage"), "{error}");
 
         // Readable again: the key is picked up without a restart.
@@ -1893,7 +2103,7 @@ mod tests {
         let core = Core::with_vault(dir.path(), Some(session), vault.clone()).unwrap();
         vault.fail_load.store(false, Ordering::SeqCst);
         let quiet = vault.quiet_loads.load(Ordering::SeqCst);
-        assert!(core.start_phone_key().is_err());
+        assert!(rt::test_block_on(core.start_phone_key()).is_err());
         assert_eq!(vault.quiet_loads.load(Ordering::SeqCst), quiet + 1);
         assert!(
             vault.locked.load(Ordering::SeqCst),
@@ -1909,15 +2119,15 @@ mod tests {
         let vault = Arc::new(TestVault::in_dir(dir.path()));
         vault.store(b"corrupt").unwrap();
         let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
-        assert!(core.generate_key(false).is_err());
+        assert!(rt::test_block_on(core.generate_key(false)).is_err());
         assert_eq!(vault.stored().unwrap(), b"corrupt");
         // Replace Key is the explicit recovery.
-        let public = core.generate_key(true).unwrap();
+        let public = rt::test_block_on(core.generate_key(true)).unwrap();
         assert_eq!(stored_key(&vault).public_pem().unwrap().trim(), public);
     }
 
     fn assert_eligible_but_no_session(core: &Core) {
-        let result = core.start_phone_key();
+        let result = rt::test_block_on(core.start_phone_key());
         assert!(
             result.is_err(),
             "no persistent session must still refuse to start"

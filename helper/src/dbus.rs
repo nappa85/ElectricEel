@@ -1,4 +1,13 @@
-//! Which D-Bus daemon to talk to.
+//! Which D-Bus daemon to talk to, and the names of MCE's on it.
+
+/// MCE, Sailfish's mode control (CPU lease, lock screen).
+pub(crate) const MCE_SERVICE: &str = "com.nokia.mce";
+pub(crate) const MCE_REQUEST_PATH: &str = "/com/nokia/mce/request";
+pub(crate) const MCE_REQUEST_INTERFACE: &str = "com.nokia.mce.request";
+/// Where MCE sends its signals from; the tests' fake MCE does too.
+#[cfg(test)]
+pub(crate) const MCE_SIGNAL_PATH: &str = "/com/nokia/mce/signal";
+pub(crate) const MCE_SIGNAL_INTERFACE: &str = "com.nokia.mce.signal";
 
 /// The system bus, or the daemon at `address` in tests.
 pub(crate) fn builder(address: Option<&str>) -> zbus::connection::Builder<'_> {

@@ -3,39 +3,35 @@
 //! The key storage asks to allow access once per boot. An app started
 //! right after the boot cannot show that prompt yet, so it is shown after the
 //! first unlock instead. Nothing runs once that has happened.
-use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use futures_lite::StreamExt;
+use tokio_stream::StreamExt;
 
-const SERVICE: &str = "com.nokia.mce";
+use crate::dbus::{MCE_REQUEST_INTERFACE, MCE_REQUEST_PATH, MCE_SERVICE, MCE_SIGNAL_INTERFACE};
+use crate::rt;
 /// Lets the lock screen go away before a prompt appears.
 const SETTLE: Duration = Duration::from_secs(1);
 
+/// Waits, when dropped, until the watch has ended (on any thread, see
+/// `rt::StoppedOnDrop`).
 pub(crate) struct UnlockWatch {
-    /// Closed to stop watching.
-    quit: async_channel::Sender<()>,
-    thread: Option<JoinHandle<()>>,
+    _task: rt::StoppedOnDrop,
 }
 
 impl UnlockWatch {
     /// Calls `unlocked` once, at the next unlock. Never if the phone is
-    /// unlocked now: the user has seen the prompt then.
+    /// unlocked now: the user has seen the prompt then. `unlocked` runs on
+    /// one of the runtime's workers, so it must not block.
     pub(crate) fn start(unlocked: impl FnOnce() + Send + 'static) -> Self {
         Self::at_address(None, unlocked)
     }
 
     fn at_address(address: Option<String>, unlocked: impl FnOnce() + Send + 'static) -> Self {
-        let (quit, stopped) = async_channel::bounded::<()>(1);
-        let thread = thread::spawn(move || {
-            // Outside `zbus::block_on`, so zbus drives the connection itself.
-            let outcome = async_io::block_on(futures_lite::future::or(
-                async {
-                    let _ = stopped.recv().await;
-                    Ok(false)
-                },
-                next_unlock(address.as_deref()),
-            ));
+        let task = rt::StoppedOnDrop::spawn(|stopped| async move {
+            let outcome = stopped
+                .run_until_cancelled(next_unlock(address.as_deref()))
+                .await
+                .unwrap_or(Ok(false));
             match outcome {
                 Ok(true) => unlocked(),
                 Ok(false) => {}
@@ -44,19 +40,7 @@ impl UnlockWatch {
                 }
             }
         });
-        Self {
-            quit,
-            thread: Some(thread),
-        }
-    }
-}
-
-impl Drop for UnlockWatch {
-    fn drop(&mut self) {
-        self.quit.close();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        Self { _task: task }
     }
 }
 
@@ -65,8 +49,8 @@ async fn next_unlock(address: Option<&str>) -> zbus::Result<bool> {
     let connection = crate::dbus::builder(address).build().await?;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(SERVICE)
-        .interface("com.nokia.mce.signal")
+        .sender(MCE_SERVICE)
+        .interface(MCE_SIGNAL_INTERFACE)
         .member("tklock_mode_ind")
         .build()?;
     let mut changes = zbus::MessageStream::for_match_rule(rule, &connection, None).await?;
@@ -83,7 +67,7 @@ async fn next_unlock(address: Option<&str>) -> zbus::Result<bool> {
         if message?.body().deserialize::<String>()? != "unlocked" {
             continue;
         }
-        async_io::Timer::after(SETTLE).await;
+        tokio::time::sleep(SETTLE).await;
         if is_unlocked(&connection).await {
             return Ok(true);
         }
@@ -94,9 +78,9 @@ async fn next_unlock(address: Option<&str>) -> zbus::Result<bool> {
 async fn is_unlocked(connection: &zbus::Connection) -> bool {
     let mode = connection
         .call_method(
-            Some(SERVICE),
-            "/com/nokia/mce/request",
-            Some("com.nokia.mce.request"),
+            Some(MCE_SERVICE),
+            MCE_REQUEST_PATH,
+            Some(MCE_REQUEST_INTERFACE),
             "get_tklock_mode",
             &(),
         )
@@ -110,6 +94,7 @@ mod tests {
     use super::*;
     use crate::dbus::PrivateBus;
     use std::sync::{mpsc, Arc, Mutex};
+    use std::thread;
 
     struct Phone {
         bus: PrivateBus,
@@ -120,17 +105,18 @@ mod tests {
     impl Phone {
         fn new(mode: &'static str) -> Self {
             let bus = PrivateBus::start();
-            let connection = futures_lite::future::block_on(
+            let connection = rt::block_on(
                 zbus::connection::Builder::address(bus.address.as_str())
-                    .name(SERVICE)
+                    .name(MCE_SERVICE)
                     .build(),
             )
             .unwrap();
             let mode = Arc::new(Mutex::new(mode));
             let (server, current) = (connection.clone(), Arc::clone(&mode));
+            // Before `new` returns: a stream misses what came before it.
+            let mut calls = zbus::MessageStream::from(&server);
             thread::spawn(move || {
-                futures_lite::future::block_on(async {
-                    let mut calls = zbus::MessageStream::from(&server);
+                rt::block_on(async {
                     while let Some(Ok(call)) = calls.next().await {
                         if call.message_type() == zbus::message::Type::MethodCall {
                             let mode = *current.lock().unwrap();
@@ -148,10 +134,10 @@ mod tests {
 
         fn becomes(&self, mode: &'static str) {
             *self.mode.lock().unwrap() = mode;
-            futures_lite::future::block_on(self.connection.emit_signal(
+            rt::block_on(self.connection.emit_signal(
                 None::<&str>,
-                "/com/nokia/mce/signal",
-                "com.nokia.mce.signal",
+                crate::dbus::MCE_SIGNAL_PATH,
+                MCE_SIGNAL_INTERFACE,
                 "tklock_mode_ind",
                 &mode,
             ))

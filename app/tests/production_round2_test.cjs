@@ -188,12 +188,13 @@ test("VehicleState.guessModel ignores surrounding whitespace", () => {
 
 test("Rust preview notification clears every value on parse failure", () => {
     // The UI receives previews only as runtime notifications (runtime_submit
-    // -> dispatch -> DestinationPreviewed); the synchronous core_* slot ABI is
-    // gone. A failed preview must still publish empty kind/value1/value2, never
-    // values left over from an earlier preview. Behaviour is executed by the
-    // Rust test runtime::tests::preview_and_share_failures_publish_empty_results.
+    // -> the control loop -> preview() -> DestinationPreviewed); the
+    // synchronous core_* slot ABI is gone. A failed preview must still publish
+    // empty kind/value1/value2, never values left over from an earlier preview.
+    // Behaviour is executed by the Rust test
+    // runtime::tests::preview_and_share_failures_publish_empty_results.
     const runtime = fs.readFileSync(path.join(__dirname, "../../helper/src/runtime.rs"), "utf8");
-    const arm = runtime.match(/Request::PreviewDestination \{ request_id, text \} => \{[\s\S]*?Err\(e\) => \(([\s\S]*?)\n\s*\),\n/);
+    const arm = runtime.match(/\nfn preview\([\s\S]*?Err\(e\) => \((.*)\),\n/);
     assert.ok(arm, "PreviewDestination failure arm must be discoverable");
     const fields = arm[1].split(",").map((field) => field.trim()).filter(Boolean);
     assert.deepEqual(

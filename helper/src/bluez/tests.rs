@@ -2,12 +2,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use futures_lite::future::block_on;
+use rt::block_on;
 
 use super::adapter::{self, Target};
 use super::bus::Bus;
 use super::connect;
-use super::context::{Canceller, Context};
+use super::context::Context;
 use super::error::Error;
 use super::fake::{Answer, FakeBluez, ADDRESS, CAR, VIN};
 use super::link::{Link, Protocol};
@@ -15,10 +15,12 @@ use super::radio::Radio;
 use super::watcher::{device_address, Pacing, Resumer, Setup, Watcher};
 use crate::clock::Clock;
 use crate::framing::{frame, Reassembly};
+use crate::rt;
 use crate::tesla_ble::{
     self, fake as scripted, Domain, LinkEvent, Observation, ObservationKind, Operation, Outcome,
     SendResult, Status,
 };
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 fn soon() -> Context {
     Context::timeout(Duration::from_secs(5))
@@ -28,13 +30,7 @@ fn beacon() -> String {
     adapter::beacon_name(VIN)
 }
 
-fn eventually(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !done() {
-        assert!(Instant::now() < deadline, "no {what}");
-        thread::sleep(Duration::from_millis(2));
-    }
-}
+use crate::core::testing::eventually;
 
 fn heard(linked: bool) -> Target {
     Target {
@@ -46,10 +42,10 @@ fn heard(linked: bool) -> Target {
 // --- context ---------------------------------------------------------------
 
 #[test]
-fn a_context_ends_by_either_token_or_its_deadline() {
-    let (session, stopped) = Canceller::new();
-    let (operation, cancelled) = Canceller::new();
-    let context = Context::new(&[&stopped, &cancelled], Duration::from_secs(60));
+fn a_context_ends_by_its_token_its_sessions_or_its_deadline() {
+    let session = CancellationToken::new();
+    let operation = session.child_token();
+    let context = Context::new(&operation, Duration::from_secs(60));
     assert_eq!(context.check(), Ok(()));
     let never = std::future::pending::<()>;
     let short = context.within(Duration::from_millis(5));
@@ -61,9 +57,8 @@ fn a_context_ends_by_either_token_or_its_deadline() {
         operation.cancel();
         assert_eq!(waiting.join().unwrap(), Err(Error::Cancelled));
     });
-    let (_kept, cancelled) = Canceller::new();
-    let context = Context::new(&[&stopped, &cancelled], Duration::from_secs(60));
-    drop(session);
+    let context = Context::new(&session.child_token(), Duration::from_secs(60));
+    session.cancel();
     assert_eq!(block_on(context.run(never())), Err(Error::Cancelled));
 }
 
@@ -219,8 +214,8 @@ fn cancelling_a_connect_aborts_it_in_bluez() {
     let fake = FakeBluez::start();
     let bus = fake.bus();
     fake.state().connect = Answer::Waits;
-    let (canceller, token) = Canceller::new();
-    let context = Context::new(&[&token], Duration::from_secs(20));
+    let canceller = CancellationToken::new();
+    let context = Context::new(&canceller, Duration::from_secs(20));
     thread::scope(|scope| {
         let connecting = scope.spawn(|| {
             block_on(connect::connect(
@@ -231,6 +226,33 @@ fn cancelling_a_connect_aborts_it_in_bluez() {
             ))
         });
         fake.wait_calls("Connect", 1);
+        canceller.cancel();
+        let error = connecting.join().unwrap().err().unwrap();
+        assert_eq!(error.status(), Status::Cancelled);
+    });
+    assert_eq!(fake.calls("Disconnect"), 1);
+}
+
+/// Stopped while it checks the link the watcher handed over, the connection
+/// still ends it: nobody else holds it any more.
+#[test]
+fn a_link_being_adopted_is_ended_when_the_connect_is_cancelled() {
+    let fake = FakeBluez::start();
+    let bus = fake.bus();
+    fake.state().connected = true;
+    fake.state().silent = vec!["Connected"];
+    let canceller = CancellationToken::new();
+    let context = Context::new(&canceller, Duration::from_secs(20));
+    thread::scope(|scope| {
+        let connecting = scope.spawn(|| {
+            block_on(connect::connect(
+                &bus,
+                &context,
+                &beacon(),
+                Some(heard(true)),
+            ))
+        });
+        eventually("the check", || fake.state().unanswered == 1);
         canceller.cancel();
         let error = connecting.join().unwrap().err().unwrap();
         assert_eq!(error.status(), Status::Cancelled);
@@ -360,8 +382,8 @@ impl Protocol for Recorder {
 struct Linked {
     link: Link,
     recorder: Arc<Recorder>,
-    requests: async_channel::Sender<LinkEvent>,
-    _stop: Canceller,
+    requests: tokio::sync::mpsc::UnboundedSender<LinkEvent>,
+    _stop: DropGuard,
 }
 
 impl Linked {
@@ -375,29 +397,29 @@ impl Linked {
         .unwrap();
         fake.state().calls.clear();
         let recorder = Arc::new(Recorder::default());
-        let (requests, receiver) = async_channel::unbounded();
-        let (stop, stopped) = Canceller::new();
+        let (requests, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let stop = CancellationToken::new();
+        let stopped = stop.clone();
         let link = Link::start(
             5,
             Arc::clone(bus),
             established,
             Arc::clone(&recorder) as _,
-            receiver,
+            Arc::new(tokio::sync::Mutex::new(receiver)),
             Resumer::default(),
             stopped,
-        )
-        .unwrap();
+        );
         Self {
             link,
             recorder,
             requests,
-            _stop: stop,
+            _stop: stop.drop_guard(),
         }
     }
 
     fn send(&self, send: u64, message: &[u8]) -> SendResult {
         self.requests
-            .try_send(LinkEvent::Send {
+            .send(LinkEvent::Send {
                 link: 5,
                 send,
                 message: message.to_vec(),
@@ -518,7 +540,7 @@ fn a_new_link_does_not_see_the_old_ones_end() {
     // Requests for the old link are not for this one.
     linked
         .requests
-        .try_send(LinkEvent::Close {
+        .send(LinkEvent::Close {
             link: 4,
             unusable: true,
         })
@@ -526,7 +548,7 @@ fn a_new_link_does_not_see_the_old_ones_end() {
     assert_eq!(linked.send(1, &[1]), SendResult::Sent);
     linked
         .requests
-        .try_send(LinkEvent::Close {
+        .send(LinkEvent::Close {
             link: 5,
             unusable: false,
         })
@@ -561,7 +583,7 @@ fn a_link_is_disconnected_even_if_stop_notify_hangs() {
 struct Watched {
     watcher: Watcher,
     reports: Arc<Mutex<Vec<Observation>>>,
-    stop: Canceller,
+    stop: CancellationToken,
 }
 
 #[derive(Clone, Copy)]
@@ -588,10 +610,16 @@ impl Default for Options {
 }
 
 impl Watched {
+    /// Ends the watcher and waits for its cleanup, as the radio does.
+    fn stop(self) {
+        block_on(self.watcher.stop());
+    }
+
     fn try_start(bus: &Arc<Bus>, options: Options) -> Result<Self, Error> {
         let reports = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&reports);
-        let (stop, stopped) = Canceller::new();
+        let stop = CancellationToken::new();
+        let stopped = stop.clone();
         let setup = Setup {
             bus: Arc::clone(bus),
             beacon: beacon(),
@@ -659,7 +687,7 @@ fn advertisements_are_reported_but_not_cached_ones() {
         watched.cars().last().is_some_and(|car| car.rssi == -66)
     });
     assert_eq!(fake.calls("StartDiscovery"), 1, "restarted discovery");
-    drop(watched);
+    watched.stop();
     assert!(!fake.state().discovering);
 }
 
@@ -684,15 +712,15 @@ fn a_car_that_appears_later_is_recognized() {
 fn other_devices_do_not_wake_the_watcher_once_the_car_is_known() {
     let fake = FakeBluez::start();
     let bus = fake.bus();
-    let listener = bus.subscribe();
+    let mut signals = bus.subscribe();
     let _watched = Watched::start(&bus, Options::default());
-    while listener.signals.try_recv().is_ok() {}
+    while signals.try_recv().is_ok() {}
     let other = "/org/bluez/hci1/dev_11_22_33_44_55_66";
     fake.changed(other, "org.bluez.Device1", &[("RSSI", (-40_i16).into())]);
     fake.advertises(-50);
     // Signals keep their order, so the car's comes after the other's.
     loop {
-        let signal = block_on(soon().run(listener.signals.recv())).unwrap();
+        let signal = block_on(soon().run(signals.recv())).unwrap().unwrap();
         let signal = format!("{signal:?}");
         assert!(!signal.contains(other), "{signal}");
         if signal.contains(CAR) {
@@ -789,7 +817,7 @@ fn a_saved_address_is_waited_for_without_an_object() {
     );
     fake.car_arrives();
     eventually("link", || watched.linked());
-    drop(watched);
+    watched.stop();
 
     // A pending Device1.Connect needs the object: scan instead.
     fake.state().connected = false;
@@ -858,6 +886,55 @@ fn a_held_link_that_drops_is_waited_for_again_at_once() {
     fake.wait_calls("ConnectDevice", 2);
 }
 
+/// The car reappears under another address while its link is held: the
+/// held link is still reported under its own path, or presence connects to
+/// the other one, finds no link, and gets the same wrong report again.
+#[test]
+fn a_held_link_is_reported_under_its_own_path() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    fake.state().connect_device = Answer::Connected;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.hold_refresh = Duration::from_millis(50);
+    let watched = Watched::start(&bus, options);
+    eventually("held", || !watched.cars().is_empty());
+    let elsewhere = "/org/bluez/hci1/dev_C0_FF_EE_65_43_21";
+    fake.device_added(elsewhere, &beacon());
+    eventually("the new address", || {
+        block_on(watched.watcher.address()).is_some_and(|(at, _)| at == "C0:FF:EE:65:43:21")
+    });
+    let reported = watched.cars().len();
+    eventually("a refresh", || watched.cars().len() > reported + 1);
+    let latest = watched.cars().last().unwrap().target;
+    let target = watched
+        .watcher
+        .target(Some(latest))
+        .expect("a fresh target");
+    assert!(target.linked);
+    assert_eq!(target.path, CAR);
+}
+
+/// Stopped while it holds a link presence never took, the watcher ends it:
+/// the car would otherwise stay connected after the phone key stops. Not
+/// covered: a `ConnectDevice` attempt still pending then, which `BlueZ` gives
+/// no way to cancel, may connect the car later (see `abandon_pending`).
+#[test]
+fn a_held_link_is_disconnected_when_the_watcher_stops() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.hold_refresh = Duration::from_secs(3600);
+    let watched = Watched::start(&bus, options);
+    fake.wait_calls("ConnectDevice", 1);
+    fake.car_arrives();
+    eventually("link", || watched.linked());
+    watched.stop();
+    assert_eq!(fake.calls("Disconnect"), 1);
+    assert!(!fake.state().connected);
+}
+
 /// Without a pending attempt nothing wakes the phone when the car comes.
 #[test]
 fn an_attempt_the_kernel_gave_up_is_reissued_at_once() {
@@ -874,6 +951,62 @@ fn an_attempt_the_kernel_gave_up_is_reissued_at_once() {
         fake.attempts_end("org.bluez.Failed");
     }
     fake.wait_calls("ConnectDevice", 4);
+}
+
+/// A link presence takes from a pending attempt ends the failures in a row:
+/// the attempt's reply, which would have, is then never read (radio model
+/// replay, under load).
+#[test]
+fn a_link_signalled_up_ends_the_failures_in_a_row() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.failed_fast = Duration::from_secs(3600);
+    options.pacing.retry = Duration::from_millis(20);
+    let watched = Watched::start(&bus, options);
+    let resumer = Resumer::default();
+    resumer.follow(&watched.watcher);
+    let probe = || block_on(resumer.probe()).unwrap();
+    fake.wait_calls("ConnectDevice", 1);
+    fake.attempts_end("org.bluez.Failed");
+    fake.wait_calls("ConnectDevice", 2);
+    assert_eq!(probe().fast, 1);
+    // Up, but the attempt not answered yet; presence takes the link.
+    fake.link_comes_up();
+    eventually("the link", || watched.linked());
+    block_on(watched.watcher.pause());
+    assert_eq!(probe().fast, 0);
+}
+
+/// At the edge of range a link can come up and drop before its attempt is
+/// answered: each is still a fast failure, so the wait grows and the watcher
+/// falls back to discovery, as with no link at all.
+#[test]
+fn a_link_dropping_before_its_reply_is_a_fast_failure() {
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let bus = fake.bus();
+    let mut options = Options::default();
+    options.pacing.failed_fast = Duration::from_secs(3600);
+    options.pacing.retry = Duration::from_millis(20);
+    options.pacing.max_fast_address = 4;
+    let watched = Watched::start(&bus, options);
+    let resumer = Resumer::default();
+    resumer.follow(&watched.watcher);
+    for attempt in 1..=4_u32 {
+        fake.wait_calls("ConnectDevice", attempt as usize);
+        fake.link_comes_up();
+        eventually("the link", || watched.linked());
+        fake.car_leaves();
+        fake.attempts_end("org.bluez.Failed");
+        if attempt < 4 {
+            eventually("counted", || {
+                block_on(resumer.probe()).unwrap().fast == attempt
+            });
+        }
+    }
+    eventually("back to discovery", || fake.state().discovering);
 }
 
 /// Field log: with Bluetooth switched back on the next attempt was 11-15 s
@@ -991,7 +1124,7 @@ fn pausing_clears_the_way_for_a_connection() {
     assert!(watched.cars().is_empty(), "reported while paused");
     watched.watcher.resume();
     fake.wait_calls("Connect", 2);
-    drop(watched);
+    watched.stop();
 
     // ConnectDevice cannot be: it is left to bluetoothd.
     let fake = FakeBluez::start();
@@ -1001,7 +1134,7 @@ fn pausing_clears_the_way_for_a_connection() {
     fake.wait_calls("ConnectDevice", 1);
     block_on(watched.watcher.pause());
     assert_eq!(fake.calls("Disconnect"), 0);
-    drop(watched);
+    watched.stop();
 
     // A link that just came up is kept.
     let fake = FakeBluez::start();
@@ -1284,7 +1417,7 @@ fn a_connection_to_a_gone_link_leaves_the_watchers_request_alone() {
     assert_eq!(fake.waiting(), 1);
 }
 
-/// Go's request to end a link is handled by the link's thread, later than the
+/// Go's request to end a link is handled by the link's task, later than the
 /// operation that gave up on it returns: the next one must not use that link.
 #[test]
 fn a_link_the_library_closed_is_not_used_again() {
@@ -1303,7 +1436,7 @@ fn a_link_the_library_closed_is_not_used_again() {
         // Found by the next operation or not, its end is reported.
         session.observed(ObservationKind::Disconnected);
     }
-    // Not even while the link's thread waits for BlueZ.
+    // Not even while the link's task waits for BlueZ.
     fake.state().silent = vec!["Connected"];
     fake.wait("check", |state| state.unanswered > 0);
     let started = Instant::now();
@@ -1344,8 +1477,8 @@ fn cancelling_before_the_library_has_the_operation_is_not_lost() {
     );
     let fake = FakeBluez::start();
     let session = Session::new(&fake, scripted::library(), vin);
-    let (canceller, token) = Canceller::new();
-    let context = Context::new(&[&token], DIAL);
+    let canceller = CancellationToken::new();
+    let context = Context::new(&canceller, DIAL);
     canceller.cancel();
     let operation = Operation::Connect(Domain::Vcsec);
     let outcome = block_on(session.radio.forward(&context, operation, DIAL)).unwrap();
@@ -1465,4 +1598,55 @@ fn teslas_library_talks_over_rusts_link() {
 
     session.radio.stop();
     session.protocol.stop();
+}
+
+/// Ending a session waits for its link and watcher: by the time `invalidate`
+/// returns the car is disconnected and Go's session destroyed. A resume
+/// starts the next session at once, and a late `Disconnect` of the old link
+/// dropped the new session's link.
+#[test]
+fn invalidating_a_session_waits_for_its_link_to_end() {
+    let text = "5YJ3E1EA0PF499974";
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let address = fake.address.clone();
+    let make: crate::ble::MakeRadio = Arc::new(move |protocol, _vin, saved| {
+        Radio::at(
+            protocol,
+            VIN,
+            saved,
+            Some(address.clone()),
+            Pacing::default(),
+            Clock::Real,
+        )
+    });
+    let client =
+        crate::protocol_client::ProtocolClient::with_radio(scripted::library(), Clock::Real, make);
+    let vin = crate::ids::vin(text);
+    client.set_vehicle_address(Some(vin), Some(ADDRESS.parse().unwrap()));
+    scripted::script(text, scripted::Script::default());
+    rt::block_on(client.start_presence(
+        vin,
+        &crate::keys::PrivateKey::generate(),
+        crate::protocol_client::Timeouts {
+            connect: 3,
+            command: 2,
+        },
+    ))
+    .unwrap();
+    fake.wait_calls("ConnectDevice", 1);
+    fake.car_arrives();
+    eventually("connection", || client.presence_probe().connected);
+    // The link's cleanup now takes until its own time limit.
+    fake.state().silent = vec!["StopNotify"];
+    rt::block_on(client.invalidate());
+    assert!(
+        !fake.state().disconnects.is_empty(),
+        "the car is still connected"
+    );
+    assert_eq!(
+        scripted::live(text),
+        0,
+        "Go's session outlived the client's"
+    );
 }

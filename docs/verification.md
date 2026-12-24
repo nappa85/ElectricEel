@@ -2,7 +2,7 @@
 
 Three tools, for three kinds of question: [Kani](#kani-the-code) proves
 properties of the Rust code itself, function by function; [Quint](#quint-the-phone-key-lifecycle)
-checks the design of the phone-key lifecycle, where several threads
+checks the design of the phone-key lifecycle, where several tasks
 interact, and of [the radio](#quint-the-radio-while-the-phone-sleeps);
 [Miri](#miri-the-unsafe-code) runs the unit tests looking for undefined
 behaviour in the `unsafe` code.
@@ -23,7 +23,7 @@ normal builds and tests do not see them.
 ### Running
 
 ```sh
-cargo install --locked kani-verifier@0.68.0   # once; pinned, as in CI
+cargo install --locked kani-verifier@0.69.0   # once; pinned, as in CI
 cargo kani setup                              # once; downloads Kani's toolchain
 cd helper
 cargo kani -j 4 --output-format terse         # every proof
@@ -104,18 +104,18 @@ it restates the design. Two things keep the two in step:
   [below](#trace-replay)). A change to either side that the other does not
   follow fails `cargo test`.
 
-Each step of the model is one atomic piece of a thread's work. The BLE
-executor's steps are what it does while holding `phone_key_gate`; where it
-lets go of the gate mid-operation (between maintenance and the restart,
-after a resume, around the NFC wait of pairing) the operation is split in
-two, so other threads can act in between. The other threads are the
-control loop, the presence controller, the Go library (whose sessions can
+Each step of the model is one atomic piece of a thread's or a task's work.
+The BLE executor's steps are what it does while holding `phone_key_gate`;
+where it lets go of the gate mid-operation (between maintenance and the
+restart, after a resume, around the NFC wait of pairing) the operation is
+split in two, so the others can act in between. The others are the control
+loop task, the presence controller task, the Go library (whose sessions can
 fail at any moment) and the GUI thread (shutdown).
 
 ### Running
 
 ```sh
-npm install --prefix ~/.local/share/quint @informalsystems/quint@0.35.0   # once; pinned, as in CI
+npm install --prefix ~/.local/share/quint @informalsystems/quint@0.35.1   # once; pinned, as in CI
 cd helper/model
 quint run phone_key_lifecycle.qnt --invariant=safety --max-steps=25       # random simulation, seconds
 JAVA_HOME=/path/to/jdk-17-or-later \
@@ -131,7 +131,7 @@ later. A single property can be checked by name instead of `safety`.
 `helper/model/generate-traces.sh` writes the traces with `quint run --mbt`,
 which records in every state the action taken and the random choices made.
 They are runs of `replayStep` rather than `step`: the real presence
-controller reacts to a failed session or a shutdown on its own thread,
+controller reacts to a failed session or a shutdown in its own task,
 promptly but not at a moment a test can choose, so in `replayStep` its
 reaction comes in the same step. Every other action is the same one the
 exhaustive check uses.
@@ -141,7 +141,7 @@ a resume, pairing in its three parts, settings, key generation, a
 command, a session failing, draining events, shutdown) with the fake
 library scripted from the model's choices (a start or stop that fails, a
 pairing the car refuses), then compares configuration, key, the phone-key
-flags, retry, generation, mode, the session slot, the controller thread
+flags, retry, generation, mode, the session slot, the controller task
 and queued `Stopped` events.
 
 After changing the model, regenerate and commit the traces
@@ -185,7 +185,7 @@ was repeated on it.
 - **Bounded.** `quint verify` covers interleavings of up to 10 steps;
   longer runs are only sampled by `quint run`.
 - **Abstracted.** Time is reduced to "the retry deadline is due or not";
-  the lease thread, events other than `Stopped`, the vault, vehicle
+  the lease task, events other than `Stopped`, the vault, vehicle
   addresses and the add-key-request restart inside `ProtocolClient::run`
   are left out. Lock ordering (deadlocks) is not modelled.
 
@@ -230,7 +230,7 @@ with `ConnectDevice`, and the fake Go library. Presence and the watcher
 run on a frozen clock (`clock.rs`), so no deadline passes unless the
 trace says so.
 
-The code reacts to an event on its own threads, promptly but not at a
+The code reacts to an event in its own tasks, promptly but not at a
 moment a test can pick. In `replayStep` these reactions (the watcher
 resuming, the link's task seeing a drop or Go's close, the controller's
 pass, a connection, a handshake, a status poll) all come before the next
@@ -356,10 +356,10 @@ library), `ffi.rs`, `protocol_client.rs` and the libc calls in
 `keylog.rs`.
 
 ```sh
-rustup toolchain install nightly-2026-11-24 --component miri,rust-src   # once; pinned, as in CI
-cargo install --locked cargo-nextest@0.9.152                            # once; pinned, as in CI
+rustup toolchain install nightly-2026-12-24 --component miri,rust-src   # once; pinned, as in CI
+cargo install --locked cargo-nextest@0.9.154                            # once; pinned, as in CI
 cd helper
-MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-11-24 miri nextest run --all-features --lib \
+MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-24 miri nextest run --all-features --lib \
     -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
 ```
 
@@ -377,11 +377,16 @@ unique access, so the compiler could have assumed nothing else touched
 it. The state is now an `Arc`, with Go holding a reference of its own
 until `destroy` returns.
 
-Tests Miri cannot run are marked `#[cfg_attr(miri, ignore = "...")]` with
-the reason: `async-io` timers (Miri has no `timerfd`), loading a shared
-library, the kernel clocks and `/sys` of the suspend log, and tests too
-slow under the interpreter. The CPU keepalive tests, which start a D-Bus
-daemon, are outside the modules above. `fsync` is skipped under Miri
-(`config::sync`), which only affects durability, not memory. Out of reach
-are the C side of the vault (`keyvault.c`), the Go library and Qt.
+Tests Miri cannot run are marked `#[cfg_attr(miri, ignore = "...")]` with the
+reason: tests on the async runtime (Tokio runs under Miri, but its worker
+threads outlive the test, which Miri reports at exit, and its real-time waits
+are too slow there), loading a shared library, the kernel clocks and `/sys` of
+the suspend log, and tests too slow under the interpreter. `Core` is async,
+so its tests drive it with `rt::test_block_on`: under Miri that is a runtime of
+the test's own, on its thread, which leaves nothing running when the test
+ends. Only a test whose work runs on the shared runtime's tasks (a protocol
+session) is marked as above. The CPU keepalive
+tests, which start a D-Bus daemon, are outside the modules above. `fsync` is
+skipped under Miri (`config::sync`), which only affects durability, not memory.
+Out of reach are the C side of the vault (`keyvault.c`), the Go library and Qt.
 

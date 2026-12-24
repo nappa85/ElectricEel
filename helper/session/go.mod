@@ -16,6 +16,6 @@ replace github.com/teslamotors/vehicle-command => ./thirdparty/vehicle-command
 
 require (
 	github.com/cronokirby/saferith v0.33.0 // indirect
-	github.com/golang-jwt/jwt/v5 v5.2.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 )

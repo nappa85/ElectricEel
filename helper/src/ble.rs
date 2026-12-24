@@ -10,7 +10,8 @@ use crate::ids::BtAddress;
 use crate::tesla_ble::{self, Error, Library, Observation, Operation, Outcome};
 
 pub(crate) struct Session {
-    // Dropped first: the link and the watcher report to the protocol.
+    // `close` ends the radio (its link and watcher report to the protocol)
+    // before the protocol session is dropped; dropping alone does not wait.
     radio: Radio,
     protocol: Arc<tesla_ble::Session>,
 }
@@ -102,7 +103,7 @@ impl Session {
         }
     }
 
-    /// Non-blocking. Dropping the session waits for everything to end.
+    /// Non-blocking. [`Session::close`] then waits for the radio to end.
     pub(crate) fn stop(&self) {
         match &self.radio {
             #[cfg(feature = "runtime")]
@@ -111,6 +112,22 @@ impl Session {
             _ => {}
         }
         self.protocol.stop();
+    }
+
+    /// Ends the radio and waits for its cleanup (the car disconnected), so
+    /// that dropping the session afterwards destroys Go's on the caller's
+    /// thread: nothing of the radio holds it any more.
+    #[cfg_attr(
+        not(feature = "runtime"),
+        allow(clippy::unused_async, clippy::unused_async_trait_impl)
+    )]
+    pub(crate) async fn close(&self) {
+        match &self.radio {
+            #[cfg(feature = "runtime")]
+            Radio::Bluez(radio) => radio.close().await,
+            #[cfg(any(test, not(feature = "runtime")))]
+            _ => {}
+        }
     }
 
     pub(crate) fn cancel_operations(&self) {
@@ -129,6 +146,10 @@ impl Session {
 
     pub(crate) async fn wait_observation(&self) {
         self.protocol.wait_observation().await;
+    }
+
+    pub(crate) fn wake_observation(&self) {
+        self.protocol.wake_observation();
     }
 
     pub(crate) async fn diagnostic(&self) -> Result<String, Error> {

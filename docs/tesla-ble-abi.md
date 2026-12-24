@@ -35,7 +35,7 @@ prefix and splits them into blocks, and puts the car's notifications together.
 | From Rust | Meaning |
 | --- | --- |
 | `ee_link_open(link)` | A link is up; the next `EE_CONNECT` uses it. Links are numbered, increasing, one at a time. |
-| `ee_link_receive(link, message)` | The car sent a message. In order, from one thread. |
+| `ee_link_receive(link, message)` | The car sent a message. In order, from the link's task. |
 | `ee_link_sent(link, send, result, detail)` | Answers `EE_LINK_SEND`. |
 | `ee_link_down(link)` | The link is gone, whoever ended it. |
 
@@ -52,14 +52,14 @@ prefix and splits them into blocks, and puts the car's notifications together.
   ended: its stream may hold part of a message.
 - **Neither side waits for the other to stop.** Go's send also ends with its
   deadline, a cancellation or `ee_link_down`. Rust answers sends and delivers
-  messages from the link's own thread, never from a callback.
+  messages from the link's own task, never from a callback.
 - `EE_LINK_CLOSE` comes before the completion of the operation that gave up on
-  the link. Rust ends the link later, on its own thread, but no longer uses it
+  the link. Rust ends the link later, in its own task, but no longer uses it
   from the callback on.
 - Calls and callbacks for another link than the current one are ignored, so late
   ones are harmless.
 
-Rust's `protocol_client.rs` owns the controller/retry/idle threads and pairing
+Rust's `protocol_client.rs` owns the controller/retry/idle tasks and pairing
 orchestration. `phone_key.rs` holds pure proximity/inside policy;
 `protocol_commands.rs` is the single command-argument validator (ranges, arity,
 units) and builds the typed operations; `keys.rs` owns
@@ -71,6 +71,9 @@ attaches before authentication and is independent of foreground operations.
 - Create performs no Bluetooth I/O and emits no callbacks.
 - Handles identify sessions; requests use nonzero, strictly increasing IDs.
 - Submit copies all input bytes and returns immediately with admission status.
+- Empty `ee_bytes` are `{NULL, 0}` in both directions. Go holds `data` as a
+  pointer: a non-null invalid one (such as Rust's `0x1` for an empty slice)
+  aborts the process when Go copies that goroutine's stack.
 - One operation is admitted at a time. Rust owns higher-level queues and policy.
 - Rejected submissions do not emit completion; accepted operations emit one
   terminal completion under normal/recoverable execution.
@@ -94,9 +97,11 @@ attaches before authentication and is independent of foreground operations.
 - Successfully loaded Go libraries stay loaded for the application's lifetime.
   The Rust loader is unsafe because callers must trust both code and ABI signatures.
 
-Rust's `Session::shutdown().await` should run on a backend worker before Drop.
-Drop performs the final destruction barrier and can block; it must not be used on
-the GUI thread as a substitute for explicit asynchronous shutdown.
+Rust ends a session in three steps (`protocol_client::close`): `Session::stop`
+(non-blocking), then `close`, which waits until the car is disconnected and the
+radio has cleaned up, then Drop, which calls `ee_session_destroy` and blocks
+until no callback still runs. Only then is the callback data freed. Drop runs
+under `rt::blocking`, so a worker hands its other tasks over while it waits.
 
 ## Fault handling
 

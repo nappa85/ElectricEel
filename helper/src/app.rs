@@ -43,7 +43,7 @@ pub unsafe extern "C" fn electric_eel_app_main(
             let mut runtime = Box::new(Runtime::new(core));
             // Rust starts all work; Qt only submits actions and receives updates.
             let result = unsafe { electric_eel_ui_run(std::ptr::addr_of_mut!(*runtime).cast()) };
-            drop(runtime); // Join Rust threads and cross the Go shutdown barrier.
+            drop(runtime); // Wait for Rust's tasks and executor, and cross the Go shutdown barrier.
             result
         }
         Err(error) => {

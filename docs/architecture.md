@@ -8,24 +8,24 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
 ## Components
 
 - **Application entrypoint** (`helper/src/app.rs`, Rust, `app-entry` feature):
-  exports `electric_eel_app_main` from the static library, called by a thin
-  C++ `main` forwarding function. It calls Qt's
-  platform setup to resolve Sailjail paths, constructs and owns the runtime,
-  runs the UI with a borrowed runtime handle, then joins Rust's threads,
-   stops presence and joins the Go library before Qt teardown. There is one application
-  process; the UI does not construct, start, poll or free the Rust core.
+  exports `electric_eel_app_main` from the static library, called by a thin C++
+  `main` forwarding function. It calls Qt's platform setup to resolve Sailjail
+  paths, constructs and owns the runtime, runs the UI with a borrowed runtime
+  handle, then joins Rust's tasks, stops presence and joins the Go library
+  before Qt teardown. There is one application process; the UI does not
+  construct, start, poll or free the Rust core.
 - **Application runtime** (`helper/src/runtime.rs`): starts phone-key mode
   independently of the UI. An async control loop serves configuration reads,
-  snapshots and destination previews while a separate serial executor handles
+  snapshots and destination previews while a separate serial executor task handles
   commands, pairing, key generation, configuration mutations and presence
   lifecycle work. Both UI queues are bounded at 64. Presence events wake the
-  control loop immediately, with a one-second fallback drain; restarting
-  presence never runs in the event drain. The executor drives five-second
-  retries and coalesced resume recovery; it and the maintenance thread are
-  event/deadline-driven rather than polling. Session-generation tags reject
+  control loop immediately; restarting presence never runs in the event
+  drain. The executor drives five-second retries and coalesced resume
+  recovery. Neither polls: each sleeps until something wakes it (a request, a
+  presence event, a `Notify` wake-up) or until a deadline of its own. Session-generation tags reject
   stale events and start results. The control loop owns the published phone-key
   state and the 2.5-second refresh deadline, measured from command completion.
-  A separate Rust lease thread keeps renewing during BLE work.
+  A separate Rust lease task keeps renewing during BLE work.
 - **Silica UI** (`app/qml`, `app/src`): the `TeslaClient` QObject is injected
   into QML by the UI callback. It serializes UI actions to `runtime_submit`
   and copies pushed Rust notifications into queued Qt deliveries, updating
@@ -70,9 +70,9 @@ phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
   parser (`share.rs`) and the single command-argument validator
   (`protocol_commands::parse`, ranges/arity/units). Key handling lives in
   `keys.rs`, its storage in `vault.rs` and `app/src/keyvault.c`. The core holds an optional `ProtocolClient` (`None` only
-  when the Go library could not be loaded, i.e. BLE is unavailable). One foreground BLE command at a time
-  (`ble_sem`). Saving Settings restarts the protocol session only when the
-  VIN or timeout changed.
+  when the Go library could not be loaded, i.e. BLE is unavailable). Foreground BLE commands run one
+  at a time, on the serial executor. Saving Settings restarts the protocol
+  session only when the VIN or timeout changed.
 - **Phone-key controller** (`helper/src/protocol_client.rs`, `phone_key.rs`):
   Rust owns proximity, target eligibility, reconnect backoff, idle retention,
   periodic status, inside inference and NFC enrollment polling. Its controller
@@ -117,11 +117,16 @@ for the radio's part and Go's. Uncertain or cancelled action streams are retired
 cancellation cannot undo a sent action. Only an explicit ATT write-length
 rejection permits MTU fallback on a stream.
 
-Shutdown stops admission, detaches Qt observers, cancels Go operations and joins
-the Rust controller/maintenance threads. The radio ends its link and watcher,
-and Go its vehicle session. Destroy waits for the terminal callback itself to
-return before Rust frees callback memory. A stuck teardown or teardown panic
-cannot fabricate a successful ownership barrier.
+Shutdown stops admission, detaches Qt observers, cancels Go operations and waits
+for the Rust controller/maintenance tasks. Ending a session (shutdown, resume, a
+replaced session) then waits for the radio's cleanup (`Radio::close`): the link
+ends (the car disconnected), then the watcher, then the D-Bus connection; only
+then is Go's vehicle session destroyed, a blocking call made through
+`rt::blocking`: the worker it runs on hands its other tasks over first. A
+resume starts the next session at once: a late
+disconnect of the old link would drop the new one's. Destroy waits for the
+terminal callback itself to return before Rust frees callback memory. A stuck
+teardown or teardown panic cannot fabricate a successful ownership barrier.
 
 Recoverable Go operation/background panics are logged with stacks and fault the
 session; they are bugs to repair. Fatal runtime or dependency-goroutine failures
@@ -195,17 +200,47 @@ radio stays owned by the OS stack, so other Bluetooth users (e.g. a
 soundbar) remain owned by the OS stack. The former standalone daemon, session
 child process and legacy socket/raw-HCI transport have been removed.
 
-Each protocol session has its own system-bus connection, with one thread that
+The async runtime is one Tokio runtime (`rt.rs`), made on first use, with two
+worker threads. All of the app's work runs as tasks on it: the serial BLE
+executor, the UI control loop, the BlueZ signal pump, the watcher, each link,
+the presence controller and the session's maintenance, the CPU lease and the
+unlock watch, along with the tasks zbus spawns for its connections. `Core` and
+the protocol client are async too: the executor awaits them one request at a
+time. The locks they hold across waits are Tokio's: `phone_key_gate`, which
+key generation and pairing hold through the key storage prompt and a start
+through radio work, and the protocol client's operation lock and its
+maintenance-task slot. The Settings switches and a reported
+vehicle address are saved from the control loop and take only `cfg_write`, a
+std mutex held just while the file is written. A task must not block: blocking
+calls (the key vault, which may wait on the unlock prompt, config and key file
+writes, Go's session destroy) go through `rt::blocking`, which is
+`block_in_place`: the worker hands its other tasks over meanwhile. The
+Automagic export runs on `spawn_blocking`. What is synchronous is only the edge:
+the C ABI Qt calls (which only queues work), Go's callbacks, and the `Drop`s
+that must wait for a task's cleanup (the runtime at exit, the CPU lease, which
+releases MCE's lease before the app ends, and the protocol client). Those reach
+async code through `rt::block_on`, which works on any thread: outside the
+runtime it is Tokio's `Handle::block_on`; on a worker it first hands the
+thread's other tasks over (`block_in_place`, as the `tokio-async-drop` crate
+does), so a value may be dropped there too.
+A watcher or link dropped without `stop` or `close` still ends and cleans up,
+unwaited. Tasks coordinate with Tokio's primitives only:
+`mpsc` queues, `oneshot` replies, `Notify` for coalesced wake-ups (one stored at
+most), `tokio_util`'s `CancellationToken` (an operation's token is a child of
+its session's), and Tokio's async `Mutex`. Go's callback threads only
+`try_send`, `send` or `notify`: none of them blocks.
+
+Each protocol session has its own system-bus connection, with one task that
 reads its signals. The watcher (`watcher.rs`) and each link (`link.rs`) are one
-task on a thread of their own that owns all their state: nothing is shared or
-locked, and whatever ends a link ends it in one place. They log with the tag
-`ble`. Connect waits at most one second for the adapter's discovery to stop and then connects
-anyway (another client may be scanning). Radio-off and adapter errors are
-permanent: they are not retried and surface as `BluetoothOff`. On a reused
-link, a rejected or unanswered handshake does not tear the link down; only
+task each, which owns all their state: nothing is shared or locked, and whatever
+ends a link ends it in one place. They log with the tag `ble`. Connect waits at
+most one second for the adapter's discovery to stop and then connects anyway
+(another client may be scanning). Radio-off and adapter errors are permanent:
+they are not retried and surface as `BluetoothOff`. On a reused link, a rejected
+or unanswered handshake does not tear the link down; only
 `NotConnected`/`Uncertain` outcomes do. A command on a dropped link reports
-`NotConnected` and never reconnects silently. Devices are not permanently
-marked trusted. A failed watcher reports why and ends; it can be restarted.
+`NotConnected` and never reconnects silently. Devices are not permanently marked
+trusted. A failed watcher reports why and ends; it can be restarted.
 
 ## Phone-key presence
 
@@ -279,17 +314,20 @@ up, the watcher sleeps until it ends. Cached RSSI snapshots seed device identity
 connections. GATT links each own a fresh signal queue to avoid replaying an
 old disconnect on a replacement connection.
 
-While the core's `phone_key_enabled` flag is true, Rust's `CpuKeepAlive` holds an MCE
-CPU lease on the system bus (`com.nokia.mce`, `/com/nokia/mce/request`). The
-lease thread reads mode intent directly from the core's atomic flag and is
-woken through a condition variable when it changes, independently of commands
-or UI callbacks. It acquires the lease
-even while an initial presence start is still blocking. Failed starts and `presence_stopped` retries keep
-the lease: connection status is separate from mode intent. A dedicated thread
-queries `req_cpu_keepalive_period` and renews `req_cpu_keepalive_start` with the
-stable ID `harbour-electric-eel-phone-key`, sleeping for half the granted period
-(clamped to 100 ms–15 s). Blocking D-Bus calls have a one-second timeout; failures
-retry after one second. Renewal needs neither a GUI timer nor a Qt event loop.
+While the core's `phone_key_enabled` flag is true, Rust's `CpuKeepAlive` holds
+an MCE CPU lease on the system bus (`com.nokia.mce`, `/com/nokia/mce/request`).
+The lease task reads mode intent directly from the core's atomic flag and is
+woken through a `Notify` when it changes (it stores one wake-up, so a change
+just before the wait is not lost), independently of commands or UI callbacks. It
+acquires the lease even while an initial presence start is still blocking.
+Failed starts and `presence_stopped` retries keep the lease: connection status
+is separate from mode intent. The task queries `req_cpu_keepalive_period` and
+renews `req_cpu_keepalive_start` with the stable ID
+`harbour-electric-eel-phone-key`, sleeping for half the granted period (clamped
+to 100 ms–15 s). Its D-Bus calls have a one-second timeout, and connecting to
+the bus five seconds; failures retry after a wait that starts at one second and
+doubles up to 30 s, until the lease is held again. Renewal needs neither a GUI
+timer nor a Qt event loop.
 `req_cpu_keepalive_stop` releases the lease when mode is off or on shutdown.
 Sailjail's base permission already permits MCE access.
 
@@ -328,17 +366,25 @@ successful hold, every D-Bus failure, and display status (`0` unknown, `1` off,
 preserve an authenticated GATT session and are not used.
 
 Rust is the only log writer: it owns daily append handles, pruning, retention
-and the 10 MiB daily cap. Go's callbacks enqueue diagnostics (observation
-kind 6) for Rust's logging worker. Overflow is
-counted and reported; private key material is not diagnostic data.
+and the 10 MiB daily cap. Each line is written before `log` returns, so what
+came before a crash or a kill is in the file: a short append at a low rate,
+which the runtime's tasks also make. Go's callbacks enqueue diagnostics
+(observation kind 6) for the session's maintenance task, which logs them.
+Overflow is counted and reported; private key material is not diagnostic data.
 
-A run that ends badly leaves traces next to the daily logs (`crashlog.rs`):
-the phone's system journal keeps only about 90 s, so a crash at night would
-leave none. Rust panics go to the daily log with their thread. The process's
-stderr goes to `stderr-YYYY-MM-DD.log`, where Go and Qt print their fatal
-errors, and where a SIGTERM leaves a line; the daily log no longer copies its
-lines there. A `running` marker is removed on a clean exit: found at the
-next start, it is logged as a run that crashed, was killed or hung.
+A run that ends badly leaves traces next to the daily logs (`crashlog.rs`): the
+phone's system journal keeps only about 90 s, so a crash at night would leave
+none. A Rust panic is a bug, and nothing recovers from it: the app is built
+with `panic = "abort"`, so the process ends rather than carry on from the
+state the bug left. Before that the panic hook writes it to the daily log, with
+its thread and, on the runtime, its task ID, leaves a `crashed` file with the
+message, and posts a system notification that the phone key stopped: nothing
+restarts the app. At the next start the `crashed` file is logged and a second
+notification says the phone key had been off. The process's stderr goes to `stderr-YYYY-MM-DD.log`, where Go
+and Qt print their fatal errors, and where a SIGTERM leaves a line; the daily
+log no longer copies its lines there. A `running` marker is removed on a clean
+exit: found at the next start, it is logged as a run that crashed, was killed or
+hung.
 
 Phone-key events are also published on the session bus through
 `org.electriceel.PhoneKey1`, including the fork's settled `presence_inside`

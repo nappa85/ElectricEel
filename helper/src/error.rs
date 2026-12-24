@@ -39,8 +39,6 @@ pub(crate) enum OperationError {
 /// rather than as a soft `ok=false` reply.
 #[derive(Debug, thiserror::Error)]
 pub enum HelperError {
-    #[error("busy: {0}")]
-    Busy(String),
     #[error("not configured: {0}")]
     NotConfigured(String),
     #[error("no key: {0}")]

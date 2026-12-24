@@ -12,6 +12,7 @@ use super::{Core, Pairing};
 use crate::config::{Config, VinState};
 use crate::ids::Vin;
 use crate::protocol_client::ProtocolClient;
+use crate::rt;
 use crate::tesla_ble::fake;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -136,9 +137,11 @@ impl Replay {
     }
 
     fn set_config(&self, vin: Option<&str>) {
-        self.core
-            .set_config(vin.unwrap_or(""), "", "phone", self.connect_timeout, 5)
-            .unwrap();
+        rt::block_on(
+            self.core
+                .set_config(vin.unwrap_or(""), "", "phone", self.connect_timeout, 5),
+        )
+        .unwrap();
     }
 
     /// Does `action` for real; `before` and `state` are the model's states
@@ -152,11 +155,11 @@ impl Replay {
             // `run_ble` starts presence unless shutdown began first.
             "boot" if before["st"]["shutdown"].as_bool().unwrap() => (),
             "boot" | "restart" => {
-                let _ = core.start_phone_key();
+                let _ = rt::block_on(core.start_phone_key());
             }
             "top" if self.resume => {
                 self.resume = false;
-                core.handle_resume();
+                rt::block_on(core.handle_resume());
             }
             "top" => {
                 let due = choice(state, "due");
@@ -167,7 +170,10 @@ impl Replay {
                         Instant::now() + Duration::from_secs(3600)
                     });
                 }
-                core.retire_for_maintenance(std::mem::take(&mut self.stopped));
+                rt::block_on(core.retire_for_maintenance(
+                    std::mem::take(&mut self.stopped),
+                    std::time::Instant::now(),
+                ));
             }
             "idle" => (),
             "setVin" => {
@@ -179,25 +185,29 @@ impl Replay {
                 self.set_config(real_vin(before["st"]["cfgVin"].as_str().unwrap()));
             }
             "generateKey" => {
-                core.generate_key(true).unwrap();
+                rt::block_on(core.generate_key(true)).unwrap();
                 let key = core.private_key(false).unwrap();
                 self.keys
                     .insert(int(&state["st"]["cfgKey"]), key.public_point());
             }
-            "pairBegin" => self.pairing = core.prepare_pairing().ok().and_then(Result::ok),
+            "pairBegin" => {
+                self.pairing = rt::block_on(core.prepare_pairing())
+                    .ok()
+                    .and_then(Result::ok);
+            }
             "pairEnd" => {
                 let pairing = self.pairing.take().expect("pairing prepared");
-                if core.enroll(&pairing).is_ok_and(|outcome| outcome.ok) {
-                    core.finish_pairing(&pairing).unwrap();
-                    let _ = core.start_phone_key();
+                if rt::block_on(core.enroll(&pairing)).is_ok_and(|outcome| outcome.ok) {
+                    rt::block_on(core.finish_pairing(&pairing)).unwrap();
+                    let _ = rt::block_on(core.start_phone_key());
                 }
             }
             "runCommand" => {
-                let _ = core.run("honk", &[]);
+                let _ = rt::block_on(core.run("honk", &[]));
             }
             "finish" => {
-                core.stop_phone_key();
-                core.reap_session();
+                rt::block_on(core.stop_phone_key());
+                rt::block_on(core.reap_session());
             }
             "sessionFailsNoticed" => {
                 let vin = before["st"]["slot"]["vin"].as_str().unwrap();
@@ -338,7 +348,7 @@ fn replay(path: &Path) {
         let action = state["mbt::actionTaken"].as_str().unwrap();
         replay.apply(action, before, state);
         done.push(action);
-        // The controller runs on its own thread: give it time to settle.
+        // The controller runs as its own task: give it time to settle.
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut differences = replay.differences(state);
         while !differences.is_empty() && Instant::now() < deadline {
@@ -351,13 +361,10 @@ fn replay(path: &Path) {
             step + 1,
         );
     }
-    replay.core.stop_phone_key();
+    rt::block_on(replay.core.stop_phone_key());
 }
 
-#[cfg_attr(
-    miri,
-    ignore = "async-io timers need timerfd, which Miri cannot emulate"
-)]
+#[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
 #[test]
 fn code_follows_the_lifecycle_model() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("model/traces");

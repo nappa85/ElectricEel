@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use futures_lite::future::block_on;
-use futures_lite::StreamExt;
+use rt::block_on;
+use tokio_stream::StreamExt;
 use zbus::{ObjectPath, Variant};
 
 use crate::dbus::PrivateBus;
+use crate::rt;
 
 use super::bus::{Bus, ADAPTER, DEVICE, GATT_CHARACTERISTIC, GATT_SERVICE};
 
@@ -30,7 +31,7 @@ pub(super) enum Answer {
     Error(&'static str),
 }
 
-#[allow(clippy::struct_excessive_bools)]
+#[expect(clippy::struct_excessive_bools)]
 pub(super) struct State {
     pub(super) powered: bool,
     /// Why turning the adapter on is refused.
@@ -115,10 +116,12 @@ impl FakeBluez {
         }));
         let server = connection.clone();
         let shared = Arc::clone(&state);
+        // Made before `start` returns: a stream gets only the messages that
+        // arrive after it exists, and a call it misses is never answered.
+        let mut stream = zbus::MessageStream::from(&server);
         // Ends with the daemon, which closes the connection.
         thread::spawn(move || {
             block_on(async {
-                let mut stream = zbus::MessageStream::from(&server);
                 while let Some(Ok(message)) = stream.next().await {
                     if message.message_type() == zbus::message::Type::MethodCall {
                         answer(&server, &shared, message).await;

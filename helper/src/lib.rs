@@ -1,14 +1,15 @@
 //! In-process control core for harbour-electric-eel (see `docs/architecture.md`).
 //!
 //! Built as a staticlib linked into the app. With `app-entry` it provides the
-//! Rust application entrypoint: Rust owns the runtime and its threads, while
-//! Qt only submits actions and renders notifications through the small C ABI
-//! in `ffi.rs`. The rlib form exists for the crate's own tests.
+//! Rust application entrypoint: Rust owns the async runtime and all its tasks,
+//! while Qt only submits actions and renders notifications through the small
+//! C ABI in `ffi.rs`. The rlib form exists for the crate's own tests.
 
 // Without `app-entry` nothing in the crate constructs the core (only tests
 // and the C ABI exist), so most items have no non-test caller there.
 #![cfg_attr(not(feature = "app-entry"), allow(dead_code))]
 
+mod backoff;
 mod ble;
 mod clock;
 pub mod commands;
@@ -25,6 +26,7 @@ mod lifecycle;
 mod phone_key;
 mod protocol_client;
 mod protocol_commands;
+mod rt;
 pub mod share;
 mod sync;
 pub mod tesla_ble;

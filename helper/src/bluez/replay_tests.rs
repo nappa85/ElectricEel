@@ -29,6 +29,7 @@ use crate::clock::Clock;
 use crate::ids::Vin;
 use crate::keys::PrivateKey;
 use crate::protocol_client::{Deadline, ProtocolClient};
+use crate::rt;
 use crate::tesla_ble::fake::{self as library, Planned};
 
 /// The fake library's session; used by no other test.
@@ -184,14 +185,15 @@ impl Replay {
         let vin: Vin = VIN.parse().unwrap();
         client.set_vehicle_address(Some(vin), Some(ADDRESS.parse().unwrap()));
         library::script(VIN, library::Script::default());
-        client
-            .start_presence(
-                vin,
-                &PrivateKey::generate(),
-                CONNECT_TIMEOUT,
-                COMMAND_TIMEOUT,
-            )
-            .unwrap();
+        rt::block_on(client.start_presence(
+            vin,
+            &PrivateKey::generate(),
+            crate::protocol_client::Timeouts {
+                connect: CONNECT_TIMEOUT,
+                command: COMMAND_TIMEOUT,
+            },
+        ))
+        .unwrap();
         Self { fake, client }
     }
 
@@ -335,7 +337,7 @@ impl Replay {
     }
 
     /// Waits for the code to settle where the model did. The code reacts on
-    /// its own threads: it must reach the model's state and stay there.
+    /// its own tasks: it must reach the model's state and stay there.
     fn settle(&self, model: &Value) -> Vec<(&'static str, String, String)> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

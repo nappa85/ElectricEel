@@ -8,25 +8,14 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::config::{Config, VinState};
-use crate::core::Core;
+use crate::config::VinState;
+use crate::core::testing::fake_core;
 use crate::cover_action::CoverAction;
 use crate::error::HelperError;
 use crate::protocol_client::ProtocolClient;
+use crate::rt;
 use crate::share::{parse_shared_text, Destination};
 use crate::tesla_ble::fake;
-
-/// A core backed by the production `ProtocolClient` over the fake library.
-fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
-    let cfg = Config {
-        vin: Some(crate::ids::vin(vin)),
-        vin_state: state,
-        ..Config::default()
-    };
-    cfg.save(&dir.join("config.json")).unwrap();
-    crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
-    Core::new(dir, Some(ProtocolClient::with_library(fake::library()))).unwrap()
-}
 
 // BUG (core.rs `set_config_with_cover_actions`, ~line 1009): every Settings
 // save stops phone-key presence, invalidates the protocol session (tearing
@@ -37,27 +26,24 @@ fn fake_core(dir: &Path, vin: &str, state: VinState) -> Core {
 // child" rationale in the comment only applied to the removed subprocess.
 // Desired: only VIN or timeout changes retire the session; cosmetic or
 // identical saves keep the running presence session (same generation).
-#[cfg_attr(
-    miri,
-    ignore = "async-io timers need timerfd, which Miri cannot emulate"
-)]
+#[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
 #[test]
 fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
     let dir = tempfile::tempdir().unwrap();
     let vin = "5YJ3E1EA0PF300001";
     let core = fake_core(dir.path(), vin, VinState::Paired);
-    core.start_phone_key().unwrap();
+    rt::test_block_on(core.start_phone_key()).unwrap();
     assert!(core.phone_key_enabled());
     let generation = core.session_generation();
 
-    core.set_config_with_cover_actions(
+    rt::test_block_on(core.set_config_with_cover_actions(
         vin,
         "model3",
         "harbour-electric-eel",
         20,
         5,
         Some((Some(CoverAction::Lock), Some(CoverAction::Unlock))),
-    )
+    ))
     .unwrap();
 
     assert_eq!(
@@ -65,7 +51,7 @@ fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
         generation,
         "a cover/model-only save must not tear down the phone-key session"
     );
-    core.stop_phone_key();
+    rt::test_block_on(core.stop_phone_key());
 }
 
 // BUG (protocol_client.rs `controller`/`maintenance`, tesla_ble.rs callback
@@ -79,10 +65,7 @@ fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
 // replayed to the controller when presence later starts on the same session.
 // Desired: observations are drained/discarded while presence is off, so an
 // idle session stays healthy no matter how many link drops it has seen.
-#[cfg_attr(
-    miri,
-    ignore = "async-io timers need timerfd, which Miri cannot emulate"
-)]
+#[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
 #[test]
 fn idle_session_survives_link_drops_while_phone_key_is_off() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,16 +74,17 @@ fn idle_session_survives_link_drops_while_phone_key_is_off() {
     let key = crate::keys::write_legacy_files(&private, &dir.path().join("public_key.pem"));
     let client = ProtocolClient::with_library(fake::library());
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
-    let outcome = client
-        .run(
-            crate::commands::Command::Honk,
-            honk,
-            crate::ids::vin(vin),
-            &key,
-            20,
-            5,
-        )
-        .unwrap();
+    let outcome = rt::test_block_on(client.run(
+        crate::commands::Command::Honk,
+        honk,
+        crate::ids::vin(vin),
+        &key,
+        crate::protocol_client::Timeouts {
+            connect: 20,
+            command: 5,
+        },
+    ))
+    .unwrap();
     assert!(outcome.ok, "fake library command must succeed");
     assert!(client.is_alive());
 
@@ -134,7 +118,7 @@ fn idle_session_survives_link_drops_while_phone_key_is_off() {
 fn typed_argument_errors_are_reported_as_invalid_arguments() {
     let dir = tempfile::tempdir().unwrap();
     let core = fake_core(dir.path(), "5YJ3E1EA0PF300003", VinState::Unpaired);
-    let result = core.run("seat-heater", &["bogus-seat".into(), "high".into()]);
+    let result = rt::test_block_on(core.run("seat-heater", &["bogus-seat".into(), "high".into()]));
     assert!(
         matches!(result, Err(HelperError::InvalidArgument(_))),
         "bad enum argument misreported as {result:?}"
@@ -148,15 +132,12 @@ fn typed_argument_errors_are_reported_as_invalid_arguments() {
 // trimming, so a value the gatekeeper approved fails afterwards (and, per the
 // previous finding, as "session unavailable").
 // Desired: anything `Core::run` validates is executed; "21 C" means 21 °C.
-#[cfg_attr(
-    miri,
-    ignore = "async-io timers need timerfd, which Miri cannot emulate"
-)]
+#[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
 #[test]
 fn temperature_accepted_by_validator_is_accepted_by_typed_parser() {
     let dir = tempfile::tempdir().unwrap();
     let core = fake_core(dir.path(), "5YJ3E1EA0PF300004", VinState::Unpaired);
-    let result = core.run("climate-set-temp", &["21 C".into()]);
+    let result = rt::test_block_on(core.run("climate-set-temp", &["21 C".into()]));
     assert!(
         result.as_ref().is_ok_and(|outcome| outcome.ok),
         "validated temperature was rejected later: {result:?}"
@@ -261,10 +242,7 @@ fn address_destinations_never_contain_control_characters() {
 // the whole teardown (forever if Go's teardown is stuck).
 // Desired: teardown happens after the session leaves its slot; `cancel()`
 // returns promptly.
-#[cfg_attr(
-    miri,
-    ignore = "async-io timers need timerfd, which Miri cannot emulate"
-)]
+#[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
 #[test]
 fn cancel_does_not_wait_for_a_session_teardown() {
     use std::time::Instant;
@@ -282,21 +260,22 @@ fn cancel_does_not_wait_for_a_session_teardown() {
     let client = std::sync::Arc::new(ProtocolClient::with_library(fake::library()));
     let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
     assert!(
-        client
-            .run(
-                crate::commands::Command::Honk,
-                honk,
-                crate::ids::vin(vin),
-                &key,
-                20,
-                5,
-            )
-            .unwrap()
-            .ok
+        rt::test_block_on(client.run(
+            crate::commands::Command::Honk,
+            honk,
+            crate::ids::vin(vin),
+            &key,
+            crate::protocol_client::Timeouts {
+                connect: 20,
+                command: 5
+            }
+        ))
+        .unwrap()
+        .ok
     );
     let teardown = std::thread::spawn({
         let client = std::sync::Arc::clone(&client);
-        move || client.invalidate()
+        move || rt::test_block_on(client.invalidate())
     });
     std::thread::sleep(Duration::from_millis(300));
     let start = Instant::now();

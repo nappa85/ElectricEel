@@ -15,10 +15,10 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]:-..}")/.." && pwd)"
 # Pinned: the --check gate compares byte-for-byte, so a different
-# lupdate/lrelease release could change the generated catalogs. 6.12.0
+# lupdate/lrelease release could change the generated catalogs. 6.12.1
 # reproduces the committed app/translations. Bump deliberately, rerun this
 # script and commit the regenerated catalogs in the same change.
-pyside_requirement="PySide6-Essentials==6.12.0"
+pyside_requirement="PySide6-Essentials==6.12.1"
 pyside_version="${pyside_requirement#*==}"
 tools_dir="${XDG_CACHE_HOME:-$HOME/.cache}/qt-tools/pyside6-essentials-$pyside_version"
 lupdate="$tools_dir/PySide6/lupdate"

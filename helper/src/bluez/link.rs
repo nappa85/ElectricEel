@@ -5,23 +5,25 @@
 //! One task per link owns it, so whatever ends the link ends in one place.
 use std::collections::VecDeque;
 use std::future::Future;
-use std::pin::{pin, Pin};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::task::Poll;
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use zbus::Variant;
 
-use super::bus::{as_bool, Bus, Signal, DEVICE, GATT_CHARACTERISTIC};
+use super::bus::{as_bool, Bus, Signal, Signals, DEVICE, GATT_CHARACTERISTIC};
 use super::connect::{self, Established, ATT_HEADER, MIN_MTU};
-use super::context::{Context, Token};
+use super::context::Context;
 use super::error::Error;
 use super::log;
 use super::watcher::Resumer;
 use crate::framing::{frame, Reassembly};
-use crate::tesla_ble::{self, LinkEvent, Observation, ObservationKind, SendResult, Status};
+use crate::rt;
+use crate::tesla_ble::{
+    self, LinkEvent, LinkEvents, Observation, ObservationKind, SendResult, Status,
+};
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 /// The write block every car accepts.
 const MIN_BLOCK: usize = MIN_MTU - ATT_HEADER;
@@ -104,10 +106,9 @@ pub(crate) struct Link {
     id: u64,
     protocol: Arc<dyn Protocol>,
     up: Arc<AtomicBool>,
-    /// Closed to end the link.
-    close: async_channel::Sender<()>,
-    ended: async_channel::Receiver<()>,
-    thread: Option<JoinHandle<()>>,
+    /// Dropping it (with the link, or in [`Link::close`]) ends the link.
+    close: DropGuard,
+    task: tokio::task::JoinHandle<()>,
 }
 
 /// Why a link ended.
@@ -127,42 +128,57 @@ impl Link {
         bus: Arc<Bus>,
         established: Established,
         protocol: Arc<dyn Protocol>,
-        requests: async_channel::Receiver<LinkEvent>,
+        requests: LinkEvents,
         watcher: Resumer,
-        stop: Token,
-    ) -> Result<Self, Error> {
+        stop: CancellationToken,
+    ) -> Self {
         let up = Arc::new(AtomicBool::new(true));
-        let (close, closed) = async_channel::bounded(1);
-        let (finished, ended) = async_channel::bounded(1);
+        let close = CancellationToken::new();
+        let Established {
+            device,
+            to_vehicle,
+            from_vehicle,
+            signals,
+            block,
+        } = established;
+        let guard = Ended {
+            id,
+            up: Arc::clone(&up),
+            protocol: Arc::clone(&protocol),
+            bus: Arc::clone(&bus),
+            device: device.clone(),
+            from_vehicle: from_vehicle.clone(),
+            watcher,
+        };
+        let checking = next_check(&bus, &device);
         let task = Task {
             id,
             bus,
-            block: established.block,
-            established,
+            device,
+            to_vehicle,
+            from_vehicle,
+            block,
             protocol: Arc::clone(&protocol),
             up: Arc::clone(&up),
-            checking: None,
+            checking,
             writing: None,
             waiting: VecDeque::new(),
             reassembly: Reassembly::default(),
             unseen: 0,
         };
-        let thread = thread::Builder::new()
-            .name("ble-link".into())
-            .spawn(move || {
-                futures_lite::future::block_on(task.run(closed, stop, requests));
-                watcher.resume();
-                drop(finished);
-            })
-            .map_err(|error| Error::Other(format!("bluez: link thread: {error}")))?;
-        Ok(Self {
+        let closed = close.clone();
+        let task = rt::spawn(async move {
+            let end = task.run(closed, stop, signals, requests).await;
+            guard.end(end).await;
+            guard.watcher.resume();
+        });
+        Self {
             id,
             protocol,
             up,
-            close,
-            ended,
-            thread: Some(thread),
-        })
+            close: close.drop_guard(),
+            task,
+        }
     }
 
     /// Whether a new operation can use the link.
@@ -178,32 +194,87 @@ impl Link {
 
     /// Whether the link's task is done with it, apart from cleaning up.
     pub(crate) fn is_ending(&self) -> bool {
-        !self.up.load(Ordering::SeqCst)
+        !self.up.load(Ordering::SeqCst) || self.task.is_finished()
     }
 
     /// Ends the link and waits until it is cleaned up.
     pub(crate) async fn close(self) {
-        self.close.close();
-        let _ = self.ended.recv().await;
+        let Self { close, task, .. } = self;
+        drop(close);
+        let _ = task.await;
     }
 }
 
-impl Drop for Link {
-    fn drop(&mut self) {
-        self.close.close();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+/// What ends the link once its task is over, however it ended: the one
+/// place a link ends. The watcher may then look for the car again.
+struct Ended {
+    id: u64,
+    up: Arc<AtomicBool>,
+    protocol: Arc<dyn Protocol>,
+    bus: Arc<Bus>,
+    device: String,
+    from_vehicle: String,
+    watcher: Resumer,
+}
+
+impl Ended {
+    /// Ends the link, waited for: a disconnect still pending could drop the
+    /// next link to the car. Tells the Go library, then disconnects the car
+    /// unless it is gone already, and removes the link's match rules.
+    async fn end(&self, end: End) {
+        // Cleared first, as when the task ends it itself. `close` returns
+        // only after it.
+        self.up.store(false, Ordering::SeqCst);
+        // Unanswered sends end with the link: the Go library treats the one
+        // in flight as possibly received.
+        self.protocol.down(self.id);
+        if end != End::Released {
+            self.protocol.report(Observation {
+                kind: ObservationKind::Disconnected,
+                status: Status::NotConnected,
+                error: "GATT link dropped".into(),
+                ..Observation::default()
+            });
         }
+        let (bus, device, from_vehicle) = (&self.bus, &self.device, &self.from_vehicle);
+        if end != End::Dropped {
+            // Its own time limit: the disconnect must follow in any case.
+            let context = Context::timeout(Duration::from_secs(2));
+            let _ = bus
+                .call(
+                    &context,
+                    from_vehicle,
+                    GATT_CHARACTERISTIC,
+                    "StopNotify",
+                    &(),
+                )
+                .await;
+            connect::abort(bus, device).await;
+        }
+        connect::remove_rules(bus, &connect::link_rules(device, from_vehicle)).await;
     }
 }
 
 type Checking = Pin<Box<dyn Future<Output = Result<bool, Error>> + Send>>;
+
+/// The link's next check, `CHECK` from now: whether `BlueZ` still has the
+/// car connected.
+fn next_check(bus: &Arc<Bus>, device: &str) -> Checking {
+    let connected = bus.connected_within(device, Duration::from_millis(400));
+    Box::pin(async move {
+        tokio::time::sleep(CHECK).await;
+        connected.await
+    })
+}
 type Writing = Pin<Box<dyn Future<Output = (SendResult, usize)> + Send>>;
 
 struct Task {
     id: u64,
     bus: Arc<Bus>,
-    established: Established,
+    device: String,
+    /// The characteristic we write to, and the one the car notifies on.
+    to_vehicle: String,
+    from_vehicle: String,
     block: usize,
     protocol: Arc<dyn Protocol>,
     up: Arc<AtomicBool>,
@@ -211,9 +282,9 @@ struct Task {
     writing: Option<(u64, Writing)>,
     waiting: VecDeque<(u64, Vec<u8>)>,
     reassembly: Reassembly,
-    /// The check in progress. Not awaited in place: an answer can take long,
-    /// and the link must still end at once.
-    checking: Option<Checking>,
+    /// The next check: a wait, then a question to `BlueZ`. Not awaited in
+    /// place: an answer can take long, and the link must still end at once.
+    checking: Checking,
     /// Checks in a row that found the link down.
     unseen: u32,
 }
@@ -223,24 +294,21 @@ enum Event {
     Signal(Option<Signal>),
     Request(Option<LinkEvent>),
     Written(u64, SendResult, usize),
-    Check,
     Checked(Result<bool, Error>),
 }
 
 impl Task {
     async fn run(
         mut self,
-        close: async_channel::Receiver<()>,
-        stop: Token,
-        requests: async_channel::Receiver<LinkEvent>,
-    ) {
-        let signals = self.established.subscription.signals.clone();
-        let mut check = async_io::Timer::after(CHECK);
+        close: CancellationToken,
+        stop: CancellationToken,
+        mut signals: Signals,
+        requests: LinkEvents,
+    ) -> End {
+        // The previous link has let go of them by now: it ended first.
+        let mut requests = requests.lock_owned().await;
         let end = loop {
-            let end = match self
-                .next(&close, &stop, &signals, &requests, &mut check)
-                .await
-            {
+            let end = match self.next(&close, &stop, &mut signals, &mut requests).await {
                 Event::Close | Event::Request(None) => Some(End::Released),
                 Event::Signal(None) => Some(End::Dropped),
                 Event::Signal(Some(signal)) => self.signal(signal),
@@ -251,13 +319,8 @@ impl Task {
                     self.protocol.sent(self.id, send, &result);
                     matches!(result, SendResult::Uncertain(_)).then_some(End::Unusable)
                 }
-                Event::Check => {
-                    check = async_io::Timer::never();
-                    self.checking = Some(self.check());
-                    None
-                }
                 Event::Checked(connected) => {
-                    check = async_io::Timer::after(CHECK);
+                    self.checking = next_check(&self.bus, &self.device);
                     self.checked(&connected)
                 }
             };
@@ -266,50 +329,36 @@ impl Task {
             }
             self.write_next();
         };
-        self.end(end).await;
+        // Ended from here on; [`Ended::end`] cleans up.
+        self.up.store(false, Ordering::SeqCst);
+        end
     }
 
     async fn next(
         &mut self,
-        close: &async_channel::Receiver<()>,
-        stop: &Token,
-        signals: &async_channel::Receiver<Signal>,
-        requests: &async_channel::Receiver<LinkEvent>,
-        check: &mut async_io::Timer,
+        close: &CancellationToken,
+        stop: &CancellationToken,
+        signals: &mut Signals,
+        requests: &mut tokio::sync::mpsc::UnboundedReceiver<LinkEvent>,
     ) -> Event {
-        let mut stop = pin!(stop.cancelled());
-        let mut close = pin!(close.recv());
-        let mut signal = pin!(signals.recv());
-        let mut request = pin!(requests.recv());
-        std::future::poll_fn(|cx| {
-            if stop.as_mut().poll(cx).is_ready() {
-                return Poll::Ready(Event::Close);
+        let written = self.writing.as_mut().map(|(send, writing)| {
+            let send = *send;
+            async move {
+                let (result, block) = writing.await;
+                Event::Written(send, result, block)
             }
-            if let Poll::Ready(signal) = signal.as_mut().poll(cx) {
-                return Poll::Ready(Event::Signal(signal.ok()));
-            }
-            if let Some((send, writing)) = &mut self.writing {
-                if let Poll::Ready((result, block)) = writing.as_mut().poll(cx) {
-                    return Poll::Ready(Event::Written(*send, result, block));
-                }
-            }
-            if let Poll::Ready(request) = request.as_mut().poll(cx) {
-                return Poll::Ready(Event::Request(request.ok()));
-            }
-            // After the requests: one may say that the link is unusable, which
-            // has to be reported.
-            if close.as_mut().poll(cx).is_ready() {
-                return Poll::Ready(Event::Close);
-            }
-            if let Some(checking) = &mut self.checking {
-                if let Poll::Ready(connected) = checking.as_mut().poll(cx) {
-                    self.checking = None;
-                    return Poll::Ready(Event::Checked(connected));
-                }
-            }
-            Pin::new(&mut *check).poll(cx).map(|_| Event::Check)
-        })
-        .await
+        });
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => Event::Close,
+            signal = signals.recv() => Event::Signal(signal),
+            event = rt::if_some(written) => event,
+            request = requests.recv() => Event::Request(request),
+            // After the requests: one may say that the link is unusable,
+            // which has to be reported.
+            () = close.cancelled() => Event::Close,
+            connected = self.checking.as_mut() => Event::Checked(connected),
+        }
     }
 
     fn signal(&mut self, signal: Signal) -> Option<End> {
@@ -321,10 +370,10 @@ impl Task {
         else {
             return None;
         };
-        if path == self.established.device && interface == DEVICE {
+        if path == self.device && interface == DEVICE {
             return (as_bool(&properties, "Connected") == Some(false)).then_some(End::Dropped);
         }
-        if path == self.established.from_vehicle && interface == GATT_CHARACTERISTIC {
+        if path == self.from_vehicle && interface == GATT_CHARACTERISTIC {
             let value = properties.remove("Value")?;
             let block = Vec::<u8>::try_from(value).ok()?;
             for message in self.reassembly.push(&block, Instant::now()) {
@@ -357,21 +406,12 @@ impl Task {
         if let Some((send, message)) = self.waiting.pop_front() {
             let write = write(
                 Arc::clone(&self.bus),
-                self.established.to_vehicle.clone(),
+                self.to_vehicle.clone(),
                 message,
                 self.block,
             );
             self.writing = Some((send, Box::pin(write)));
         }
-    }
-
-    fn check(&self) -> Checking {
-        let bus = Arc::clone(&self.bus);
-        let device = self.established.device.clone();
-        Box::pin(async move {
-            let context = Context::timeout(Duration::from_millis(400));
-            bus.connected(&context, &device).await
-        })
     }
 
     fn checked(&mut self, connected: &Result<bool, Error>) -> Option<End> {
@@ -384,41 +424,5 @@ impl Task {
             log!("link: BlueZ reports disconnected");
             End::Dropped
         })
-    }
-
-    async fn end(self, end: End) {
-        self.up.store(false, Ordering::SeqCst);
-        // Unanswered sends end with the link: the Go library treats the one
-        // in flight as possibly received.
-        self.protocol.down(self.id);
-        if end != End::Released {
-            self.protocol.report(Observation {
-                kind: ObservationKind::Disconnected,
-                status: Status::NotConnected,
-                error: "GATT link dropped".into(),
-                ..Observation::default()
-            });
-        }
-        let Established {
-            device,
-            from_vehicle,
-            ..
-        } = &self.established;
-        if end != End::Dropped {
-            // Its own time limit: the disconnect must follow in any case.
-            let context = Context::timeout(Duration::from_secs(2));
-            let _ = self
-                .bus
-                .call(
-                    &context,
-                    from_vehicle,
-                    GATT_CHARACTERISTIC,
-                    "StopNotify",
-                    &(),
-                )
-                .await;
-            connect::abort(&self.bus, device).await;
-        }
-        connect::remove_rules(&self.bus, &connect::link_rules(device, from_vehicle)).await;
     }
 }

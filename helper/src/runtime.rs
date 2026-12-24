@@ -1,18 +1,21 @@
 //! Autonomous application runtime: commands, presence/retries, UI notifications
-//! and delayed status refreshes all run on Rust threads, without Qt timers.
+//! and delayed status refreshes all run in Rust, as tasks on the async runtime
+//! (`rt`), without Qt timers.
 use std::ffi::{c_void, CString};
 use std::os::raw::c_char;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
+use tokio::sync::{mpsc, Notify};
+use tokio_util::sync::CancellationToken;
 
 use crate::core::Core;
 use crate::cpukeepalive::CpuKeepAlive;
 use crate::notification::{Notification, PhoneKeyLink};
 use crate::phone_key::PresenceEvent;
+use crate::rt;
 use crate::sync::lock;
 use crate::unlock::UnlockWatch;
 
@@ -29,26 +32,70 @@ struct ObserverState {
     in_flight: usize,
 }
 
+/// Where answers and state go: the UI ([`Notifications`], from the control
+/// loop) or the control loop ([`Relay`], from the executor).
+trait Outbox: Send + Sync {
+    fn send(&self, value: &Notification);
+    /// Shows the saved configuration.
+    fn config_changed(&self, core: &Core);
+}
+
+/// The UI's: delivers to the observer Qt attached.
 #[derive(Default)]
 struct Notifications {
     observer: Mutex<ObserverState>,
     idle: Condvar,
-    relay: Option<async_channel::Sender<Completion>>,
+}
+
+/// The executor's: what it sends goes to the control loop. Not bounded, so
+/// sending never waits: the one serial executor produces little, and the
+/// control loop takes it at once.
+struct Relay {
+    sender: mpsc::UnboundedSender<Completion>,
+}
+
+impl Relay {
+    fn new(sender: mpsc::UnboundedSender<Completion>) -> Self {
+        Self { sender }
+    }
+
+    fn relay(&self, completion: Completion) {
+        let _ = self.sender.send(completion);
+    }
+}
+
+impl Outbox for Relay {
+    fn send(&self, value: &Notification) {
+        self.relay(Completion::Notification(value.clone()));
+    }
+
+    /// See [`Completion::ConfigChanged`].
+    fn config_changed(&self, _core: &Core) {
+        self.relay(Completion::ConfigChanged);
+    }
+}
+
+impl Outbox for Notifications {
+    fn send(&self, value: &Notification) {
+        Notifications::send(self, value);
+    }
+
+    fn config_changed(&self, core: &Core) {
+        self.send(&config_loaded(core));
+    }
 }
 
 enum Completion {
     Notification(Notification),
     RefreshAt(Instant),
+    /// The configuration changed: the control loop reads it when it gets
+    /// here. A copy taken by the executor could be older than a switch the
+    /// control loop saved and showed meanwhile.
+    ConfigChanged,
 }
 
 impl Notifications {
     fn send(&self, value: &Notification) {
-        if let Some(relay) = &self.relay {
-            // One serial executor produces completions; the control loop
-            // consumes this bounded channel independently of BLE admission.
-            let _ = relay.send_blocking(Completion::Notification(value.clone()));
-            return;
-        }
         // Clone the observer under the lock, then invoke the callback with
         // no lock held: the callback must never re-enter us (detach during
         // delivery would deadlock on the same mutex).
@@ -91,9 +138,21 @@ impl Notifications {
     }
 }
 
+/// A request from the UI, as the Qt client sends it (`{"op": …}`): one the
+/// serial executor serves, or one the control loop does. Each queue takes
+/// its own type, so a request can only go where it is served.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Request {
+    Executor(ExecutorRequest),
+    Control(ControlRequest),
+}
+
+/// What the serial executor serves, one at a time: radio work, and what
+/// must not overlap it.
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-pub(crate) enum Request {
+pub(crate) enum ExecutorRequest {
     Run {
         request_id: String,
         cmd: String,
@@ -114,14 +173,26 @@ pub(crate) enum Request {
         cover_left_action: Option<crate::cover_action::CoverAction>,
         cover_right_action: Option<crate::cover_action::CoverAction>,
     },
+    ShareDestination {
+        request_id: String,
+        text: String,
+    },
+}
+
+/// What the control loop serves at once.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum ControlRequest {
     /// Applies the status-notification settings on their own (Settings
-    /// switches take effect immediately, without the page's Save).
+    /// switches take effect without the page's Save), at once: saving them
+    /// never waits for the executor or the lifecycle gate.
     SetNotification {
         enabled: bool,
         actions: Vec<crate::cover_action::CoverAction>,
     },
     /// Sets whether the phone may sleep while the car is away (honoured
-    /// only with bluetoothd's `ConnectDevice`). Takes effect immediately.
+    /// only with bluetoothd's `ConnectDevice`). Applied like
+    /// [`ControlRequest::SetNotification`].
     SetPhoneMaySleep {
         enabled: bool,
     },
@@ -130,10 +201,6 @@ pub(crate) enum Request {
         documents_dir: String,
     },
     PreviewDestination {
-        request_id: String,
-        text: String,
-    },
-    ShareDestination {
         request_id: String,
         text: String,
     },
@@ -160,24 +227,15 @@ pub(crate) enum AppState {
     Unknown,
 }
 
-/// Messages for the serial BLE executor. `Wake` asks it to re-evaluate
-/// lifecycle state (resume, presence stopped, shutdown) without a request.
-enum BleMessage {
-    Request(Request),
-    Wake,
-}
-
-/// Longest BLE-executor sleep; every lifecycle change also wakes it.
-const BLE_IDLE_WAIT: Duration = Duration::from_secs(30);
-
 pub struct Runtime {
-    requests: async_channel::Sender<Request>,
-    ble_requests: mpsc::SyncSender<BleMessage>,
-    ble_worker: Option<JoinHandle<()>>,
-    shutdown: Arc<AtomicBool>,
+    requests: mpsc::Sender<ControlRequest>,
+    ble_requests: mpsc::Sender<ExecutorRequest>,
+    ble_worker: tokio::task::JoinHandle<()>,
+    /// Ends the control loop at once, and the executor at its next check.
+    shutdown: CancellationToken,
     core: Arc<Core>,
     notifications: Arc<Notifications>,
-    worker: Option<JoinHandle<()>>,
+    worker: tokio::task::JoinHandle<()>,
     keepalive: Option<CpuKeepAlive>,
     /// Asks for a locked key after the phone unlock.
     unlock: Option<UnlockWatch>,
@@ -193,104 +251,75 @@ impl Runtime {
         let keepalive = enable_lease.then(|| CpuKeepAlive::new(Arc::clone(&core)));
         let notifications = Arc::new(Notifications::default());
         let sink = Arc::clone(&notifications);
-        let (requests, receiver) = async_channel::bounded(64);
-        let (ble_requests, ble_receiver) = mpsc::sync_channel(64);
-        let (completed, completions) = async_channel::bounded(64);
-        let shutdown = Arc::new(AtomicBool::new(false));
-        let resume = Arc::new(AtomicBool::new(false));
-        let stopped = Arc::new(AtomicU64::new(0));
-        let ask_key = Arc::new(AtomicBool::new(false));
+        let (requests, receiver) = mpsc::channel(64);
+        let (ble_requests, ble_receiver) = mpsc::channel(64);
+        let (completed, completions) = mpsc::unbounded_channel();
+        let shutdown = CancellationToken::new();
+        let lifecycle = Arc::new(Lifecycle {
+            resume: AtomicBool::new(false),
+            stopped: AtomicU64::new(0),
+            ask_key: AtomicBool::new(false),
+            wakeup: Notify::new(),
+        });
         // Started before the first unlock after a boot (autostart).
         let unlock = (enable_lease && core.key_locked()).then(|| {
-            let ask_key = Arc::clone(&ask_key);
-            let wake = ble_requests.clone();
+            let lifecycle = Arc::clone(&lifecycle);
             UnlockWatch::start(move || {
-                ask_key.store(true, Ordering::SeqCst);
-                // A full queue already guarantees the executor wakes up.
-                let _ = wake.try_send(BleMessage::Wake);
+                lifecycle.ask_key.store(true, Ordering::SeqCst);
+                lifecycle.wake();
             })
         });
+        // The serial executor runs the work that must not overlap (commands,
+        // pairing, key generation, the configuration changes that affect the
+        // phone key, presence restarts) one request at a time, for the app's
+        // whole life. The Settings switches and the car's address are saved
+        // from the control loop.
         let ble_worker = {
-            let core = Arc::clone(&core);
-            let shutdown = Arc::clone(&shutdown);
-            let resume = Arc::clone(&resume);
-            let stopped = Arc::clone(&stopped);
-            let ask_key = Arc::clone(&ask_key);
-            thread::spawn(move || {
-                run_ble(
-                    &core,
-                    &ble_receiver,
-                    &completed,
-                    &shutdown,
-                    &resume,
-                    &stopped,
-                    &ask_key,
-                );
+            let (core, shutdown, lifecycle) =
+                (Arc::clone(&core), shutdown.clone(), Arc::clone(&lifecycle));
+            let relay = Relay::new(completed);
+            rt::spawn(async move {
+                run_ble(&core, ble_receiver, &relay, &shutdown, &lifecycle).await;
             })
         };
         let worker = {
-            let core = Arc::clone(&core);
-            let shutdown = Arc::clone(&shutdown);
-            let resume = Arc::clone(&resume);
-            let stopped = Arc::clone(&stopped);
-            let lifecycle = Lifecycle {
-                resume,
-                stopped,
-                ask_key,
-                wake: ble_requests.clone(),
-            };
-            thread::spawn(move || {
-                async_io::block_on(run(
-                    &core,
-                    receiver,
-                    completions,
-                    &sink,
-                    &shutdown,
-                    &lifecycle,
-                ));
+            let (core, shutdown) = (Arc::clone(&core), shutdown.clone());
+            rt::spawn(async move {
+                run(&core, receiver, completions, &sink, &shutdown, &lifecycle).await;
             })
         };
         Self {
             requests,
             ble_requests,
-            ble_worker: Some(ble_worker),
+            ble_worker,
             shutdown,
             core,
             notifications,
-            worker: Some(worker),
+            worker,
             keepalive,
             unlock,
         }
     }
 
     pub(crate) fn submit(&self, json: &str) -> bool {
-        if self.shutdown.load(Ordering::SeqCst) {
+        if self.shutdown.is_cancelled() {
             return false;
         }
         serde_json::from_str(json).is_ok_and(|request| match request {
-            Request::Shutdown => {
+            Request::Control(ControlRequest::Shutdown) => {
                 self.begin_shutdown();
                 true
             }
-            Request::Run { .. }
-            | Request::Pair
-            | Request::GenerateKey { .. }
-            | Request::SetConfig { .. }
-            | Request::ShareDestination { .. } => self
-                .ble_requests
-                .try_send(BleMessage::Request(request))
-                .is_ok(),
-            _ => self.requests.try_send(request).is_ok(),
+            Request::Executor(request) => self.ble_requests.try_send(request).is_ok(),
+            Request::Control(request) => self.requests.try_send(request).is_ok(),
         })
     }
 
     /// Stops admission and cancels protocol work without blocking the caller.
     fn begin_shutdown(&self) {
-        self.shutdown.store(true, Ordering::SeqCst);
+        // Ends the executor's wait, and the control loop's.
+        self.shutdown.cancel();
         self.core.cancel_session();
-        self.requests.close();
-        // A full queue already guarantees the executor wakes up.
-        let _ = self.ble_requests.try_send(BleMessage::Wake);
     }
 
     /// # Safety
@@ -307,7 +336,7 @@ impl Runtime {
             // the UI spinners never stop. try_send first (never block the UI
             // thread on a full control queue); on Full, deliver "initialized"
             // directly. The next state change publishes phone-key state.
-            if self.requests.try_send(Request::Snapshot).is_err() {
+            if self.requests.try_send(ControlRequest::Snapshot).is_err() {
                 self.notifications
                     .send(&Notification::Initialized { ok: true });
             }
@@ -321,12 +350,9 @@ impl Drop for Runtime {
         self.notifications.observe(None);
         self.unlock.take();
         self.begin_shutdown();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
-        if let Some(worker) = self.ble_worker.take() {
-            let _ = worker.join();
-        }
+        // Dropped on the UI thread at exit.
+        let _ = rt::block_on(&mut self.worker);
+        let _ = rt::block_on(&mut self.ble_worker);
         // The worker stopped mode before this releases the lease and drops
         // the final core reference (which reaps Go).
         self.keepalive.take();
@@ -341,17 +367,34 @@ struct PhoneState {
     away: crate::phone_key::AwayDeadline,
 }
 
+impl Default for PhoneState {
+    /// Before the phone key is started.
+    fn default() -> Self {
+        Self {
+            active: false,
+            status: "Phone key inactive".into(),
+            link: PhoneKeyLink::Stopped,
+            generation: 0,
+            away: crate::phone_key::AwayDeadline::default(),
+        }
+    }
+}
+
 impl PhoneState {
-    fn publish(&self, sink: &Notifications) {
-        sink.send(&Notification::PhoneKeyState {
+    fn publish(&self, sink: &dyn Outbox) {
+        sink.send(&self.state());
+    }
+
+    fn state(&self) -> Notification {
+        Notification::PhoneKeyState {
             active: self.active,
             link: self.link,
             status: self.status.clone(),
             generation: self.generation,
-        });
+        }
     }
 
-    fn publish_due_away(&mut self, core: &Core, sink: &Notifications, now: Instant) {
+    fn publish_due_away(&mut self, core: &Core, sink: &dyn Outbox, now: Instant) {
         let vin = core.vin();
         if self.away.take_due(now, vin, core.session_generation()) {
             let kind = PresenceEvent::AwayConfirmed;
@@ -405,13 +448,13 @@ impl PhoneState {
         true
     }
 
-    fn start(&mut self, core: &Core, sink: &Notifications) {
-        let result = core.start_phone_key();
+    async fn start(&mut self, core: &Core, sink: &dyn Outbox) {
+        let result = core.start_phone_key().await;
         self.generation = core.session_generation();
         self.started(result, sink);
     }
 
-    fn started(&mut self, result: Result<(), crate::error::OperationError>, sink: &Notifications) {
+    fn started(&mut self, result: Result<(), crate::error::OperationError>, sink: &dyn Outbox) {
         match result {
             Ok(()) => {
                 self.active = true;
@@ -433,7 +476,7 @@ impl PhoneState {
 
     /// Publishes queued presence events. Returns whether a stop was recorded
     /// in `stopped`, i.e. whether the BLE executor must be woken.
-    fn poll(&mut self, core: &Core, sink: &Notifications, stopped: &AtomicU64) -> bool {
+    fn poll(&mut self, core: &Core, sink: &dyn Outbox, stopped: &AtomicU64) -> bool {
         let mut stop_seen = false;
         while let Some(event) = core.drain_phone_key_event() {
             if !crate::lifecycle::is_current(event.generation, core.session_generation()) {
@@ -531,16 +574,28 @@ impl PhoneState {
 
 /// State the control loop shares with the BLE executor.
 struct Lifecycle {
-    resume: Arc<AtomicBool>,
-    stopped: Arc<AtomicU64>,
-    ask_key: Arc<AtomicBool>,
-    wake: mpsc::SyncSender<BleMessage>,
+    /// The phone woke from suspend: the session is recycled.
+    resume: AtomicBool,
+    /// The generation of a presence that stopped, for maintenance.
+    stopped: AtomicU64,
+    /// The phone was unlocked: read a locked key storage again.
+    ask_key: AtomicBool,
+    /// Has the executor look at the flags above; one stored wake-up at most,
+    /// so none is lost and repeated ones merge, as the flags do.
+    wakeup: Notify,
 }
 
 impl Lifecycle {
     fn wake(&self) {
-        // A full queue already guarantees the executor wakes up.
-        let _ = self.wake.try_send(BleMessage::Wake);
+        self.wakeup.notify_one();
+    }
+}
+
+fn export_failed(error: String) -> Notification {
+    Notification::AutomagicExportFinished {
+        ok: false,
+        path: String::new(),
+        error,
     }
 }
 
@@ -553,8 +608,8 @@ fn with_error(status: &str, error: &str) -> String {
 }
 
 enum Wake {
-    Request(Result<Request, async_channel::RecvError>),
-    Completion(Result<Completion, async_channel::RecvError>),
+    Request(Option<ControlRequest>),
+    Completion(Option<Completion>),
     Timer,
     Presence,
     Export(Notification),
@@ -562,63 +617,40 @@ enum Wake {
 
 async fn wait_wake(
     core: &Core,
-    receiver: &async_channel::Receiver<Request>,
-    completions: &async_channel::Receiver<Completion>,
-    export: Option<&async_channel::Receiver<Notification>>,
-    deadline: Instant,
+    receiver: &mut mpsc::Receiver<ControlRequest>,
+    completions: &mut mpsc::UnboundedReceiver<Completion>,
+    export: Option<&mut tokio::task::JoinHandle<Notification>>,
+    deadline: Option<Instant>,
+    shutdown: &CancellationToken,
 ) -> Wake {
-    futures_lite::future::race(
-        futures_lite::future::race(async { Wake::Request(receiver.recv().await) }, async {
-            match export {
-                Some(finished) => Wake::Export(finished.recv().await.unwrap_or_else(|_| {
-                    Notification::AutomagicExportFinished {
-                        ok: false,
-                        path: String::new(),
-                        error: "Automagic export failed".into(),
-                    }
-                })),
-                None => std::future::pending().await,
-            }
-        }),
-        futures_lite::future::race(
-            async { Wake::Completion(completions.recv().await) },
-            futures_lite::future::race(
-                async {
-                    async_io::Timer::at(deadline).await;
-                    Wake::Timer
-                },
-                async {
-                    core.wait_phone_key_event().await;
-                    Wake::Presence
-                },
-            ),
-        ),
-    )
-    .await
+    tokio::select! {
+        biased;
+        () = shutdown.cancelled() => Wake::Request(None),
+        request = receiver.recv() => Wake::Request(request),
+        finished = rt::if_some(export) => Wake::Export(finished.unwrap_or_else(|_| {
+            export_failed("Automagic export failed".into())
+        })),
+        completion = completions.recv() => Wake::Completion(completion),
+        () = rt::sleep_until(deadline) => Wake::Timer,
+        () = core.wait_phone_key_event() => Wake::Presence,
+    }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 async fn run(
     core: &Core,
-    receiver: async_channel::Receiver<Request>,
-    completions: async_channel::Receiver<Completion>,
+    mut receiver: mpsc::Receiver<ControlRequest>,
+    mut completions: mpsc::UnboundedReceiver<Completion>,
     sink: &Notifications,
-    shutdown: &AtomicBool,
+    shutdown: &CancellationToken,
     lifecycle: &Lifecycle,
 ) {
-    let mut phone = PhoneState {
-        active: false,
-        status: "Phone key inactive".into(),
-        link: PhoneKeyLink::Stopped,
-        generation: 0,
-        away: crate::phone_key::AwayDeadline::default(),
-    };
-    let mut poll_at = Instant::now();
+    let mut phone = PhoneState::default();
     let mut refresh_at = None;
     let mut suspended = false;
-    let mut export: Option<async_channel::Receiver<Notification>> = None;
+    let mut export: Option<tokio::task::JoinHandle<Notification>> = None;
     loop {
-        if shutdown.load(Ordering::SeqCst) {
+        if shutdown.is_cancelled() {
             break;
         }
         // Drain already queued presence events before expiring a deadline, so
@@ -627,72 +659,69 @@ async fn run(
             lifecycle.wake();
         }
         let now = Instant::now();
-        if now >= poll_at {
-            poll_at = Instant::now() + Duration::from_secs(1);
-        }
         phone.publish_due_away(core, sink, now);
         if refresh_at.is_some_and(|deadline| now >= deadline) {
             refresh_at = None;
             sink.send(&Notification::StatusRefreshRequested);
         }
-        let deadline = refresh_at.map_or(poll_at, |refresh| poll_at.min(refresh));
-        let deadline = phone
-            .away
-            .deadline()
-            .map_or(deadline, |away| deadline.min(away));
-        let wake = wait_wake(core, &receiver, &completions, export.as_ref(), deadline).await;
-        if shutdown.load(Ordering::SeqCst) {
+        // Woken by what happens, not polled: presence events, requests and
+        // completions each wake it, so it sleeps until one of its own two
+        // deadlines, if any.
+        let deadline = [refresh_at, phone.away.deadline()]
+            .into_iter()
+            .flatten()
+            .min();
+        let wake = wait_wake(
+            core,
+            &mut receiver,
+            &mut completions,
+            export.as_mut(),
+            deadline,
+            shutdown,
+        )
+        .await;
+        if shutdown.is_cancelled() {
             break;
         }
         match wake {
-            Wake::Request(Ok(Request::Shutdown) | Err(_)) | Wake::Completion(Err(_)) => break,
-            Wake::Timer => (),
-            Wake::Presence => {
-                if phone.poll(core, sink, &lifecycle.stopped) {
-                    lifecycle.wake();
-                }
-            }
+            // The executor ends only on a shutdown: a panic ends the process.
+            Wake::Request(Some(ControlRequest::Shutdown) | None) | Wake::Completion(None) => break,
+            // Presence events are drained at the top of the loop.
+            Wake::Timer | Wake::Presence => (),
             Wake::Export(event) => {
                 export = None;
                 sink.send(&event);
             }
-            Wake::Request(Ok(Request::ExportAutomagic { documents_dir })) => {
+            Wake::Request(Some(ControlRequest::ExportAutomagic { documents_dir })) => {
                 if export.is_some() {
-                    sink.send(&Notification::AutomagicExportFinished {
-                        ok: false,
-                        path: String::new(),
-                        error: "An Automagic export is already in progress".into(),
-                    });
+                    sink.send(&export_failed(
+                        "An Automagic export is already in progress".into(),
+                    ));
                     continue;
                 }
                 // Filesystem I/O must not stall either the serial control loop
                 // or BLE maintenance. There is at most one export task.
-                let (finished, result) = async_channel::bounded(1);
-                export = Some(result);
-                thread::spawn(move || {
-                    let _ = finished.send_blocking(
-                        match crate::automagic::export(std::path::Path::new(&documents_dir)) {
-                            Ok(path) => Notification::AutomagicExportFinished {
-                                ok: true,
-                                path: path.to_string_lossy().into_owned(),
-                                error: String::new(),
-                            },
-                            Err(error) => Notification::AutomagicExportFinished {
-                                ok: false,
-                                path: String::new(),
-                                error: error.to_string(),
-                            },
+                export = Some(tokio::task::spawn_blocking(
+                    move || match crate::automagic::export(std::path::Path::new(&documents_dir)) {
+                        Ok(path) => Notification::AutomagicExportFinished {
+                            ok: true,
+                            path: path.to_string_lossy().into_owned(),
+                            error: String::new(),
                         },
-                    );
-                });
+                        Err(error) => export_failed(error.to_string()),
+                    },
+                ));
             }
-            Wake::Completion(Ok(Completion::RefreshAt(deadline))) => refresh_at = Some(deadline),
-            Wake::Completion(Ok(Completion::Notification(event))) => {
+            Wake::Completion(Some(Completion::RefreshAt(deadline))) => refresh_at = Some(deadline),
+            Wake::Completion(Some(Completion::ConfigChanged)) => {
+                sink.config_changed(core);
+            }
+            Wake::Completion(Some(Completion::Notification(event))) => {
                 if phone.accept_completion(core, &event) {
                     sink.send(&event);
                 }
             }
-            Wake::Request(Ok(Request::ApplicationState { state })) => {
+            Wake::Request(Some(ControlRequest::ApplicationState { state })) => {
                 crate::keylog::log("ui", &format!("applicationState={state}"));
                 if state == AppState::Suspended {
                     suspended = true;
@@ -706,58 +735,59 @@ async fn run(
                     lifecycle.wake();
                 }
             }
-            Wake::Request(Ok(Request::LogUi { message })) => crate::keylog::log("ui", &message),
-            Wake::Request(Ok(Request::Snapshot)) => {
+            Wake::Request(Some(ControlRequest::LogUi { message })) => {
+                crate::keylog::log("ui", &message);
+            }
+            Wake::Request(Some(ControlRequest::Snapshot)) => {
                 sink.send(&Notification::Initialized { ok: true });
                 phone.publish(sink);
             }
-            Wake::Request(Ok(request)) => {
-                dispatch(core, request, sink, &mut phone);
+            Wake::Request(Some(ControlRequest::SetNotification { enabled, actions })) => {
+                save_notification(core, enabled, &actions, sink);
+            }
+            Wake::Request(Some(ControlRequest::SetPhoneMaySleep { enabled })) => {
+                save_phone_may_sleep(core, enabled, sink);
+            }
+            Wake::Request(Some(ControlRequest::GetConfig)) => sink.send(&config_loaded(core)),
+            Wake::Request(Some(ControlRequest::PreviewDestination { request_id, text })) => {
+                sink.send(&preview(request_id, &text));
             }
         }
     }
-    // Wake a blocked completion producer before joining the executor.
-    completions.close();
 }
 
-fn run_ble(
+async fn run_ble(
     core: &Core,
-    receiver: &mpsc::Receiver<BleMessage>,
-    completed: &async_channel::Sender<Completion>,
-    shutdown: &AtomicBool,
-    resume: &AtomicBool,
-    stopped: &AtomicU64,
-    ask_key: &AtomicBool,
+    mut receiver: mpsc::Receiver<ExecutorRequest>,
+    sink: &Relay,
+    shutdown: &CancellationToken,
+    lifecycle: &Lifecycle,
 ) {
-    let sink = Notifications {
-        relay: Some(completed.clone()),
-        ..Notifications::default()
-    };
-    let mut phone = PhoneState {
-        active: false,
-        status: "Phone key inactive".into(),
-        link: PhoneKeyLink::Stopped,
-        generation: 0,
-        away: crate::phone_key::AwayDeadline::default(),
-    };
-    if !shutdown.load(Ordering::SeqCst) {
-        phone.start(core, &sink);
+    let mut phone = PhoneState::default();
+    if !shutdown.is_cancelled() {
+        phone.start(core, sink).await;
     }
     loop {
-        if shutdown.load(Ordering::SeqCst) {
+        if shutdown.is_cancelled() {
             break;
         }
-        if resume.swap(false, Ordering::SeqCst) {
-            core.handle_resume();
-            phone.start(core, &sink);
+        if lifecycle.resume.swap(false, Ordering::SeqCst) {
+            core.handle_resume().await;
+            phone.start(core, sink).await;
         }
-        if ask_key.swap(false, Ordering::SeqCst) && core.key_locked() {
+        if lifecycle.ask_key.swap(false, Ordering::SeqCst) && core.key_locked() {
             core.unlock_key();
         }
         if core.phone_key_can_start_now() {
-            phone.start(core, &sink);
+            phone.start(core, sink).await;
         }
-        if let Some(result) = core.maintain_phone_key(stopped.swap(0, Ordering::SeqCst)) {
+        // One reading of the clock for "is a restart due" and the sleep
+        // below: a deadline cannot pass between the two unseen.
+        let now = Instant::now();
+        if let Some(result) = core
+            .maintain_phone_key_at(lifecycle.stopped.swap(0, Ordering::SeqCst), now)
+            .await
+        {
             phone.generation = core.session_generation();
             sink.send(&Notification::PhoneKeyEvent {
                 kind: if result.is_ok() {
@@ -773,92 +803,153 @@ fn run_ble(
                     .err()
                     .map_or_else(String::new, ToString::to_string),
             });
-            phone.started(result, &sink);
+            phone.started(result, sink);
         }
-        // Sleep until a request, an explicit wake (resume, presence stopped,
-        // shutdown) or the scheduled presence retry.
-        let wait = core
-            .phone_key_retry_deadline()
-            .map_or(BLE_IDLE_WAIT, |deadline| {
-                deadline.saturating_duration_since(Instant::now())
-            })
-            .min(BLE_IDLE_WAIT);
-        match receiver.recv_timeout(wait) {
-            Ok(BleMessage::Request(request)) => {
-                if shutdown.load(Ordering::SeqCst) {
-                    break;
-                }
+        // Sleep until a request, a wake-up (resume, presence stopped, the
+        // phone unlocked) or the scheduled presence retry: nothing else.
+        // A deadline set by a restart that took its time is in the future of
+        // this reading too, so slept until; one passed since wakes at once.
+        let retry = rt::sleep_until(core.phone_key_retry_deadline_at(now));
+        let request = tokio::select! {
+            biased;
+            () = shutdown.cancelled() => break,
+            request = receiver.recv() => request,
+            () = lifecycle.wakeup.notified() => continue,
+            () = retry => continue,
+        };
+        match request {
+            Some(request) => {
+                // (Not taken once shut down: the wait above checks that first.)
                 let refresh = matches!(
                     &request,
-                    Request::Run {
+                    ExecutorRequest::Run {
                         refresh_status: true,
                         ..
                     }
                 );
-                dispatch(core, request, &sink, &mut phone);
+                let (answer, follow_up) = dispatch(core, request, sink).await;
+                sink.send(&answer);
+                match follow_up {
+                    FollowUp::None => {}
+                    FollowUp::ConfigChanged => sink.config_changed(core),
+                    FollowUp::StartPhoneKey => phone.start(core, sink).await,
+                }
                 if refresh {
-                    let _ = completed.send_blocking(Completion::RefreshAt(
+                    sink.relay(Completion::RefreshAt(
                         Instant::now() + Duration::from_millis(2500),
                     ));
                 }
             }
-            Ok(BleMessage::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => (),
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            None => break,
         }
     }
-    core.stop_phone_key();
-    core.reap_session();
+    core.stop_phone_key().await;
+    core.reap_session().await;
 }
 
-#[allow(clippy::too_many_lines, clippy::needless_pass_by_value)]
-fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut PhoneState) {
+/// The saved configuration, as the UI shows it.
+fn config_loaded(core: &Core) -> Notification {
+    let (vin, model, key_name, connect_timeout_sec, command_timeout_sec, has_key, pem) =
+        core.get_config();
+    let (cover_left_action, cover_right_action) = core.cover_actions();
+    let (notification_enabled, notification_actions) = core.notification_settings();
+    Notification::ConfigLoaded {
+        vin,
+        model,
+        key_name,
+        connect_timeout_sec,
+        command_timeout_sec,
+        has_key,
+        pem,
+        cover_left_action,
+        cover_right_action,
+        vehicle_name: core.vehicle_name(),
+        notification_enabled,
+        notification_actions,
+        phone_may_sleep: core.phone_may_sleep(),
+    }
+}
+
+/// What follows an executor's answer, once it is sent.
+enum FollowUp {
+    None,
+    /// The configuration changed: show it.
+    ConfigChanged,
+    /// Start the phone key, which the request may have made possible.
+    StartPhoneKey,
+}
+
+/// Runs one vehicle command: its answer, and what follows it.
+async fn run_command(
+    core: &Core,
+    request_id: String,
+    cmd: &str,
+    args: &[String],
+) -> (Notification, FollowUp) {
+    match core.run(cmd, args).await {
+        Ok(outcome) => {
+            // The cached car name changed: push it to every view.
+            let renamed = outcome.ok
+                && matches!(
+                    cmd.parse(),
+                    Ok(crate::commands::Command::VehicleName
+                        | crate::commands::Command::SetVehicleName)
+                );
+            let answer = Notification::CommandFinished {
+                request_id,
+                ok: outcome.ok,
+                stdout: outcome.stdout,
+                stderr: outcome.stderr,
+                exit_code: outcome.exit_code,
+            };
+            let follow_up = if renamed {
+                FollowUp::ConfigChanged
+            } else {
+                FollowUp::None
+            };
+            (answer, follow_up)
+        }
+        Err(e) => (
+            Notification::CommandError {
+                request_id,
+                error: e.to_string(),
+            },
+            FollowUp::None,
+        ),
+    }
+}
+
+/// Serves an executor request: returns its answer, to be sent, and what
+/// follows it.
+async fn dispatch(core: &Core, request: ExecutorRequest, sink: &Relay) -> (Notification, FollowUp) {
     match request {
-        Request::Run {
+        ExecutorRequest::Run {
             request_id,
             cmd,
             args,
             ..
-        } => match core.run(&cmd, &args) {
-            Ok(outcome) => {
-                let renamed = outcome.ok
-                    && matches!(
-                        cmd.parse(),
-                        Ok(crate::commands::Command::VehicleName
-                            | crate::commands::Command::SetVehicleName)
-                    );
-                sink.send(&Notification::CommandFinished {
-                    request_id,
-                    ok: outcome.ok,
-                    stdout: outcome.stdout,
-                    stderr: outcome.stderr,
-                    exit_code: outcome.exit_code,
-                });
-                // The cached car name changed: push it to every view.
-                if renamed {
-                    dispatch(core, Request::GetConfig, sink, phone);
-                }
-            }
-            Err(e) => sink.send(&Notification::CommandError {
-                request_id,
-                error: e.to_string(),
-            }),
-        },
-        Request::GenerateKey { force } => {
-            let (ok, pem, error) = match core.generate_key(force) {
+        } => run_command(core, request_id, &cmd, &args).await,
+        ExecutorRequest::GenerateKey { force } => {
+            let (ok, pem, error) = match core.generate_key(force).await {
                 Ok(pem) => (true, pem, String::new()),
                 Err(e) => (false, String::new(), e.to_string()),
             };
-            sink.send(&Notification::KeyGenerated { ok, pem, error });
-            phone.start(core, sink);
+            (
+                Notification::KeyGenerated { ok, pem, error },
+                FollowUp::StartPhoneKey,
+            )
         }
-        Request::Pair => {
+        ExecutorRequest::Pair => {
             let (ok, output, error) = core
                 .pair()
+                .await
                 .unwrap_or_else(|e| (false, String::new(), e.to_string()));
-            sink.send(&Notification::Paired { ok, output, error });
-            phone.start(core, sink);
+            (
+                Notification::Paired { ok, output, error },
+                FollowUp::StartPhoneKey,
+            )
         }
-        Request::SetConfig {
+        ExecutorRequest::SetConfig {
             vin,
             model,
             key_name,
@@ -867,88 +958,82 @@ fn dispatch(core: &Core, request: Request, sink: &Notifications, phone: &mut Pho
             cover_left_action,
             cover_right_action,
         } => {
-            let result = core.set_config_with_cover_actions(
-                &vin,
-                &model,
-                &key_name,
-                connect_timeout_sec,
-                command_timeout_sec,
-                Some((cover_left_action, cover_right_action)),
-            );
+            let result = core
+                .set_config_with_cover_actions(
+                    &vin,
+                    &model,
+                    &key_name,
+                    connect_timeout_sec,
+                    command_timeout_sec,
+                    Some((cover_left_action, cover_right_action)),
+                )
+                .await;
             let ok = result.is_ok();
             let error = result.err().map_or_else(String::new, |e| e.to_string());
+            // Shown before the answer, which tells the page it is saved.
             if ok {
-                dispatch(core, Request::GetConfig, sink, phone);
+                sink.config_changed(core);
             }
-            sink.send(&Notification::ConfigSaved { ok, error });
-            if ok {
-                phone.start(core, sink);
-            }
-        }
-        Request::SetNotification { enabled, actions } => {
-            if let Err(error) = core.set_notification(enabled, &actions) {
-                crate::keylog::log("core", &format!("notification settings not saved: {error}"));
-            }
-            // Success or not, show what is actually saved.
-            dispatch(core, Request::GetConfig, sink, phone);
-        }
-        Request::SetPhoneMaySleep { enabled } => {
-            match core.set_phone_may_sleep(enabled) {
-                Ok(()) => crate::keylog::log("core", &format!("phone_may_sleep set to {enabled}")),
-                Err(error) => {
-                    crate::keylog::log("core", &format!("phone_may_sleep not saved: {error}"));
-                }
-            }
-            // Success or not, show what is actually saved.
-            dispatch(core, Request::GetConfig, sink, phone);
-        }
-        Request::GetConfig => {
-            let (vin, model, key_name, connect_timeout_sec, command_timeout_sec, has_key, pem) =
-                core.get_config();
-            let (cover_left_action, cover_right_action) = core.cover_actions();
-            let (notification_enabled, notification_actions) = core.notification_settings();
-            sink.send(&Notification::ConfigLoaded {
-                vin,
-                model,
-                key_name,
-                connect_timeout_sec,
-                command_timeout_sec,
-                has_key,
-                pem,
-                cover_left_action,
-                cover_right_action,
-                vehicle_name: core.vehicle_name(),
-                notification_enabled,
-                notification_actions,
-                phone_may_sleep: core.phone_may_sleep(),
-            });
-        }
-        Request::PreviewDestination { request_id, text } => {
-            let (ok, kind, value1, value2, error) = match Core::preview_destination(&text) {
-                Ok((kind, value1, value2)) => (true, Some(kind), value1, value2, String::new()),
-                Err(e) => (false, None, String::new(), String::new(), e.to_string()),
+            let follow_up = if ok {
+                FollowUp::StartPhoneKey
+            } else {
+                FollowUp::None
             };
-            sink.send(&Notification::DestinationPreviewed {
-                request_id,
-                ok,
-                kind,
-                value1,
-                value2,
-                error,
-            });
+            (Notification::ConfigSaved { ok, error }, follow_up)
         }
-        Request::ShareDestination { request_id, text } => {
+        ExecutorRequest::ShareDestination { request_id, text } => {
             let (ok, output, error) = core
                 .share_destination(&text)
+                .await
                 .unwrap_or_else(|e| (false, String::new(), e.to_string()));
-            sink.send(&Notification::ShareFinished {
-                request_id,
-                ok,
-                output,
-                error,
-            });
+            (
+                Notification::ShareFinished {
+                    request_id,
+                    ok,
+                    output,
+                    error,
+                },
+                FollowUp::None,
+            )
         }
-        _ => crate::keylog::log("runtime", "unexpected control request in dispatch"),
+    }
+}
+
+/// Saves the notification settings; shows what is saved, success or not.
+fn save_notification(
+    core: &Core,
+    enabled: bool,
+    actions: &[crate::cover_action::CoverAction],
+    sink: &Notifications,
+) {
+    if let Err(error) = core.set_notification(enabled, actions) {
+        crate::keylog::log("core", &format!("notification settings not saved: {error}"));
+    }
+    sink.config_changed(core);
+}
+
+/// Saves whether the phone may sleep; shows what is saved, success or not.
+fn save_phone_may_sleep(core: &Core, enabled: bool, sink: &Notifications) {
+    match core.set_phone_may_sleep(enabled) {
+        Ok(()) => crate::keylog::log("core", &format!("phone_may_sleep set to {enabled}")),
+        Err(error) => crate::keylog::log("core", &format!("phone_may_sleep not saved: {error}")),
+    }
+    sink.config_changed(core);
+}
+
+/// What sharing `text` would send, without sending anything.
+fn preview(request_id: String, text: &str) -> Notification {
+    let (ok, kind, value1, value2, error) = match Core::preview_destination(text) {
+        Ok((kind, value1, value2)) => (true, Some(kind), value1, value2, String::new()),
+        Err(e) => (false, None, String::new(), String::new(), e.to_string()),
+    };
+    Notification::DestinationPreviewed {
+        request_id,
+        ok,
+        kind,
+        value1,
+        value2,
+        error,
     }
 }
 
@@ -958,12 +1043,25 @@ mod tests {
     use crate::tesla_ble::fake;
     use serde_json::{json, Value};
     use std::ffi::CStr;
+    use std::sync::mpsc;
+    use std::thread;
 
     unsafe extern "C" fn notification(context: *mut c_void, data: *const c_char) {
         // SAFETY: the test retains its boxed sender until after detachment.
         let sender = unsafe { &*context.cast::<mpsc::Sender<Value>>() };
         let json = unsafe { CStr::from_ptr(data) }.to_str().unwrap();
         sender.send(serde_json::from_str(json).unwrap()).unwrap();
+    }
+
+    /// Attaches a test observer to `runtime`: what it notifies arrives on
+    /// the receiver. The sender must outlive the attachment (the runtime
+    /// detaches it when dropped).
+    fn observe(runtime: &Runtime) -> (mpsc::Receiver<Value>, Box<mpsc::Sender<Value>>) {
+        let (sender, receiver) = mpsc::channel::<Value>();
+        let mut sender = Box::new(sender);
+        // SAFETY: the box is returned and kept alive by the caller.
+        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        (receiver, sender)
     }
 
     fn receive(receiver: &mpsc::Receiver<Value>, kind: &str, timeout: Duration) -> Value {
@@ -978,31 +1076,27 @@ mod tests {
         }
     }
 
-    /// A core on the production protocol client over the fake Go library.
-    fn fake_core(dir: &std::path::Path, vin: &str, state: crate::config::VinState) -> Core {
-        crate::config::Config {
-            vin: Some(crate::ids::vin(vin)),
-            vin_state: state,
-            ..crate::config::Config::default()
-        }
-        .save(&dir.join("config.json"))
-        .unwrap();
-        crate::keys::write_legacy_files(&dir.join("private_key.pem"), &dir.join("public_key.pem"));
-        Core::new(
-            dir,
-            Some(crate::protocol_client::ProtocolClient::with_library(
-                fake::library(),
-            )),
-        )
-        .unwrap()
-    }
+    use crate::core::testing::fake_core;
 
-    fn wait_until(condition: impl Fn() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while !condition() {
-            assert!(Instant::now() < deadline, "condition not reached");
-            thread::sleep(Duration::from_millis(5));
-        }
+    use crate::core::testing::eventually;
+
+    /// Each request goes to the queue that serves it; an unknown one, or
+    /// one with a field it does not take, is refused.
+    #[test]
+    fn requests_are_routed_by_type_and_unknown_ones_refused() {
+        let parse = |json: &str| serde_json::from_str::<Request>(json);
+        assert!(matches!(
+            parse(r#"{"op":"pair"}"#),
+            Ok(Request::Executor(ExecutorRequest::Pair))
+        ));
+        assert!(matches!(
+            parse(r#"{"op":"get_config"}"#),
+            Ok(Request::Control(ControlRequest::GetConfig))
+        ));
+        assert!(parse(r#"{"op":"no_such_request"}"#).is_err());
+        // (Serde checks the fields of a variant that has some.)
+        assert!(parse(r#"{"op":"generate_key","force":true,"extra":1}"#).is_err());
+        assert!(parse(r#"{"op":"log_ui","message":"m","extra":1}"#).is_err());
     }
 
     #[test]
@@ -1010,7 +1104,7 @@ mod tests {
         // Exactly what TeslaClient::setPhoneMaySleep submits.
         let request: Request =
             serde_json::from_str(r#"{"op":"set_phone_may_sleep","enabled":true}"#).unwrap();
-        let Request::SetPhoneMaySleep { enabled } = request else {
+        let Request::Control(ControlRequest::SetPhoneMaySleep { enabled }) = request else {
             panic!("set_phone_may_sleep")
         };
         let dir = tempfile::tempdir().unwrap();
@@ -1033,7 +1127,7 @@ mod tests {
             r#"{"op":"set_notification","enabled":true,"actions":["honk","lock","honk"]}"#,
         )
         .unwrap();
-        let Request::SetNotification { enabled, actions } = request else {
+        let Request::Control(ControlRequest::SetNotification { enabled, actions }) = request else {
             panic!("set_notification")
         };
         let dir = tempfile::tempdir().unwrap();
@@ -1063,7 +1157,8 @@ mod tests {
             ("something-new", AppState::Unknown),
         ] {
             let request = format!(r#"{{"op":"application_state","state":"{name}"}}"#);
-            let Ok(Request::ApplicationState { state: parsed }) = serde_json::from_str(&request)
+            let Ok(Request::Control(ControlRequest::ApplicationState { state: parsed })) =
+                serde_json::from_str(&request)
             else {
                 panic!("{name}")
             };
@@ -1071,10 +1166,7 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn blocked_ble_keeps_control_and_presence_responsive_and_shutdown_skips_queue() {
         let dir = tempfile::tempdir().unwrap();
@@ -1091,9 +1183,7 @@ mod tests {
             fake_core(dir.path(), vin, crate::config::VinState::Paired),
             false,
         );
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, _sender) = observe(&runtime);
         receive(&receiver, "initialized", Duration::from_secs(2));
         // The car advertises nearby: presence connects.
         let near = loop {
@@ -1106,7 +1196,7 @@ mod tests {
         };
         assert_eq!(near["vin"], vin);
         assert!(runtime.submit(r#"{"op":"run","request_id":"slow","cmd":"lock","args":[]}"#));
-        wait_until(|| fake::held(vin) == 1);
+        eventually("a held operation", || fake::held(vin) == 1);
 
         let start = Instant::now();
         assert!(runtime.submit(r#"{"op":"get_config"}"#));
@@ -1164,13 +1254,7 @@ mod tests {
             callback: notification,
             context: std::ptr::addr_of_mut!(*sender) as usize,
         }));
-        let mut phone = PhoneState {
-            active: false,
-            status: String::new(),
-            link: PhoneKeyLink::Stopped,
-            generation: 0,
-            away: crate::phone_key::AwayDeadline::default(),
-        };
+        let mut phone = PhoneState::default();
         let stopped = AtomicU64::new(0);
         for (kind, bluetooth_off, link, active) in [
             (PresenceEvent::Near, false, "connected", true),
@@ -1208,7 +1292,7 @@ mod tests {
         )
         .unwrap();
         let vin = "5YJ3E1EA0PF200006";
-        core.set_config(vin, "", "phone", 20, 5).unwrap();
+        rt::test_block_on(core.set_config(vin, "", "phone", 20, 5)).unwrap();
         core.protocol()
             .emit_for_test(crate::ids::vin(vin), PresenceEvent::Far, "", false);
         let (sender, receiver) = mpsc::channel();
@@ -1220,10 +1304,8 @@ mod tests {
         }));
         let mut phone = PhoneState {
             active: true,
-            status: String::new(),
             link: PhoneKeyLink::Scanning,
-            generation: 0,
-            away: crate::phone_key::AwayDeadline::default(),
+            ..PhoneState::default()
         };
         phone.poll(&core, &sink, &AtomicU64::new(0));
         assert_eq!(
@@ -1242,10 +1324,7 @@ mod tests {
         sink.observe(None);
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn blocked_key_generation_does_not_hold_the_configuration_lock() {
         let dir = tempfile::tempdir().unwrap();
@@ -1262,18 +1341,147 @@ mod tests {
             fake_core(dir.path(), vin, crate::config::VinState::Paired),
             false,
         );
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, _sender) = observe(&runtime);
         receive(&receiver, "initialized", Duration::from_secs(2));
-        wait_until(|| runtime.core.phone_key_enabled());
+        eventually("phone key on", || runtime.core.phone_key_enabled());
         assert!(runtime.submit(r#"{"op":"generate_key","force":true}"#));
-        wait_until(|| fake::held(vin) == 1);
+        eventually("a held operation", || fake::held(vin) == 1);
         assert!(runtime.submit(r#"{"op":"get_config"}"#));
         assert_eq!(
             receive(&receiver, "config_loaded", Duration::from_millis(100))["has_key"],
             true
         );
+        drop(runtime);
+    }
+
+    /// The executor holds `phone_key_gate` here through a key generation
+    /// that does not end: the settings switches apply all the same, and the
+    /// control loop goes on answering.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_settings_switch_applies_while_the_executor_is_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF200013";
+        fake::script(
+            vin,
+            fake::Script {
+                hold: vec![fake::WATCH_STOP],
+                ..fake::Script::default()
+            },
+        );
+        let runtime = Runtime::launch(
+            fake_core(dir.path(), vin, crate::config::VinState::Paired),
+            false,
+        );
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        eventually("phone key on", || runtime.core.phone_key_enabled());
+        assert!(runtime.submit(r#"{"op":"generate_key","force":true}"#));
+        eventually("a held operation", || fake::held(vin) == 1);
+        assert!(!runtime.core.phone_may_sleep());
+        // An earlier `config_loaded` may still be queued: wait for one that
+        // shows the change.
+        let shown = |field: &str| {
+            while receive(&receiver, "config_loaded", Duration::from_millis(500))[field] != true {}
+        };
+        assert!(runtime.submit(r#"{"op":"set_phone_may_sleep","enabled":true}"#));
+        shown("phone_may_sleep");
+        assert!(runtime.submit(r#"{"op":"set_notification","enabled":true,"actions":["honk"]}"#));
+        shown("notification_enabled");
+        assert!(fake::held(vin) == 1, "the executor was busy throughout");
+        let saved = Core::new(dir.path(), None).unwrap();
+        assert!(saved.phone_may_sleep());
+        assert!(saved.notification_settings().0);
+        drop(runtime);
+    }
+
+    /// The executor's config reply waits in the queue while the control loop
+    /// saves and shows a switch: when it is handled, it must show the switch
+    /// too, not the configuration of when it was queued.
+    #[test]
+    fn a_queued_config_reply_shows_a_switch_saved_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::new(dir.path(), None).unwrap();
+        let (relay, mut completions) = tokio::sync::mpsc::unbounded_channel();
+        let executor = Relay::new(relay);
+        executor.config_changed(&core);
+        core.set_phone_may_sleep(true).unwrap();
+        let Ok(Completion::ConfigChanged) = completions.try_recv() else {
+            panic!("the executor queues a copy of the configuration");
+        };
+        let Notification::ConfigLoaded {
+            phone_may_sleep, ..
+        } = config_loaded(&core)
+        else {
+            panic!("config_loaded");
+        };
+        assert!(phone_may_sleep);
+    }
+
+    /// A link lost while waiting for the NFC card ends pairing at once:
+    /// nothing would connect again in the rest of the 90 s.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn pairing_ends_at_once_when_the_link_is_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF200018";
+        let lost = fake::Planned {
+            status: fake::NOT_CONNECTED,
+            error: "link lost".into(),
+            close: None,
+        };
+        fake::script(
+            vin,
+            fake::Script {
+                planned: [(fake::ENROLLMENT_STATUS, [lost].into())].into(),
+                ..fake::Script::default()
+            },
+        );
+        let runtime = Runtime::launch(
+            fake_core(dir.path(), vin, crate::config::VinState::Unpaired),
+            false,
+        );
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        assert!(runtime.submit(r#"{"op":"pair"}"#));
+        let paired = receive(&receiver, "paired", Duration::from_secs(3));
+        assert_eq!(paired["ok"], false, "{paired}");
+        drop(runtime);
+    }
+
+    /// The car confirms a new key only once the NFC card is tapped: until
+    /// then the executor waits between checks.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn pairing_waits_for_the_nfc_card() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF200015";
+        let unconfirmed = fake::Planned {
+            status: fake::FAILED,
+            error: "not enrolled yet".into(),
+            close: None,
+        };
+        fake::script(
+            vin,
+            fake::Script {
+                planned: [(fake::ENROLLMENT_STATUS, [unconfirmed].into())].into(),
+                ..fake::Script::default()
+            },
+        );
+        let runtime = Runtime::launch(
+            fake_core(dir.path(), vin, crate::config::VinState::Unpaired),
+            false,
+        );
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        assert!(runtime.submit(r#"{"op":"pair"}"#));
+        let paired = receive(&receiver, "paired", Duration::from_secs(5));
+        assert_eq!(paired["ok"], true, "{paired}");
+        let checks = fake::submitted(vin)
+            .into_iter()
+            .filter(|&code| code == fake::ENROLLMENT_STATUS)
+            .count();
+        assert_eq!(checks, 2);
         drop(runtime);
     }
 
@@ -1324,19 +1532,14 @@ mod tests {
         sink.send(&Notification::Initialized { ok: true });
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn cover_preferences_default_save_publish_and_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().to_string_lossy().into_owned();
         for first_start in [true, false] {
             let runtime = Runtime::new(Core::new(state.clone(), None).unwrap());
-            let (sender, receiver) = mpsc::channel::<Value>();
-            let mut sender = Box::new(sender);
-            unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+            let (receiver, _sender) = observe(&runtime);
             assert!(runtime.submit(r#"{"op":"get_config"}"#));
             let loaded = receive(&receiver, "config_loaded", Duration::from_secs(2));
             assert_eq!(
@@ -1366,18 +1569,13 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn commands_and_delayed_refresh_are_rust_driven_and_callbacks_detach() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().to_string_lossy().into_owned();
         let runtime = Runtime::new(Core::new(state, None).unwrap());
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, sender) = observe(&runtime);
         assert!(
             receive(&receiver, "initialized", Duration::from_secs(2))["ok"]
                 .as_bool()
@@ -1428,17 +1626,12 @@ mod tests {
         assert!(receiver.try_recv().is_err());
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn preview_and_share_failures_publish_empty_results() {
         let dir = tempfile::tempdir().unwrap();
         let runtime = Runtime::launch(Core::new(dir.path(), None).unwrap(), false);
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, _sender) = observe(&runtime);
         assert!(
             runtime.submit(r#"{"op":"preview_destination","request_id":"ok","text":"geo:45,9"}"#)
         );
@@ -1470,10 +1663,7 @@ mod tests {
         drop(runtime);
     }
 
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn failed_start_is_retried_without_a_ui_poll() {
         let dir = tempfile::tempdir().unwrap();
@@ -1489,9 +1679,7 @@ mod tests {
             fake_core(dir.path(), vin, crate::config::VinState::Paired),
             false,
         );
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, _sender) = observe(&runtime);
         receive(&receiver, "initialized", Duration::from_secs(2));
         // The real five-second retry deadline must fire autonomously.
         let event = receive(&receiver, "phone_key_event", Duration::from_secs(8));
@@ -1505,18 +1693,15 @@ mod tests {
 
     /// Autostarted after a boot, the app cannot read the key yet. It used to
     /// stay without phone key until it was restarted (user report, 0.5.5).
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn the_phone_key_starts_once_a_locked_key_is_readable() {
         for by_command in [false, true] {
             let dir = tempfile::tempdir().unwrap();
             let vin = if by_command {
-                "5YJ3E1EA0PF499985"
+                "5YJ3E1EA0PF499962"
             } else {
-                "5YJ3E1EA0PF499984"
+                "5YJ3E1EA0PF499963"
             };
             crate::config::Config {
                 vin: Some(crate::ids::vin(vin)),
@@ -1552,8 +1737,10 @@ mod tests {
                 runtime.core.forget_key_prompt(); // a while later
                 assert!(runtime.submit(active));
             }
-            wait_until(|| runtime.core.phone_key_enabled());
-            wait_until(|| fake::submitted(vin).contains(&fake::WATCH_START));
+            eventually("phone key on", || runtime.core.phone_key_enabled());
+            eventually("watch start", || {
+                fake::submitted(vin).contains(&fake::WATCH_START)
+            });
         }
     }
 
@@ -1568,10 +1755,7 @@ mod tests {
     // (within ~100 ms) overwrites it with `error`, re-published every 5 s.
     // Desired: a start failure classified as Bluetooth-off publishes
     // `link: "bluetooth-off"`.
-    #[cfg_attr(
-        miri,
-        ignore = "async-io timers need timerfd, which Miri cannot emulate"
-    )]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
     #[test]
     fn review_round3_bluetooth_off_start_failure_publishes_bluetooth_off_link() {
         let dir = tempfile::tempdir().unwrap();
@@ -1594,9 +1778,7 @@ mod tests {
             fake_core(dir.path(), vin, crate::config::VinState::Paired),
             false,
         );
-        let (sender, receiver) = mpsc::channel::<Value>();
-        let mut sender = Box::new(sender);
-        unsafe { runtime.observe(Some(notification), std::ptr::addr_of_mut!(*sender).cast()) };
+        let (receiver, _sender) = observe(&runtime);
         let state = loop {
             let state = receive(&receiver, "phone_key_state", Duration::from_secs(3));
             if state["link"] != "stopped" {

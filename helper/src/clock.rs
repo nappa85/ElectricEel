@@ -1,6 +1,7 @@
 //! The time the phone-key policy runs on: when the car was last heard, when
 //! to retry, how long the phone was kept awake. Timeouts of single calls keep
 //! using real time.
+use crate::rt;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -30,11 +31,11 @@ impl Clock {
     }
 
     /// Fires after `duration`; never, while the clock is frozen.
-    pub(crate) fn timer(self, duration: Duration) -> async_io::Timer {
+    pub(crate) fn timer(self, duration: Duration) -> rt::Timer {
         match self {
-            Self::Real => async_io::Timer::after(duration),
+            Self::Real => rt::Timer::after(duration),
             #[cfg(test)]
-            Self::Frozen(_) => async_io::Timer::never(),
+            Self::Frozen(_) => rt::Timer::never(),
         }
     }
 }

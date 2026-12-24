@@ -5,16 +5,16 @@
 // against the code: change one, and the replay tells whether the other
 // still agrees.
 //
-// One step is one atomic piece of a thread's work. The BLE executor's steps
-// are what it does while holding `phone_key_gate`; where it releases the
-// gate mid-operation (maintain -> start, resume -> start, pairing around
-// the NFC wait) the operation is split, so other threads interleave there.
-// The other threads are the control loop (drains presence events, reports
-// app resume), the presence controller, the Go library (sessions fail at
-// any time) and the GUI thread (shutdown).
+// One step is one atomic piece of a thread's or a task's work. The BLE
+// executor's steps are what it does while holding `phone_key_gate`; where it
+// releases the gate mid-operation (maintain -> start, resume -> start,
+// pairing around the NFC wait) the operation is split, so the others
+// interleave there. The others are the control loop task (drains presence
+// events, reports app resume), the presence controller task, the Go library
+// (sessions fail at any time) and the GUI thread (shutdown).
 //
 // Abstracted away: timing (a retry deadline is either due or not), the
-// keepalive lease thread (it only reads `enabled`), events other than
+// keepalive lease task (it only reads `enabled`), events other than
 // `Stopped`, the vault (keys are always readable), and the pending-address
 // machinery.
 module phone_key_lifecycle {
@@ -38,7 +38,7 @@ module phone_key_lifecycle {
     slot: Session,
     nextId: int,
     terminal: int,        // terminal Stopped event's generation, 0: none
-    // The presence controller thread and the session it holds.
+    // The presence controller task and the session it holds.
     ctrlRunning: bool,
     ctrlGen: int,
     ctrlSid: int,
@@ -83,7 +83,7 @@ module phone_key_lifecycle {
   pure def emitStopped(s: State, generation: int): State =
     { ...s, terminal: generation }
 
-  // The controller thread ends; on every way out it turns `mode` off.
+  // The controller task ends; on every way out it turns `mode` off.
   pure def controllerExits(s: State): State = { ...s, ctrlRunning: false, mode: false }
 
   // `join_controller`. A controller whose session is dead may emit
@@ -299,7 +299,7 @@ module phone_key_lifecycle {
     }
   }
 
-  // ------------------------------------------------------- other threads
+  // ------------------------------------------------------- everyone else
 
   // Go: the session faults or is stopped underneath us.
   pure def failSession(s: State): State = { ...s, slot: { ...s.slot, alive: false } }
@@ -378,7 +378,7 @@ module phone_key_lifecycle {
   // ------------------------------------------------------------- replay
   // `core/replay_tests.rs` replays traces of `replayStep` against `Core`
   // over the fake Go library. The real controller reacts to a failed
-  // session or a shutdown on its own thread, promptly but not at a moment
+  // session or a shutdown on its own task, promptly but not at a moment
   // a test can pick, so here its reaction comes in the same step. Every
   // other action is `step`'s own; the exhaustive checks use `step`.
 

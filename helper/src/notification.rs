@@ -110,7 +110,7 @@ pub(crate) enum Notification {
     },
 }
 
-#[allow(clippy::ref_option, clippy::trivially_copy_pass_by_ref)] // serde `serialize_with` signature.
+#[expect(clippy::ref_option, clippy::trivially_copy_pass_by_ref)] // serde `serialize_with` signature.
 fn kind_or_empty<S: serde::Serializer>(
     kind: &Option<crate::share::DestinationKind>,
     serializer: S,

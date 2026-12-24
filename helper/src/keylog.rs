@@ -128,7 +128,9 @@ pub(crate) fn redact(message: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// Append one line to today's `phone-key-YYYY-MM-DD.log`, redacted (see
-/// [`redact`]). Never panics.
+/// [`redact`]). Never panics. Written before it returns, so the lines before
+/// a crash, a kill or a Go fatal error are in the file: a short append, at a
+/// low rate, also from the runtime's tasks.
 pub(crate) fn log(tag: &str, message: &str) {
     let message = redact(message);
     let dir = log_dir();

@@ -113,11 +113,15 @@ pub(crate) fn write_legacy_files(private: &Path, public: &Path) -> PrivateKey {
 }
 
 pub(crate) fn public_bytes(path: &Path) -> Result<Vec<u8>, String> {
-    let data = std::fs::read(path).map_err(|error| error.to_string())?;
-    if let Ok(key) = PublicKey::from_sec1_bytes(&data) {
+    parse_public(&std::fs::read(path).map_err(|error| error.to_string())?)
+}
+
+/// [`public_bytes`] of a file's contents.
+pub(crate) fn parse_public(data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Ok(key) = PublicKey::from_sec1_bytes(data) {
         return Ok(key.to_sec1_point(false).as_bytes().to_vec());
     }
-    let text = std::str::from_utf8(&data).map_err(|error| error.to_string())?;
+    let text = std::str::from_utf8(data).map_err(|error| error.to_string())?;
     if let Ok(key) = PublicKey::from_public_key_pem(text) {
         return Ok(key.to_sec1_point(false).as_bytes().to_vec());
     }

@@ -2,7 +2,7 @@
 use std::time::{Duration, Instant};
 
 use super::adapter::{self, Target, POLL};
-use super::bus::{self, as_text, Bus, Subscription, DEVICE, GATT_CHARACTERISTIC, GATT_SERVICE};
+use super::bus::{self, as_text, Bus, Signals, DEVICE, GATT_CHARACTERISTIC, GATT_SERVICE};
 use super::context::Context;
 use super::error::Error;
 use super::{log, rounded};
@@ -25,13 +25,13 @@ pub(crate) const ATT_HEADER: usize = 3;
 pub(crate) const MIN_MTU: usize = 23;
 const MAX_MTU: usize = 512 + ATT_HEADER;
 
-/// An established link: notifications are on and `subscription` gets them.
+/// An established link: notifications are on and `signals` gets them.
 pub(crate) struct Established {
     pub(crate) device: String,
     /// The characteristic we write to, and the one the car notifies on.
     pub(crate) to_vehicle: String,
     pub(crate) from_vehicle: String,
-    pub(crate) subscription: Subscription,
+    pub(crate) signals: Signals,
     /// Bytes per write.
     pub(crate) block: usize,
 }
@@ -45,7 +45,7 @@ pub(crate) async fn connect(
     target: Option<Target>,
 ) -> Result<Established, Error> {
     let started = Instant::now();
-    let mut retry = RETRY;
+    let mut retry = crate::backoff::Backoff::new(RETRY, MAX_RETRY);
     let mut attempts = 0;
     loop {
         attempts += 1;
@@ -67,7 +67,7 @@ pub(crate) async fn connect(
         if !retryable || error.is_adapter_failure() {
             return Err(error);
         }
-        if let Err(ended) = context.sleep(retry).await {
+        if let Err(ended) = context.sleep(retry.next_delay()).await {
             log!(
                 "connect deadline attempts={attempts} elapsed={:?}",
                 rounded(started.elapsed())
@@ -79,7 +79,6 @@ pub(crate) async fn connect(
                 (ended, _) => ended,
             });
         }
-        retry = (retry * 2).min(MAX_RETRY);
     }
 }
 
@@ -97,7 +96,16 @@ async fn attempt(
     };
     let device = target.path.as_str();
     if target.linked {
-        let up = bus.connected(context, device).await == Ok(true);
+        // The watcher has handed the link over: from here on it is ours to
+        // end. Stopped or failed while checking it, it may still be up.
+        let up = match bus.connected(context, device).await {
+            Ok(up) => up,
+            Err(error) => {
+                log!("connect adopting auto-connected link: check failed: {error}");
+                abort(bus, device).await;
+                return Err((error, false));
+            }
+        };
         log!("connect adopting auto-connected link: connected={up}");
         if !up {
             // A Device1.Connect now would compete with the ConnectDevice
@@ -248,7 +256,7 @@ async fn open_characteristics(
     }
     // Subscribed before the car can send anything, and after the old link
     // was cleaned up, so none of its signals end up here.
-    let subscription = bus.subscribe();
+    let signals = bus.subscribe();
     if result.is_ok() {
         result = bus
             .call(
@@ -277,7 +285,7 @@ async fn open_characteristics(
         device: device.into(),
         to_vehicle,
         from_vehicle,
-        subscription,
+        signals,
         block: mtu - ATT_HEADER,
     })
 }

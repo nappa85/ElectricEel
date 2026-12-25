@@ -14,7 +14,7 @@ path = "src/lib.rs"
 [features]
 default = []
 app-entry = ["runtime"]
-runtime = ["dep:sha1", "dep:tokio-stream", "dep:zbus"]
+runtime = ["dep:reqwest", "dep:rustls-graviola", "dep:sha1", "dep:tokio-stream", "dep:zbus"]
 
 [lints.clippy]
 pedantic = "warn"
@@ -46,6 +46,12 @@ heapless = { version = "0.9", default-features = false }
 # thread that builds it, whose workers run its tasks.
 zbus = { version = "6", default-features = false, features = ["tokio"], optional = true }
 sha1 = { version = "0.11.0", optional = true }
+# The update check (update.rs). TLS in the binary (rustls), with graviola's
+# crypto (Rust and assembly) rather than reqwest's default aws-lc-rs: no C
+# compiler needed to cross-build. Certificates are checked against the
+# phone's own store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+rustls-graviola = { version = "0.4", optional = true }
 
 [dev-dependencies]
 # The keepalive tests serve a fake MCE interface.

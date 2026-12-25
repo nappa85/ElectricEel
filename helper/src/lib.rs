@@ -30,6 +30,7 @@ mod rt;
 pub mod share;
 mod sync;
 pub mod tesla_ble;
+mod update;
 mod vault;
 
 #[cfg(feature = "runtime")]

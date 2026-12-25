@@ -40,6 +40,8 @@ ApplicationWindow
         activateApp: function() { appWindow.activate() }
     }
 
+    UpdateNotification { client: teslaClientInstance }
+
     // Single helper for both share entry points (ShareProvider and the
     // Browser-quirk DBusAdaptor): same resource priority (data, then
     // status), same empty-text behavior (open with "" so the page shows its

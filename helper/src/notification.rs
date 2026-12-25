@@ -37,6 +37,12 @@ pub(crate) enum Notification {
         generation: u64,
     },
     StatusRefreshRequested,
+    /// A release newer than this build, not skipped (`update.rs`).
+    UpdateAvailable {
+        version: String,
+        /// Its release page.
+        url: String,
+    },
     /// A reading the phone key made while connected, for the dashboard: the
     /// same `stdout` as `command` run from the UI.
     VehicleStatus {
@@ -91,6 +97,7 @@ pub(crate) enum Notification {
         notification_actions: Vec<crate::cover_action::CoverAction>,
         /// See `Config::phone_may_sleep`.
         phone_may_sleep: bool,
+        update_check: bool,
     },
     DestinationPreviewed {
         request_id: String,

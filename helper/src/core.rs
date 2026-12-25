@@ -773,6 +773,29 @@ impl Core {
         !(self.phone_may_sleep() && session.connects_by_address()) || session.retry_awake()
     }
 
+    pub(crate) fn state_dir(&self) -> &Path {
+        &self.state_dir
+    }
+
+    pub(crate) fn update_check(&self) -> crate::update::UpdateCheck {
+        lock(&self.cfg).update_check
+    }
+
+    /// Persists the update check setting.
+    pub(crate) fn set_update_check(
+        &self,
+        check: crate::update::UpdateCheck,
+    ) -> Result<(), OperationError> {
+        self.update_config(
+            |cfg| {
+                cfg.update_check = check;
+                Ok(())
+            },
+            OperationError::Persist,
+        )
+        .map(drop)
+    }
+
     pub(crate) fn phone_may_sleep(&self) -> bool {
         lock(&self.cfg).phone_may_sleep
     }

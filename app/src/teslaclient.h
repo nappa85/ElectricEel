@@ -38,6 +38,9 @@ class TeslaClient : public QObject
     // Whether the phone may sleep while the car is away (honoured only with
     // bluetoothd's ConnectDevice, see SettingsPage).
     Q_PROPERTY(bool phoneMaySleep READ phoneMaySleep NOTIFY phoneMaySleepChanged)
+    // Settings → "Check for updates": once a day, Rust asks GitHub for the
+    // latest release and reports a newer one through updateAvailable.
+    Q_PROPERTY(bool updateCheck READ updateCheck NOTIFY updateCheckChanged)
     Q_PROPERTY(QString phoneKeyStatus READ phoneKeyStatus NOTIFY phoneKeyStatusChanged)
     Q_PROPERTY(bool phoneKeyActive READ phoneKeyActive NOTIFY phoneKeyActiveChanged)
     Q_PROPERTY(QString phoneKeyLink READ phoneKeyLink NOTIFY phoneKeyLinkChanged)
@@ -61,6 +64,7 @@ public:
     bool notificationEnabled() const { return m_notificationEnabled; }
     QStringList notificationActions() const { return m_notificationActions; }
     bool phoneMaySleep() const { return m_phoneMaySleep; }
+    bool updateCheck() const { return m_updateCheck; }
     QString phoneKeyStatus() const;
     bool phoneKeyActive() const { return m_phoneKeyActive; }
     QString phoneKeyLink() const { return m_phoneKeyLink; }
@@ -83,6 +87,9 @@ public slots:
     void setNotificationSettings(bool enabled, const QStringList &actions);
     // Applies the keep-awake mode immediately and on its own.
     void setPhoneMaySleep(bool enabled);
+    void setUpdateCheck(bool enabled);
+    // Only a release newer than this one notifies again.
+    void skipUpdate(const QString &version);
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -109,6 +116,9 @@ signals:
     void vehicleNameChanged();
     void notificationSettingsChanged();
     void phoneMaySleepChanged();
+    void updateCheckChanged();
+    // A release newer than this build, not skipped; url is its release page.
+    void updateAvailable(const QString &version, const QString &url);
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();
@@ -150,6 +160,7 @@ private:
     bool m_notificationEnabled = false;
     QStringList m_notificationActions = {QStringLiteral("lock"), QStringLiteral("unlock")};
     bool m_phoneMaySleep = false;
+    bool m_updateCheck = true;
     // Detects system suspend between application-state changes: the
     // monotonic clock stops during suspend while wall time keeps running.
     QElapsedTimer m_monotonic;

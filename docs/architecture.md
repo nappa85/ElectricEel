@@ -2,8 +2,10 @@
 
 Single Harbour RPM (`harbour-electric-eel`). No system service, no
 capabilities, no `devel-su` install. Sailjail permissions:
-`Bluetooth;Documents;Secrets` (`Documents` covers the `Documents/ElectricEel`
-phone-key logs; `Secrets` the private key, see [Private key](#private-key)).
+`Bluetooth;Documents;Internet;Secrets` (`Documents` covers the
+`Documents/ElectricEel` phone-key logs; `Secrets` the private key, see
+[Private key](#private-key); `Internet` the [update check](#update-check)
+alone).
 
 ## Components
 
@@ -423,6 +425,39 @@ Undo by deleting the drop-in and restarting Bluetooth. ElectricEel must be
 reopened after either change: the watcher probes for `ConnectDevice` when
 it starts (and notices it disappearing at the next failed call).
 
+## Update check
+
+`helper/src/update.rs`. Settings → **Check for updates**, on by default. Once a
+day the core asks GitHub's API for the latest release
+(`/repos/nappa85/ElectricEel/releases/latest`) and, when its tag is newer than
+this build, the UI posts a notification (`UpdateNotification.qml`) with three
+actions: open the release page, skip this version, don't check again. Nothing
+else goes over the internet: no identifier is sent, but GitHub sees the
+phone's IP address.
+
+- **Never wakes the phone.** The task looks again after each hour of the
+  runtime's clock, which stops while the phone sleeps, and checks only when a
+  day has passed on the wall clock since the last successful check (saved in
+  `update-checked`, beside `config.json`). A failed check, for example with no
+  network, is tried at the next look.
+- **The setting** is `update_check` in `config.json`: `{"mode":"off"}` or
+  `{"mode":"on"}`, with `"skip":"x.y.z"` after "Skip this version", so that
+  only a newer release notifies again. Turning the check back on keeps a
+  skipped release; turning it off forgets it. A value this build does not
+  understand resets the setting, never the rest of the file.
+- **HTTP** is reqwest, on the app's Tokio runtime, with rustls. Its crypto is
+  graviola (`rustls-graviola`, by rustls' author): Rust and assembly, so the
+  phone's build needs no C compiler (reqwest's default, aws-lc-rs, is a large
+  C library), and it includes post-quantum key exchange. It needs the `aes`,
+  `pmull`, `sha2` and `neon` CPU features on aarch64 and asserts them at first
+  use; a CPU without them skips the update check, with a log line, rather
+  than end the app. Certificates are checked against the phone's own store
+  (`rustls-platform-verifier`).
+- **The notification's actions** call back over the app's D-Bus name, as the
+  status notification's do. They take no arguments and act only on the release
+  the core reported, since any session process can call them. The release page
+  is built from the version, not taken from GitHub's answer.
+
 ## Source layout
 
 ```
@@ -431,6 +466,7 @@ helper/src/{tesla_ble,protocol_client,protocol_commands,phone_key,keys,keylog}.r
 helper/src/ble.rs                 a session: the radio and the protocol library
 helper/src/bluez/                 org.bluez D-Bus transport (tests: a fake BlueZ)
 helper/src/unlock.rs              asks for a locked key after the phone unlock
+helper/src/update.rs              the once-a-day update check (GitHub releases)
 helper/src/vault.rs               private key storage (Sailfish Secrets / tests)
 app/src/keyvault.c                Sailfish Secrets C API client for vault.rs
 helper/src/cover_action.rs        cover quick-action allow-list

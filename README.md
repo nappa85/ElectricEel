@@ -1,8 +1,10 @@
 # ElectricEel — Sailfish OS GUI for Tesla
 
 Control your Tesla from Sailfish OS over Bluetooth, with a GUI grouped
-like the official Tesla app. No account, no servers, no internet: your
-phone talks to the car directly over Bluetooth Low Energy.
+like the official Tesla app. No account and no servers: your phone talks
+to the car directly over Bluetooth Low Energy. The only internet use is a
+once-a-day check for a new release on GitHub, which can be turned off in
+Settings.
 
 ![electric-eel](./electric-eel.png)
 

@@ -119,6 +119,21 @@ Page {
         teslaClient.setPhoneMaySleep(sleepSwitch.checked)
     }
 
+    function loadUpdateCheck() {
+        var wasLoading = page.loadingConfig
+        page.loadingConfig = true
+        updateSwitch.checked = teslaClient.updateCheck
+        page.loadingConfig = wasLoading
+    }
+
+    // Applies at once; Rust echoes the saved value back through
+    // updateCheckChanged.
+    function applyUpdateCheck() {
+        if (page.loadingConfig)
+            return
+        teslaClient.setUpdateCheck(updateSwitch.checked)
+    }
+
     function chosenNotificationActions() {
         var actions = []
         for (var i = 0; i < notificationActionFields.count; i++) {
@@ -189,6 +204,7 @@ Page {
         }
         onNotificationSettingsChanged: page.loadNotificationSettings()
         onPhoneMaySleepChanged: page.loadKeepAwake()
+        onUpdateCheckChanged: page.loadUpdateCheck()
         onCommandFinished: {
             if (requestId !== page.nameRequestId)
                 return
@@ -212,6 +228,7 @@ Page {
         // TeslaClient already holds the last configuration: show it at once.
         page.loadNotificationSettings()
         page.loadKeepAwake()
+        page.loadUpdateCheck()
         page.probeBluetoothWaitMode()
         vehicleNameField.text = teslaClient.vehicleName
         teslaClient.refreshConfig()
@@ -584,6 +601,14 @@ Page {
                 color: Theme.secondaryColor
                 text: qsTr("App: ElectricEel %1   |   core: %2")
                     .arg(teslaClient.appVersion).arg(teslaClient.helperVersion)
+            }
+
+            TextSwitch {
+                id: updateSwitch
+                text: qsTr("Check for updates")
+                description: qsTr("Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.")
+                enabled: page.configReady
+                onCheckedChanged: page.applyUpdateCheck()
             }
 
             VersionWarning { client: teslaClient }

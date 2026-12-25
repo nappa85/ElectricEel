@@ -36,6 +36,7 @@ DISTFILES += \
     qml/harbour-electric-eel.qml \
     qml/PhoneKeyEvents.qml \
     qml/StatusNotification.qml \
+    qml/UpdateNotification.qml \
     qml/cover/CoverPage.qml \
     qml/pages/*.qml \
     qml/js/*.js \

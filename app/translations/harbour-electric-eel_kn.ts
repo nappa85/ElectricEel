@@ -562,7 +562,7 @@
       <translation>ಸೆಟ್ಟಿಂಗ್‌ಗಳು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="336" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Refresh</source>
       <translation>ರಿಫ್ರೆಶ್</translation>
     </message>
@@ -751,258 +751,268 @@
       <translation>ಸಂರಚನೆ ಲೋಡ್ ಆಗುತ್ತಿದೆ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="161" />
+      <location filename="../qml/pages/SettingsPage.qml" line="176" />
       <source>Key on file</source>
       <translation>ಕೀ ಇದೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="161" />
+      <location filename="../qml/pages/SettingsPage.qml" line="176" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>ಇನ್ನೂ ಕೀ ಇಲ್ಲ – ಮುಖ್ಯ ಮೆನುವಿನಲ್ಲಿ ವಾಹನ ಜೋಡಿಸಿ ಬಳಸಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="169" />
+      <location filename="../qml/pages/SettingsPage.qml" line="184" />
       <source>Saved</source>
       <translation>ಉಳಿಸಲಾಗಿದೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="169" />
+      <location filename="../qml/pages/SettingsPage.qml" line="184" />
       <source>Save failed: %1</source>
       <translation>ಉಳಿಸುವಿಕೆ ವಿಫಲ: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="196" />
+      <location filename="../qml/pages/SettingsPage.qml" line="212" />
       <source>Done</source>
       <translation>ಮುಗಿದಿದೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="206" />
+      <location filename="../qml/pages/SettingsPage.qml" line="222" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>%1 ಗೆ ರಫ್ತು ಮಾಡಲಾಗಿದೆ. Automagic ನಲ್ಲಿ ಈ ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಲು States → Import ಬಳಸಿ, ನಂತರ Reload Daemon ಆಯ್ಕೆಮಾಡಿ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="207" />
+      <location filename="../qml/pages/SettingsPage.qml" line="223" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic ರಫ್ತು ವಿಫಲವಾಗಿದೆ: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="229" />
+      <location filename="../qml/pages/SettingsPage.qml" line="246" />
       <source>Settings</source>
       <translation>ಸೆಟ್ಟಿಂಗ್‌ಗಳು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="253" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Vehicle VIN</source>
       <translation>ವಾಹನ VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <location filename="../qml/pages/SettingsPage.qml" line="275" />
       <source>17-character VIN</source>
       <translation>17-ಅಕ್ಷರ VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="278" />
+      <location filename="../qml/pages/SettingsPage.qml" line="295" />
       <source>Front-page car model</source>
       <translation>ಮೊದಲ ಪುಟದಲ್ಲಿ ಕಾರು ಮಾದರಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="279" />
+      <location filename="../qml/pages/SettingsPage.qml" line="296" />
       <source>Auto selects the model from the VIN</source>
       <translation>VIN ನಿಂದ ಮಾದರಿಯನ್ನು ಆಟೋ ಆಯ್ಕೆಮಾಡುತ್ತದೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="295" />
+      <location filename="../qml/pages/SettingsPage.qml" line="312" />
       <source>Key name</source>
       <translation>ಕೀ ಹೆಸರು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="296" />
+      <location filename="../qml/pages/SettingsPage.qml" line="313" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="306" />
+      <location filename="../qml/pages/SettingsPage.qml" line="323" />
       <source>Connect timeout</source>
       <translation>ಸಂಪರ್ಕ ಸಮಯಮಿತಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="313" />
-      <location filename="../qml/pages/SettingsPage.qml" line="327" />
+      <location filename="../qml/pages/SettingsPage.qml" line="330" />
+      <location filename="../qml/pages/SettingsPage.qml" line="344" />
       <source>%1 s</source>
       <translation>%1 ಸೆಕೆಂಡ್</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Command timeout</source>
       <translation>ಆದೇಶ ಸಮಯಮಿತಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="361" />
       <source>Cover actions</source>
       <translation>ಕವರ್ ಕ್ರಿಯೆಗಳು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="349" />
+      <location filename="../qml/pages/SettingsPage.qml" line="366" />
       <source>Left action</source>
       <translation>ಎಡ ಕ್ರಿಯೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="367" />
+      <location filename="../qml/pages/SettingsPage.qml" line="384" />
       <source>Right action</source>
       <translation>ಬಲ ಕ್ರಿಯೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="382" />
+      <location filename="../qml/pages/SettingsPage.qml" line="399" />
       <source>Car name</source>
       <translation>ಕಾರಿನ ಹೆಸರು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="387" />
+      <location filename="../qml/pages/SettingsPage.qml" line="404" />
       <source>Name shown in the car</source>
       <translation>ಕಾರಿನಲ್ಲಿ ತೋರಿಸುವ ಹೆಸರು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="405" />
       <source>Not read from the car yet</source>
       <translation>ಇನ್ನೂ ಕಾರಿನಿಂದ ಓದಿಲ್ಲ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="400" />
+      <location filename="../qml/pages/SettingsPage.qml" line="417" />
       <source>Read from car</source>
       <translation>ಕಾರಿನಿಂದ ಓದಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="421" />
       <source>Reading name...</source>
       <translation>ಹೆಸರು ಓದಲಾಗುತ್ತಿದೆ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="408" />
+      <location filename="../qml/pages/SettingsPage.qml" line="425" />
       <source>Rename car</source>
       <translation>ಕಾರಿನ ಹೆಸರು ಬದಲಿಸಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="416" />
+      <location filename="../qml/pages/SettingsPage.qml" line="433" />
       <source>Renaming car...</source>
       <translation>ಕಾರಿನ ಹೆಸರು ಬದಲಿಸಲಾಗುತ್ತಿದೆ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="429" />
+      <location filename="../qml/pages/SettingsPage.qml" line="446" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>ಕಾರು ಎಚ್ಚರವಾಗಿರುವಾಗ ಬ್ಲೂಟೂತ್ ಮೂಲಕ ಓದಲಾಗುತ್ತದೆ. ಹೆಸರು ಬದಲಿಸಿದರೆ ಕಾರಿನಲ್ಲಿ ಮತ್ತು Tesla ಅಪ್ಲಿಕೇಶನ್‌ನಲ್ಲಿ ಹೆಸರು ಬದಲಾಗುತ್ತದೆ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="432" />
+      <location filename="../qml/pages/SettingsPage.qml" line="449" />
       <source>Phone key</source>
       <translation>ಫೋನ್ ಕೀ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="436" />
+      <location filename="../qml/pages/SettingsPage.qml" line="453" />
       <source>Let the phone sleep while the car is away</source>
       <translation>ಕಾರು ದೂರದಲ್ಲಿರುವಾಗ ಫೋನ್ ನಿದ್ರಿಸಲು ಬಿಡಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="442" />
+      <location filename="../qml/pages/SettingsPage.qml" line="459" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>ಕಾರು ವ್ಯಾಪ್ತಿಗೆ ಬರುವವರೆಗೆ ಫೋನ್ ನಿದ್ರಿಸುತ್ತದೆ: ಕಾರಿನ Bluetooth ಸಂಪರ್ಕ ಅದನ್ನು ಎಬ್ಬಿಸುತ್ತದೆ, ಮತ್ತು ನೀವು ಹ್ಯಾಂಡಲ್ ಎಳೆದಾಗ ಕಾರು ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ. ಆಫ್: ಫೋನ್ ಕೀ ಆನ್ ಇರುವವರೆಗೆ ಫೋನ್ ಎಚ್ಚರವಾಗಿರುತ್ತದೆ, ಹೆಚ್ಚು ಬ್ಯಾಟರಿ ಬಳಕೆಯೊಂದಿಗೆ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="443" />
+      <location filename="../qml/pages/SettingsPage.qml" line="460" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Bluetooth ಪ್ರಾಯೋಗಿಕ ಮೋಡ್ ಅಗತ್ಯವಿದೆ (ಕೆಳಗೆ). ಅದು ಆನ್ ಆಗುವವರೆಗೆ, ಫೋನ್ ಕೀ ಆನ್ ಇರುವಾಗ ಫೋನ್ ಎಚ್ಚರವಾಗಿರುತ್ತದೆ, ಇದರಿಂದ ಅದು ಕಾರನ್ನು ಹುಡುಕಬಹುದು.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="456" />
+      <location filename="../qml/pages/SettingsPage.qml" line="473" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Bluetooth ಪ್ರಾಯೋಗಿಕ ಮೋಡ್ ಆಫ್ ಆಗಿದೆ: ಫೋನ್ ಕಾರಿಗಾಗಿ ಸ್ಕ್ಯಾನ್ ಮಾಡಬೇಕು, ಆದ್ದರಿಂದ ಫೋನ್ ಕೀ ಆನ್ ಇರುವಾಗ ಅದು ಎಚ್ಚರವಾಗಿರುತ್ತದೆ. ಅದನ್ನು ನಿದ್ರಿಸಲು ಮತ್ತು ಕಾರಿಗಾಗಿ ಕಾಯಲು ಬಿಡಲು, ಇದನ್ನು ಒಮ್ಮೆ root (devel-su) ಆಗಿ ಚಲಾಯಿಸಿ, ನಂತರ ElectricEel ಅನ್ನು ಮತ್ತೆ ತೆರೆಯಿರಿ. ಇದು Bluetooth ಅನ್ನು ಮರುಪ್ರಾರಂಭಿಸುತ್ತದೆ, ಮತ್ತು ಇತರ ಪ್ರಾಯೋಗಿಕ BlueZ ವೈಶಿಷ್ಟ್ಯಗಳನ್ನೂ ಲೋಡ್ ಮಾಡಬಹುದು.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="466" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>ಇದನ್ನು ಆಫ್ ಮಾಡಲು, ಇದನ್ನು root (devel-su) ಆಗಿ ಚಲಾಯಿಸಿ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="488" />
+      <location filename="../qml/pages/SettingsPage.qml" line="505" />
       <source>Copied</source>
       <translation>ನಕಲಿಸಲಾಗಿದೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="488" />
+      <location filename="../qml/pages/SettingsPage.qml" line="505" />
       <source>Copy command</source>
       <translation>ಆಜ್ಞೆಯನ್ನು ನಕಲಿಸಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="455" />
+      <location filename="../qml/pages/SettingsPage.qml" line="608" />
+      <source>Check for updates</source>
+      <translation>ಅಪ್‌ಡೇಟ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="609" />
+      <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
+      <translation>ದಿನಕ್ಕೊಮ್ಮೆ GitHub ನಲ್ಲಿ ಇತ್ತೀಚಿನ ಬಿಡುಗಡೆಯನ್ನು ಕೇಳುತ್ತದೆ ಮತ್ತು ಹೊಸದು ಬಂದಾಗ ನಿಮಗೆ ತಿಳಿಸುತ್ತದೆ. GitHub ನಿಮ್ಮ IP ವಿಳಾಸವನ್ನು ನೋಡುತ್ತದೆ.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="472" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Bluetooth ಪ್ರಾಯೋಗಿಕ ಮೋಡ್ ಆನ್ ಆಗಿದೆ: ಕಾರು ದೂರದಲ್ಲಿರುವಾಗ ಫೋನ್ ಸ್ಕ್ಯಾನ್ ಮಾಡದೆ ಅದಕ್ಕಾಗಿ ಕಾಯುತ್ತದೆ, ಆದ್ದರಿಂದ ಹತ್ತಿರದ ಇತರ Bluetooth ಸಾಧನಗಳು ಅದನ್ನು ಎಬ್ಬಿಸುವುದಿಲ್ಲ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="495" />
+      <location filename="../qml/pages/SettingsPage.qml" line="512" />
       <source>Status notification</source>
       <translation>ಸ್ಥಿತಿ ಅಧಿಸೂಚನೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="499" />
+      <location filename="../qml/pages/SettingsPage.qml" line="516" />
       <source>Show status notification</source>
       <translation>ಸ್ಥಿತಿ ಅಧಿಸೂಚನೆ ತೋರಿಸಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="500" />
+      <location filename="../qml/pages/SettingsPage.qml" line="517" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>ಸಂಪರ್ಕ, ಬ್ಯಾಟರಿ ಮತ್ತು ಚಾರ್ಜಿಂಗ್ ಸ್ಥಿತಿ ಹಾಗೂ ತ್ವರಿತ ಕ್ರಿಯೆಗಳೊಂದಿಗೆ ಈವೆಂಟ್‌ಗಳ ವೀಕ್ಷಣೆಯಲ್ಲಿ ಶಬ್ದರಹಿತ ಅಧಿಸೂಚನೆ. ElectricEel ಚಾಲನೆಯಲ್ಲಿರುವಾಗ ಲಭ್ಯ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="510" />
+      <location filename="../qml/pages/SettingsPage.qml" line="527" />
       <source>Quick action %1</source>
       <translation>ತ್ವರಿತ ಕ್ರಿಯೆ %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="515" />
+      <location filename="../qml/pages/SettingsPage.qml" line="532" />
       <source>None</source>
       <translation>ಯಾವುದೂ ಇಲ್ಲ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="524" />
+      <location filename="../qml/pages/SettingsPage.qml" line="541" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="533" />
+      <location filename="../qml/pages/SettingsPage.qml" line="550" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>ಹಾಟ್‌ಸ್ಪಾಟ್ ಫ್ಲೋಗಳನ್ನು ದಾಖಲೆಗಳಿಗೆ ರಫ್ತು ಮಾಡಿ, ನಂತರ Automagic ಗೆ ಆಮದು ಮಾಡಿ. Automagic, presence_inside ಬಂದಾಗ ಹಾಟ್‌ಸ್ಪಾಟ್ ಆನ್ ಮಾಡುತ್ತದೆ ಮತ್ತು presence_away_confirmed ಬಂದಾಗ ಆಫ್ ಮಾಡುತ್ತದೆ. presence_inside ಮೊದಲು ಬರದಿದ್ದರೆ ElectricEel, presence_far ನಂತರ 3 ನಿಮಿಷಗಳಲ್ಲಿ ಎರಡನೆಯ ಘಟನೆಯನ್ನು ಕಳುಹಿಸುತ್ತದೆ; ಪುನರಾವರ್ತಿತ presence_far ಘಟನೆಗಳು ಟೈಮರ್ ಅನ್ನು ಮರುಪ್ರಾರಂಭಿಸುವುದಿಲ್ಲ. ElectricEel ಚಾಲನೆಯಲ್ಲಿರಬೇಕು.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="538" />
+      <location filename="../qml/pages/SettingsPage.qml" line="555" />
       <source>Export Automagic flows</source>
       <translation>Automagic ಫ್ಲೋಗಳನ್ನು ರಫ್ತು ಮಾಡಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="541" />
+      <location filename="../qml/pages/SettingsPage.qml" line="558" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic ಫ್ಲೋಗಳನ್ನು ರಫ್ತು ಮಾಡಲಾಗುತ್ತಿದೆ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="553" />
+      <location filename="../qml/pages/SettingsPage.qml" line="570" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>ಹಿಂದಿನ ಆವೃತ್ತಿಯಲ್ಲಿ Automagic ಫ್ಲೋಗಳನ್ನು ಸೇರಿಸಿ ಬಳಸಿದ್ದರೆ, ಈ ಪೂರ್ವನಿಗದಿಯನ್ನು ಆಮದು ಮಾಡುವ ಮೊದಲು ಅದರ ಹಳೆಯ ಹಾಟ್‌ಸ್ಪಾಟ್ ಫ್ಲೋಗಳನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ. ಆಮದು ಮಾಡುವಾಗ ಒಂದೇ ID ಗಳ ಸಂಘರ್ಷಗಳನ್ನು ಪರಿಹರಿಸಲು Automagic ಅವಕಾಶ ನೀಡುತ್ತದೆ. ಆ್ಯಪ್ ಪ್ರಾರಂಭಿಸುವಂತಹ ನಿಮ್ಮ ಸ್ವಂತ ಫ್ಲೋಗಳಿಗೆ ಹೆಚ್ಚುವರಿ ಟ್ರಿಗರ್‌ಗಳೂ ಸೇರಿವೆ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="558" />
+      <location filename="../qml/pages/SettingsPage.qml" line="575" />
       <source>Save</source>
       <translation>ಉಳಿಸಿ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="572" />
+      <location filename="../qml/pages/SettingsPage.qml" line="589" />
       <source>Pairing &amp; Keys</source>
       <translation>ಜೋಡಣೆ &amp; ಕೀಗಳು</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="576" />
+      <location filename="../qml/pages/SettingsPage.qml" line="593" />
       <source>About</source>
       <translation>ಬಗ್ಗೆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="585" />
+      <location filename="../qml/pages/SettingsPage.qml" line="602" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>ಅಪ್ಲಿಕೇಶನ್: ElectricEel %1   |   ಕೋರ್: %2</translation>
     </message>
@@ -1058,6 +1068,34 @@
       <location filename="../qml/StatusNotification.qml" line="161" />
       <source>%1 done</source>
       <translation>%1: ಮುಗಿದಿದೆ</translation>
+    </message>
+  </context>
+  <context>
+    <name>UpdateNotification</name>
+    <message>
+      <location filename="../qml/UpdateNotification.qml" line="25" />
+      <source>ElectricEel %1 is available</source>
+      <translation>ElectricEel %1 ಲಭ್ಯವಿದೆ</translation>
+    </message>
+    <message>
+      <location filename="../qml/UpdateNotification.qml" line="26" />
+      <source>Tap to open the release page.</source>
+      <translation>ಬಿಡುಗಡೆ ಪುಟವನ್ನು ತೆರೆಯಲು ಟ್ಯಾಪ್ ಮಾಡಿ.</translation>
+    </message>
+    <message>
+      <location filename="../qml/UpdateNotification.qml" line="31" />
+      <source>Open release page</source>
+      <translation>ಬಿಡುಗಡೆ ಪುಟ ತೆರೆಯಿರಿ</translation>
+    </message>
+    <message>
+      <location filename="../qml/UpdateNotification.qml" line="36" />
+      <source>Skip this version</source>
+      <translation>ಈ ಆವೃತ್ತಿಯನ್ನು ಬಿಟ್ಟುಬಿಡಿ</translation>
+    </message>
+    <message>
+      <location filename="../qml/UpdateNotification.qml" line="41" />
+      <source>Don't check again</source>
+      <translation>ಮತ್ತೆ ಪರಿಶೀಲಿಸಬೇಡಿ</translation>
     </message>
   </context>
   <context>

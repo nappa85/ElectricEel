@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::cover_action::{self, CoverAction};
 pub(crate) use crate::ids::MAX_KEY_NAME_LEN;
 use crate::ids::{self, BtAddress, KeyName, Vin};
+use crate::update::UpdateCheck;
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
@@ -235,6 +236,9 @@ pub(crate) struct Config {
     /// `"always"` and the former `"battery_saver"` as `false`).
     #[serde(default)]
     pub phone_may_sleep: bool,
+    /// Settings → "Check for updates" (`update.rs`). On when absent.
+    #[serde(default)]
+    pub update_check: UpdateCheck,
 }
 
 impl Default for Config {
@@ -254,6 +258,7 @@ impl Default for Config {
             notification_enabled: false,
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
             phone_may_sleep: false,
+            update_check: UpdateCheck::default(),
         }
     }
 }
@@ -319,6 +324,10 @@ impl<'de> Deserialize<'de> for Config {
             /// Before `phone_may_sleep`: `"always"`, `"battery_saver"` or `"never"`.
             #[serde(default)]
             cpu_keepalive: Option<String>,
+            /// Read on its own: a value this build does not understand
+            /// resets the setting, never the rest of the file.
+            #[serde(default)]
+            update_check: Option<serde_json::Value>,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -362,6 +371,14 @@ impl<'de> Deserialize<'de> for Config {
             phone_may_sleep: raw
                 .phone_may_sleep
                 .unwrap_or(raw.cpu_keepalive.as_deref() == Some("never")),
+            update_check: raw.update_check.map_or_else(UpdateCheck::default, |value| {
+                serde_json::from_value(value).unwrap_or_else(|_| {
+                    eprintln!(
+                        "electric-eel: config.json update_check is invalid, resetting to default"
+                    );
+                    UpdateCheck::default()
+                })
+            }),
         })
     }
 }
@@ -914,6 +931,35 @@ mod tests {
     }
 
     #[test]
+    fn update_check_defaults_on_and_a_bad_value_resets_only_it() {
+        use crate::update::UpdateCheck;
+        let base = r#"{"vin":"5YJ3E1EA0PF100001","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
+        let read =
+            |extra: &str| serde_json::from_str::<Config>(&format!("{base}{extra}}}")).unwrap();
+        assert_eq!(read("").update_check, UpdateCheck::default());
+        assert_eq!(
+            read(r#","update_check":{"mode":"off"}"#).update_check,
+            UpdateCheck::Off
+        );
+        assert_eq!(
+            read(r#","update_check":{"mode":"on","skip":"0.7.0"}"#).update_check,
+            UpdateCheck::On {
+                skip: Some("0.7.0".parse().unwrap())
+            }
+        );
+        for bad in [
+            r#","update_check":{"mode":"later"}"#,
+            r#","update_check":"off""#,
+        ] {
+            let config = read(bad);
+            assert_eq!(config.update_check, UpdateCheck::default(), "{bad}");
+            assert!(config.vin.is_some(), "the rest is kept: {bad}");
+        }
+        let saved = serde_json::to_string(&Config::default()).unwrap();
+        assert!(saved.contains(r#""update_check":{"mode":"on"}"#), "{saved}");
+    }
+
+    #[test]
     fn phone_may_sleep_defaults_off_and_migrates_cpu_keepalive() {
         let base = r#"{"vin":"","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
         let read = |extra: &str| -> bool {
@@ -957,6 +1003,7 @@ mod tests {
             notification_enabled: true,
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
             phone_may_sleep: true,
+            update_check: crate::update::UpdateCheck::Off,
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();

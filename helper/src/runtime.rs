@@ -18,6 +18,7 @@ use crate::phone_key::PresenceEvent;
 use crate::rt;
 use crate::sync::lock;
 use crate::unlock::UnlockWatch;
+use crate::update::{UpdateCheck, UpdateChecker};
 
 pub type UiCallback = unsafe extern "C" fn(*mut c_void, *const c_char);
 
@@ -196,6 +197,15 @@ pub(crate) enum ControlRequest {
     SetPhoneMaySleep {
         enabled: bool,
     },
+    /// Settings → "Check for updates". Turning it on keeps a skipped release.
+    SetUpdateCheck {
+        enabled: bool,
+    },
+    /// The update notification's "Skip this version": only a newer release
+    /// notifies again.
+    SkipUpdate {
+        version: crate::update::Version,
+    },
     GetConfig,
     ExportAutomagic {
         documents_dir: String,
@@ -239,6 +249,7 @@ pub struct Runtime {
     keepalive: Option<CpuKeepAlive>,
     /// Asks for a locked key after the phone unlock.
     unlock: Option<UnlockWatch>,
+    update: Option<UpdateChecker>,
 }
 
 impl Runtime {
@@ -267,6 +278,13 @@ impl Runtime {
             UnlockWatch::start(move || {
                 lifecycle.ask_key.store(true, Ordering::SeqCst);
                 lifecycle.wake();
+            })
+        });
+        // Not in tests, as the lease: it would ask GitHub.
+        let update = enable_lease.then(|| {
+            let sink = Arc::clone(&sink);
+            UpdateChecker::start(Arc::clone(&core), move |notification| {
+                sink.send(notification);
             })
         });
         // The serial executor runs the work that must not overlap (commands,
@@ -298,6 +316,7 @@ impl Runtime {
             worker,
             keepalive,
             unlock,
+            update,
         }
     }
 
@@ -349,6 +368,7 @@ impl Drop for Runtime {
         // Detach before joining so shutdown cannot call into a destroyed UI.
         self.notifications.observe(None);
         self.unlock.take();
+        self.update.take();
         self.begin_shutdown();
         // Dropped on the UI thread at exit.
         let _ = rt::block_on(&mut self.worker);
@@ -748,6 +768,23 @@ async fn run(
             Wake::Request(Some(ControlRequest::SetPhoneMaySleep { enabled })) => {
                 save_phone_may_sleep(core, enabled, sink);
             }
+            Wake::Request(Some(ControlRequest::SetUpdateCheck { enabled })) => {
+                let check = match (enabled, core.update_check()) {
+                    (false, _) => UpdateCheck::Off,
+                    (true, UpdateCheck::Off) => UpdateCheck::default(),
+                    (true, on) => on,
+                };
+                save_update_check(core, check, sink);
+            }
+            Wake::Request(Some(ControlRequest::SkipUpdate { version })) => {
+                save_update_check(
+                    core,
+                    UpdateCheck::On {
+                        skip: Some(version),
+                    },
+                    sink,
+                );
+            }
             Wake::Request(Some(ControlRequest::GetConfig)) => sink.send(&config_loaded(core)),
             Wake::Request(Some(ControlRequest::PreviewDestination { request_id, text })) => {
                 sink.send(&preview(request_id, &text));
@@ -867,6 +904,7 @@ fn config_loaded(core: &Core) -> Notification {
         notification_enabled,
         notification_actions,
         phone_may_sleep: core.phone_may_sleep(),
+        update_check: core.update_check() != UpdateCheck::Off,
     }
 }
 
@@ -1021,6 +1059,15 @@ fn save_phone_may_sleep(core: &Core, enabled: bool, sink: &Notifications) {
     sink.config_changed(core);
 }
 
+/// Saves the update check setting; shows what is saved, success or not.
+fn save_update_check(core: &Core, check: UpdateCheck, sink: &Notifications) {
+    match core.set_update_check(check) {
+        Ok(()) => crate::keylog::log("core", &format!("update check set to {check:?}")),
+        Err(error) => crate::keylog::log("core", &format!("update check not saved: {error}")),
+    }
+    sink.config_changed(core);
+}
+
 /// What sharing `text` would send, without sending anything.
 fn preview(request_id: String, text: &str) -> Notification {
     let (ok, kind, value1, value2, error) = match Core::preview_destination(text) {
@@ -1118,6 +1165,48 @@ mod tests {
             r#"{"op":"set_phone_may_sleep","enabled":"never"}"#
         )
         .is_err());
+    }
+
+    /// What `TeslaClient`'s `setUpdateCheck` and `skipUpdate` submit: "Skip this
+    /// version" keeps the check on, and turning it on again after that
+    /// keeps the skipped release; off forgets it.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn the_update_check_requests_persist_and_are_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = Runtime::launch(Core::new(dir.path(), None).unwrap(), false);
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        let shown = |expected: bool| {
+            while receive(&receiver, "config_loaded", Duration::from_secs(2))["update_check"]
+                != expected
+            {}
+        };
+        let skipping = UpdateCheck::On {
+            skip: Some("0.7.0".parse().unwrap()),
+        };
+        assert_eq!(runtime.core.update_check(), UpdateCheck::default());
+        assert!(runtime.submit(r#"{"op":"skip_update","version":"0.7.0"}"#));
+        shown(true);
+        assert_eq!(runtime.core.update_check(), skipping);
+        assert!(runtime.submit(r#"{"op":"set_update_check","enabled":true}"#));
+        shown(true);
+        assert_eq!(runtime.core.update_check(), skipping);
+        assert!(runtime.submit(r#"{"op":"set_update_check","enabled":false}"#));
+        shown(false);
+        assert_eq!(runtime.core.update_check(), UpdateCheck::Off);
+        assert!(runtime.submit(r#"{"op":"set_update_check","enabled":true}"#));
+        shown(true);
+        assert_eq!(runtime.core.update_check(), UpdateCheck::default());
+        drop(runtime);
+        assert_eq!(
+            Core::new(dir.path(), None).unwrap().update_check(),
+            UpdateCheck::default()
+        );
+        // Not a version: refused.
+        assert!(
+            serde_json::from_str::<Request>(r#"{"op":"skip_update","version":"next"}"#).is_err()
+        );
     }
 
     #[test]

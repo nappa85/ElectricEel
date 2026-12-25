@@ -111,6 +111,8 @@ void TeslaClient::deliverNotification(const QByteArray &json)
                                   event.value("value1").toString(), event.value("value2").toString(), error);
     } else if (type == "share_finished") {
         emit shareFinished(id, ok, event.value("output").toString(), error);
+    } else if (type == "update_available") {
+        emit updateAvailable(event.value("version").toString(), event.value("url").toString());
     } else if (type == "status_refresh_requested") {
         emit statusRefreshRequested();
     } else if (type == "vehicle_status") {
@@ -165,6 +167,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     for (const QJsonValue &action : event.value("notification_actions").toArray())
         notificationActions.append(action.toString());
     const bool phoneMaySleep = event.value("phone_may_sleep").toBool();
+    const bool updateCheck = event.value("update_check").toBool(true);
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -176,6 +179,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const bool notificationChanged = m_notificationEnabled != notificationEnabled
         || m_notificationActions != notificationActions;
     const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
+    const bool updateCheckChanged = m_updateCheck != updateCheck;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -188,6 +192,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_notificationEnabled = notificationEnabled;
     m_notificationActions = notificationActions;
     m_phoneMaySleep = phoneMaySleep;
+    m_updateCheck = updateCheck;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -196,6 +201,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (vehicleNameChanged) emit this->vehicleNameChanged();
     if (notificationChanged) emit notificationSettingsChanged();
     if (phoneMaySleepChanged) emit this->phoneMaySleepChanged();
+    if (updateCheckChanged) emit this->updateCheckChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -247,6 +253,16 @@ void TeslaClient::setNotificationSettings(bool enabled, const QStringList &actio
 void TeslaClient::setPhoneMaySleep(bool enabled)
 {
     submit({{"op", "set_phone_may_sleep"}, {"enabled", enabled}});
+}
+
+void TeslaClient::setUpdateCheck(bool enabled)
+{
+    submit({{"op", "set_update_check"}, {"enabled", enabled}});
+}
+
+void TeslaClient::skipUpdate(const QString &version)
+{
+    submit({{"op", "skip_update"}, {"version", version}});
 }
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }

@@ -15,7 +15,8 @@ Comment[en]=Control your Tesla over Bluetooth
 X-Share-Methods=destination
 
 [X-Sailjail]
-Permissions=Bluetooth;Documents;Secrets
+# Internet: the update check (Settings → "Check for updates").
+Permissions=Bluetooth;Documents;Internet;Secrets
 OrganizationName=org.electriceel
 ApplicationName=harbour-electric-eel
 

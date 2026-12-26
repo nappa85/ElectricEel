@@ -37,7 +37,23 @@ type Tesla struct {
 	car            *vehicle.Vehicle
 	observerCancel context.CancelFunc
 	observerDone   chan struct{}
-	passive        atomic.Bool
+	// vcsec is closed once the current link's VCSEC session exists: the
+	// authentication responder waits for it (auth.go).
+	vcsec   chan struct{}
+	passive atomic.Bool
+}
+
+// sessionReady tells the authentication responder that the current link's
+// VCSEC session exists. Called on the operation worker, as connect is.
+func (t *Tesla) sessionReady() {
+	if t.vcsec == nil {
+		return
+	}
+	select {
+	case <-t.vcsec:
+	default:
+		close(t.vcsec)
+	}
 }
 
 func (t *Tesla) Bind(ctx context.Context, emit func(Observation), fault func(string), links LinkSink) {
@@ -108,6 +124,7 @@ func (t *Tesla) disconnect() {
 		t.car.Disconnect()
 		t.car = nil
 	}
+	t.vcsec = nil
 	if t.conn != nil {
 		t.conn.Close()
 		t.conn = nil
@@ -154,6 +171,8 @@ func (t *Tesla) authenticate(ctx context.Context, domain uint32, fresh bool) err
 		if status := classify(err).Status; fresh || status == NotConnected || status == Uncertain {
 			t.disconnect()
 		}
+	} else if domain == 1 {
+		t.sessionReady()
 	}
 	return err
 }

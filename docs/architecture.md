@@ -251,7 +251,12 @@ while the app is alive: it keeps an authenticated session up while the
 vehicle beacon is near and answers VCSEC `AuthenticationRequest` messages,
 so handle-pull unlock and drive work without tapping. Only genuine
 authentication requests are queued for passive entry (newest wins); a
-replaced request is logged as a diagnostic, not a fault. Nearness uses RSSI
+replaced request is logged as a diagnostic, not a fault. The car asks as soon
+as the link is up, while the session handshake still runs: a request waits
+for the link's VCSEC session, then the newest one is answered. Answered at
+once, the first request on each connection failed with "cannot send
+authenticated command before establishing a vehicle session", and the app
+showed a phone-key error until the car asked again. Nearness uses RSSI
 hysteresis (`helper/src/phone_key.rs`): one sample at or above -90 dBm enters
 near (discovery reports the car about once per scan session, so waiting for
 a second sample cost 20–30 s of handle pulling in field tests); a sample
@@ -361,8 +366,11 @@ completing does: with `ConnectDevice` the link came up about a second after the
 car appeared, and the phone was asleep 78–92% of the time while the car was
 away. After every resume
 the phone-key log gets a `suspend` line with the time asleep and the Bluetooth
-driver's wakeup-source event counts (`suspendlog.rs`); the suspend count and
-wakeup IRQ read `?` inside Sailjail. Daily phone-key logs record the granted period, first
+driver's wakeup-source event counts (`suspendlog.rs`), then the battery:
+percentage, remaining charge in mAh (finer than the percentage, so one
+sleep's drain shows) and whether it is charging, from
+`/sys/class/power_supply/battery`. The suspend count and wakeup IRQ read `?`
+inside Sailjail. Daily phone-key logs record the granted period, first
 successful hold, every D-Bus failure, and display status (`0` unknown, `1` off,
 `2` dimmed, `3` on), separately from Qt app lifecycle. Periodic wakeups cannot
 preserve an authenticated GATT session and are not used.

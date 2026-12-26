@@ -48,8 +48,30 @@ func authTap(ctx context.Context, passive *atomic.Bool, requests chan int, logf 
 	}
 }
 
+// awaitSession holds an authentication request until the link's VCSEC session
+// exists (ready closes), and returns the newest request by then. The vehicle
+// asks as soon as the link is up, while connect's session handshake still
+// runs: answered before it ends, the request failed with ErrNoSession and the
+// vehicle had to ask again. false: the link or the responder ended first.
+func awaitSession(ctx context.Context, down, ready <-chan struct{}, requests <-chan int, level int) (int, bool) {
+	select {
+	case <-ready:
+	case <-ctx.Done():
+		return 0, false
+	case <-down:
+		return 0, false
+	}
+	select {
+	case newer := <-requests:
+		level = newer
+	default:
+	}
+	return level, true
+}
+
 // startAuthResponder answers the vehicle's authentication requests (a pulled
-// door handle) on the current link until it ends.
+// door handle) on the current link until it ends, once its VCSEC session
+// exists.
 func (t *Tesla) startAuthResponder() {
 	root := t.root
 	if root == nil {
@@ -57,7 +79,8 @@ func (t *Tesla) startAuthResponder() {
 	}
 	ctx, cancel := context.WithCancel(root)
 	t.observerCancel, t.observerDone = cancel, make(chan struct{})
-	done, link, car := t.observerDone, t.conn, t.car
+	t.vcsec = make(chan struct{})
+	done, link, car, ready := t.observerDone, t.conn, t.car, t.vcsec
 	requests := make(chan int, 1)
 	link.setTap(authTap(ctx, &t.passive, requests, t.diagnostic))
 	go func() {
@@ -71,6 +94,13 @@ func (t *Tesla) startAuthResponder() {
 			case <-link.down:
 				return // Rust noticed, or is told by the link.
 			case level := <-requests:
+				if !t.passive.Load() {
+					continue
+				}
+				level, ok := awaitSession(ctx, link.down, ready, requests, level)
+				if !ok {
+					return
+				}
 				if !t.passive.Load() {
 					continue
 				}
@@ -113,6 +143,7 @@ func (t *Tesla) enrollment(ctx context.Context, req Request) Result {
 		if err := t.car.StartSession(ctx, []protocol.Domain{protocol.DomainVCSEC}); err != nil {
 			return classify(err)
 		}
+		t.sessionReady()
 	}
 	payload, err := (protojson.MarshalOptions{}).Marshal(info)
 	result := classify(err)

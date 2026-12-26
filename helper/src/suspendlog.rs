@@ -1,6 +1,7 @@
 //! Records phone suspends in the phone-key log, so a field test can tell how
 //! the phone key behaves when MCE lets the phone sleep: how long each sleep
-//! lasted, what woke the phone, and whether the Bluetooth chip did.
+//! lasted, what woke the phone, whether the Bluetooth chip did, and the
+//! battery at each wake-up.
 //!
 //! `CLOCK_BOOTTIME` counts suspended time and `CLOCK_MONOTONIC` does not, so
 //! their difference grows by exactly the time spent asleep. Ordinary timers
@@ -8,6 +9,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// The kernel's battery, as Linux names it.
+const BATTERY: &str = "/sys/class/power_supply/battery";
 
 /// Wakeup sources of the `MediaTek` Bluetooth driver worth reporting.
 const BT_SOURCES: [&str; 3] = ["btevent_eint", "bt_drv_io", "bt_psm"];
@@ -65,12 +69,28 @@ impl SuspendLog {
         crate::keylog::log(
             "suspend",
             &format!(
-                "asleep {:.1}s suspends={suspends} wake_irq={irq} bt_events={}",
+                "asleep {:.1}s suspends={suspends} wake_irq={irq} bt_events={} {}",
                 slept.as_secs_f64(),
-                bluetooth.join(",")
+                bluetooth.join(","),
+                battery(Path::new(BATTERY))
             ),
         );
     }
+}
+
+/// The battery in `dir`: percentage, remaining charge (finer than the
+/// percentage, so one sleep's drain shows) and whether it is charging.
+/// `?` for what cannot be read.
+fn battery(dir: &Path) -> String {
+    let capacity = read_u64(&dir.join("capacity")).map_or_else(|| "?".into(), |p| format!("{p}%"));
+    // µAh.
+    let charge = read_u64(&dir.join("charge_counter"))
+        .map_or_else(|| "?".into(), |uah| format!("{}mAh", uah / 1000));
+    let status = fs::read_to_string(dir.join("status")).map_or_else(
+        |_| "?".into(),
+        |status| status.trim().to_lowercase().replace(' ', "-"),
+    );
+    format!("battery={capacity} charge={charge} {status}")
 }
 
 fn read_u64(path: &Path) -> Option<u64> {
@@ -109,6 +129,25 @@ mod tests {
         let first = asleep().expect("clocks readable");
         let second = asleep().expect("clocks readable");
         assert!(second + Duration::from_millis(5) >= first);
+    }
+
+    #[cfg_attr(miri, ignore = "reads files, outside Miri")]
+    #[test]
+    fn the_battery_reads_as_the_kernel_reports_it() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(battery(dir.path()), "battery=? charge=? ?");
+        fs::write(dir.path().join("capacity"), "27\n").unwrap();
+        fs::write(dir.path().join("charge_counter"), "1015200\n").unwrap();
+        fs::write(dir.path().join("status"), "Not charging\n").unwrap();
+        assert_eq!(
+            battery(dir.path()),
+            "battery=27% charge=1015mAh not-charging"
+        );
+        fs::write(dir.path().join("status"), "Discharging\n").unwrap();
+        assert_eq!(
+            battery(dir.path()),
+            "battery=27% charge=1015mAh discharging"
+        );
     }
 
     #[cfg_attr(miri, ignore = "reads kernel clocks and /sys, outside Miri")]

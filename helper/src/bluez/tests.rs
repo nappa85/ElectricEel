@@ -1525,16 +1525,23 @@ fn teslas_library_talks_over_rusts_link() {
     fake.car_arrives();
     session.connect_to_reported_car();
 
-    // The car asks for the key, in two blocks. There is no vehicle session
-    // to sign the answer with, which Go can only say if the request arrived.
+    // The car asks for the key, each time in two blocks. There is no
+    // vehicle session to sign the answer with: the requests wait for one,
+    // and a third replaces the one still queued, which Go reports. It can
+    // only say so if the requests arrived whole.
     let request = frame(&AUTHENTICATION_REQUEST).unwrap();
-    fake.notifies(&request[..5]);
-    fake.notifies(&request[5..]);
-    let refused = session.observed(ObservationKind::AuthFailed);
+    for _ in 0..3 {
+        fake.notifies(&request[..5]);
+        fake.notifies(&request[5..]);
+    }
+    let replaced = block_on(async {
+        tokio::time::timeout(Duration::from_secs(5), session.protocol.diagnostic()).await
+    })
+    .expect("no diagnostic")
+    .unwrap();
     assert!(
-        refused.error.contains("before establishing"),
-        "{}",
-        refused.error
+        replaced.contains("replaced an unanswered authentication request"),
+        "{replaced}"
     );
 
     // A handshake goes out through BlueZ, whole. This car never answers.
@@ -1570,6 +1577,20 @@ fn teslas_library_talks_over_rusts_link() {
     assert_eq!(unsure.status, Status::Uncertain, "{}", unsure.error);
     session.observed(ObservationKind::Disconnected);
     assert!(!fake.state().connected);
+    // The requests were never answered without a session: the link ended
+    // first. Answered at once, each failed (it used to, with ErrNoSession).
+    {
+        let mut seen = session.seen.lock().unwrap();
+        while let Some(observation) = session.protocol.poll_observation() {
+            seen.push(observation);
+        }
+        assert!(
+            !seen
+                .iter()
+                .any(|seen| seen.kind == ObservationKind::AuthFailed),
+            "answered without a session"
+        );
+    }
     fake.wait_calls("ConnectDevice", 2);
 
     // The link drops during an operation.

@@ -77,3 +77,58 @@ func commandID(t *testing.T, name string) uint32 {
 	t.Fatalf("unknown command %s", name)
 	return 0
 }
+
+// The vehicle asks for authentication as soon as the link is up, while
+// connect's session handshake still runs. The request waits for the session
+// (it used to fail with ErrNoSession), and the newest one by then is answered.
+func TestAuthenticationWaitsForTheSessionAndAnswersTheNewest(t *testing.T) {
+	ready, down := make(chan struct{}), make(chan struct{})
+	requests := make(chan int, 1)
+	answered := make(chan [2]int, 1)
+	go func() {
+		level, ok := awaitSession(context.Background(), down, ready, requests, 1)
+		ok2 := 0
+		if ok {
+			ok2 = 1
+		}
+		answered <- [2]int{level, ok2}
+	}()
+	select {
+	case got := <-answered:
+		t.Fatalf("answered before the session existed: %v", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	requests <- 2 // The vehicle asked again meanwhile.
+	tesla := &Tesla{vcsec: ready}
+	tesla.sessionReady()
+	tesla.sessionReady() // Once more, as another authenticate on the link does.
+	select {
+	case got := <-answered:
+		if got != [2]int{2, 1} {
+			t.Fatalf("answered %v, want the newest request (2)", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("not answered once the session existed")
+	}
+	// Later requests on the same link are answered at once.
+	if level, ok := awaitSession(context.Background(), down, ready, requests, 1); !ok || level != 1 {
+		t.Fatalf("got %d %v", level, ok)
+	}
+}
+
+// A link that ends, or a responder stopped, before the session exists
+// answers nothing.
+func TestAuthenticationWaitEndsWithTheLink(t *testing.T) {
+	ready, down := make(chan struct{}), make(chan struct{})
+	close(down)
+	if _, ok := awaitSession(context.Background(), down, ready, make(chan int, 1), 1); ok {
+		t.Fatal("answered on a link that ended")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok := awaitSession(ctx, make(chan struct{}), ready, make(chan int, 1), 1); ok {
+		t.Fatal("answered after the responder stopped")
+	}
+	// No session channel (none started yet): nothing to mark.
+	(&Tesla{}).sessionReady()
+}

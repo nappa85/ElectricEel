@@ -44,6 +44,8 @@ mod cpukeepalive;
 #[cfg(feature = "runtime")]
 mod dbus;
 #[cfg(feature = "runtime")]
+mod ha;
+#[cfg(feature = "runtime")]
 mod http;
 #[cfg(feature = "runtime")]
 mod notification;

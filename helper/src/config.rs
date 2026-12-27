@@ -239,6 +239,88 @@ pub(crate) struct Config {
     /// Settings → "Check for updates" (`update.rs`). On when absent.
     #[serde(default)]
     pub update_check: UpdateCheck,
+    /// How commands reach the car out of Bluetooth range (`ha.rs`).
+    #[serde(default)]
+    pub remote: Remote,
+}
+
+/// How commands reach the car when it is out of Bluetooth range, and Home
+/// Assistant's settings, kept while it is off (turned off to save mobile
+/// data, it is back on without connecting again).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Remote {
+    pub mode: RemoteMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_assistant: Option<HomeAssistant>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteMode {
+    /// They don't: Bluetooth only.
+    #[default]
+    Off,
+    /// Through Home Assistant's Tesla Fleet integration.
+    HomeAssistant,
+}
+
+/// Home Assistant as connected. Its access token is in the vault, not here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeAssistant {
+    pub url: String,
+    /// The car's entities by type and the integration's key
+    /// (`lock.vehicle_state_locked` to `lock.model_3_lock`), as found in
+    /// Home Assistant's registry.
+    #[serde(default)]
+    pub entities: std::collections::BTreeMap<String, String>,
+    /// Whether Home Assistant reads temperatures in Celsius.
+    #[serde(default = "yes")]
+    pub celsius: bool,
+}
+
+impl Remote {
+    /// Home Assistant's settings, when commands go through it.
+    #[must_use]
+    pub fn home_assistant(&self) -> Option<&HomeAssistant> {
+        self.home_assistant
+            .as_ref()
+            .filter(|_| self.mode == RemoteMode::HomeAssistant)
+    }
+}
+
+impl<'de> Deserialize<'de> for Remote {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Current {
+            #[serde(default)]
+            mode: RemoteMode,
+            #[serde(default)]
+            home_assistant: Option<HomeAssistant>,
+            // The first form, with Home Assistant's settings beside the mode.
+            #[serde(default)]
+            url: Option<String>,
+            #[serde(default)]
+            entities: std::collections::BTreeMap<String, String>,
+            #[serde(default = "yes")]
+            celsius: bool,
+        }
+        let current = Current::deserialize(deserializer)?;
+        let home_assistant = current.home_assistant.or_else(|| {
+            current.url.map(|url| HomeAssistant {
+                url,
+                entities: current.entities,
+                celsius: current.celsius,
+            })
+        });
+        Ok(Self {
+            mode: current.mode,
+            home_assistant,
+        })
+    }
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -259,6 +341,7 @@ impl Default for Config {
             notification_actions: DEFAULT_NOTIFICATION_ACTIONS.to_vec(),
             phone_may_sleep: false,
             update_check: UpdateCheck::default(),
+            remote: Remote::default(),
         }
     }
 }
@@ -328,6 +411,10 @@ impl<'de> Deserialize<'de> for Config {
             /// resets the setting, never the rest of the file.
             #[serde(default)]
             update_check: Option<serde_json::Value>,
+            /// Read on its own too: a value this build does not understand
+            /// turns remote commands off, never loses the rest of the file.
+            #[serde(default)]
+            remote: Option<serde_json::Value>,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -371,16 +458,24 @@ impl<'de> Deserialize<'de> for Config {
             phone_may_sleep: raw
                 .phone_may_sleep
                 .unwrap_or(raw.cpu_keepalive.as_deref() == Some("never")),
-            update_check: raw.update_check.map_or_else(UpdateCheck::default, |value| {
-                serde_json::from_value(value).unwrap_or_else(|_| {
-                    eprintln!(
-                        "electric-eel: config.json update_check is invalid, resetting to default"
-                    );
-                    UpdateCheck::default()
-                })
-            }),
+            remote: lenient(raw.remote, "remote"),
+            update_check: lenient(raw.update_check, "update_check"),
         })
     }
+}
+
+/// A setting read on its own: absent, or a value this build does not
+/// understand, is the default, and never loses the rest of the file.
+fn lenient<T: serde::de::DeserializeOwned + Default>(
+    value: Option<serde_json::Value>,
+    name: &str,
+) -> T {
+    value.map_or_else(T::default, |value| {
+        serde_json::from_value(value).unwrap_or_else(|_| {
+            eprintln!("electric-eel: config.json {name} is invalid, resetting to default");
+            T::default()
+        })
+    })
 }
 
 impl Config {
@@ -931,6 +1026,51 @@ mod tests {
     }
 
     #[test]
+    fn remote_defaults_off_and_a_bad_value_turns_only_it_off() {
+        let base = r#"{"vin":"5YJ3E1EA0PF100001","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
+        let read =
+            |extra: &str| serde_json::from_str::<Config>(&format!("{base}{extra}}}")).unwrap();
+        assert_eq!(read("").remote, Remote::default());
+        let connected = Remote {
+            mode: RemoteMode::HomeAssistant,
+            home_assistant: Some(HomeAssistant {
+                url: "https://ha.example.com".into(),
+                entities: std::collections::BTreeMap::new(),
+                celsius: true,
+            }),
+        };
+        // The first form, settings beside the mode, still reads.
+        assert_eq!(
+            read(r#","remote":{"mode":"home_assistant","url":"https://ha.example.com"}"#).remote,
+            connected
+        );
+        assert_eq!(
+            read(r#","remote":{"mode":"home_assistant","home_assistant":{"url":"https://ha.example.com"}}"#).remote,
+            connected
+        );
+        // Off keeps the settings, for turning it back on.
+        let off =
+            read(r#","remote":{"mode":"off","home_assistant":{"url":"https://ha.example.com"}}"#)
+                .remote;
+        assert_eq!(off.home_assistant, connected.home_assistant);
+        assert_eq!(off.home_assistant(), None);
+        assert_eq!(
+            connected.home_assistant(),
+            connected.home_assistant.as_ref()
+        );
+        for bad in [
+            r#","remote":{"mode":"carrier_pigeon"}"#,
+            r#","remote":"home_assistant""#,
+        ] {
+            let config = read(bad);
+            assert_eq!(config.remote, Remote::default(), "{bad}");
+            assert!(config.vin.is_some(), "the rest is kept: {bad}");
+        }
+        let saved = serde_json::to_string(&Config::default()).unwrap();
+        assert!(saved.contains(r#""remote":{"mode":"off"}"#), "{saved}");
+    }
+
+    #[test]
     fn update_check_defaults_on_and_a_bad_value_resets_only_it() {
         use crate::update::UpdateCheck;
         let base = r#"{"vin":"5YJ3E1EA0PF100001","key_name":"k","connect_timeout_sec":20,"command_timeout_sec":5,"vin_state":"unpaired""#;
@@ -1004,12 +1144,21 @@ mod tests {
             notification_actions: vec![CoverAction::Honk, CoverAction::Lock],
             phone_may_sleep: true,
             update_check: crate::update::UpdateCheck::Off,
+            remote: Remote {
+                mode: RemoteMode::Off,
+                home_assistant: Some(HomeAssistant {
+                    url: "https://ha.example.com".into(),
+                    entities: [("button.honk".to_string(), "button.eel_honk".to_string())].into(),
+                    celsius: false,
+                }),
+            },
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();
         assert_eq!(restored.cover_left_action, cfg.cover_left_action);
         assert_eq!(restored.cover_right_action, cfg.cover_right_action);
         assert_eq!(restored.vehicle_name, "Eel");
+        assert_eq!(restored.remote, cfg.remote);
         assert_eq!(
             restored.vehicle_address,
             Some(crate::ids::address("C0:FF:EE:12:34:56"))

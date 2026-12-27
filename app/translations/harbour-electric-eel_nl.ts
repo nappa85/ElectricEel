@@ -990,103 +990,113 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="104" />
-      <location filename="../qml/pages/FirstPage.qml" line="330" />
+      <location filename="../qml/pages/FirstPage.qml" line="126" />
+      <location filename="../qml/pages/FirstPage.qml" line="352" />
       <source>No VIN configured</source>
       <translation>Geen VIN ingesteld</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="100" />
+      <location filename="../qml/pages/FirstPage.qml" line="122" />
       <source>No key: generate and pair a key first</source>
       <translation>Geen sleutel: maak en koppel eerst een sleutel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>Key ready</source>
       <translation>Sleutel klaar</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Geen sleutel - tik voor Instellingen / Koppelen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="388" />
+      <location filename="../qml/pages/FirstPage.qml" line="410" />
       <source> • charging</source>
       <translation> • aan het laden</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="397" />
+      <location filename="../qml/pages/FirstPage.qml" line="419" />
       <source>• %1°C</source>
       <translation>• %1°C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="422" />
+      <location filename="../qml/pages/FirstPage.qml" line="444" />
       <source>Updating...</source>
       <translation>Bezig met bijwerken...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="424" />
+      <location filename="../qml/pages/FirstPage.qml" line="446" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>Status niet beschikbaar (%1). Het voertuig slaapt mogelijk - probeer Voertuig wekken (Attentie) en dan Status vernieuwen.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <location filename="../qml/pages/FirstPage.qml" line="448" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>Wachten op de auto: de status wordt bijgewerkt zodra de telefoonsleutel verbinding maakt</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <location filename="../qml/pages/FirstPage.qml" line="450" />
       <source>Updated just now, waiting for the car</source>
       <translation>Zojuist bijgewerkt, wachten op de auto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>%1 min geleden bijgewerkt, wachten op de auto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="432" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Pull down to refresh status</source>
       <translation>Trek omlaag om de status te vernieuwen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="434" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <source>Updated just now, through Home Assistant</source>
+      <translation>Zojuist bijgewerkt, via Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <source>Updated %1m ago, through Home Assistant</source>
+      <translation>%1 min geleden bijgewerkt, via Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated just now</source>
       <translation>Zojuist bijgewerkt</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="435" />
+      <location filename="../qml/pages/FirstPage.qml" line="461" />
       <source>Updated %1m ago</source>
       <translation>%1 min geleden bijgewerkt</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="489" />
+      <location filename="../qml/pages/FirstPage.qml" line="515" />
       <source>Categories</source>
       <translation>Categorieën</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="538" />
+      <location filename="../qml/pages/FirstPage.qml" line="564" />
       <source>Send Destination</source>
       <translation>Bestemming verzenden</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="542" />
+      <location filename="../qml/pages/FirstPage.qml" line="568" />
       <source>Pair Vehicle</source>
       <translation>Voertuig koppelen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="546" />
+      <location filename="../qml/pages/FirstPage.qml" line="572" />
       <source>Settings</source>
       <translation>Instellingen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="353" />
+      <location filename="../qml/pages/SettingsPage.qml" line="411" />
       <source>Refresh</source>
       <translation>Vernieuwen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="550" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Refresh Status</source>
       <translation>Status vernieuwen</translation>
     </message>
@@ -1557,268 +1567,353 @@
       <translation>Configuratie laden...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="149" />
+      <source>Forgetting Home Assistant</source>
+      <translation>Home Assistant vergeten</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="160" />
+      <source>Looking for the car in Home Assistant...</source>
+      <translation>Auto zoeken in Home Assistant...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>Key on file</source>
       <translation>Sleutel aanwezig</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Nog geen sleutel - gebruik Voertuig koppelen in het hoofdmenu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Saved</source>
       <translation>Opgeslagen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Save failed: %1</source>
       <translation>Opslaan mislukt: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="212" />
+      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <source>Connected: Home Assistant has %1 of the car's controls.</source>
+      <translation>Verbonden: Home Assistant heeft %1 bedieningselementen van de auto.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="267" />
       <source>Done</source>
       <translation>Klaar</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="222" />
+      <location filename="../qml/pages/SettingsPage.qml" line="277" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Geëxporteerd naar %1. Gebruik in Automagic States → Import om deze map te selecteren en daarna Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="223" />
+      <location filename="../qml/pages/SettingsPage.qml" line="278" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic-export mislukt: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="246" />
+      <location filename="../qml/pages/SettingsPage.qml" line="304" />
       <source>Settings</source>
       <translation>Instellingen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="270" />
+      <location filename="../qml/pages/SettingsPage.qml" line="328" />
       <source>Vehicle VIN</source>
       <translation>Voertuig-VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="275" />
+      <location filename="../qml/pages/SettingsPage.qml" line="333" />
       <source>17-character VIN</source>
       <translation>17-tekens VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="295" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Front-page car model</source>
       <translation>Automodel op voorpagina</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="296" />
+      <location filename="../qml/pages/SettingsPage.qml" line="354" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto kiest het model aan de hand van de VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="312" />
+      <location filename="../qml/pages/SettingsPage.qml" line="370" />
       <source>Key name</source>
       <translation>Sleutelnaam</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="313" />
+      <location filename="../qml/pages/SettingsPage.qml" line="371" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="381" />
       <source>Connect timeout</source>
       <translation>Verbindings-timeout</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="330" />
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="402" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
       <source>Command timeout</source>
       <translation>Opdracht-timeout</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="361" />
+      <location filename="../qml/pages/SettingsPage.qml" line="419" />
       <source>Cover actions</source>
       <translation>Omslagacties</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="366" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Left action</source>
       <translation>Linkeractie</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="384" />
+      <location filename="../qml/pages/SettingsPage.qml" line="442" />
       <source>Right action</source>
       <translation>Rechteractie</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="457" />
       <source>Car name</source>
       <translation>Autonaam</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Name shown in the car</source>
       <translation>Naam die in de auto wordt getoond</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="463" />
       <source>Not read from the car yet</source>
       <translation>Nog niet uit de auto gelezen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="417" />
+      <location filename="../qml/pages/SettingsPage.qml" line="475" />
       <source>Read from car</source>
       <translation>Uit auto lezen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="421" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Reading name...</source>
       <translation>Naam lezen...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>Rename car</source>
       <translation>Auto hernoemen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="433" />
+      <location filename="../qml/pages/SettingsPage.qml" line="491" />
       <source>Renaming car...</source>
       <translation>Auto hernoemen...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="446" />
+      <location filename="../qml/pages/SettingsPage.qml" line="504" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Wordt via Bluetooth gelezen terwijl de auto wakker is. Hernoemen wijzigt de naam in de auto en in de Tesla-app.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="449" />
+      <location filename="../qml/pages/SettingsPage.qml" line="507" />
       <source>Phone key</source>
       <translation>Telefoonsleutel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="453" />
+      <location filename="../qml/pages/SettingsPage.qml" line="511" />
       <source>Let the phone sleep while the car is away</source>
       <translation>Laat de telefoon slapen zolang de auto weg is</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="459" />
+      <location filename="../qml/pages/SettingsPage.qml" line="517" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>De telefoon slaapt tot de auto binnen bereik komt: de Bluetooth-verbinding van de auto wekt hem, en de auto ontgrendelt wanneer je aan de hendel trekt. Uit: de telefoon blijft wakker zolang de telefoonsleutel aan staat, met een veel hoger batterijverbruik.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="460" />
+      <location filename="../qml/pages/SettingsPage.qml" line="518" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Vereist de experimentele Bluetooth-modus (hieronder). Zolang die niet aan staat, blijft de telefoon wakker zolang de telefoonsleutel aan staat, zodat hij de auto kan vinden.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="473" />
+      <location filename="../qml/pages/SettingsPage.qml" line="531" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>De experimentele Bluetooth-modus staat uit: de telefoon moet naar de auto scannen, dus blijft hij wakker zolang de telefoonsleutel aan staat. Om hem te laten slapen en op de auto te laten wachten, voer je dit één keer uit als root (devel-su) en open je ElectricEel opnieuw. Dit herstart Bluetooth en kan ook andere experimentele BlueZ-functies laden.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="483" />
+      <location filename="../qml/pages/SettingsPage.qml" line="541" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>Voer dit uit als root (devel-su) om hem uit te zetten.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copied</source>
       <translation>Gekopieerd</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copy command</source>
       <translation>Opdracht kopiëren</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="608" />
+      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <source>Away from the car</source>
+      <translation>Weg van de auto</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <source>Commands out of range</source>
+      <translation>Opdrachten buiten bereik</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="576" />
+      <source>Out of Bluetooth range, commands can go through Home Assistant's Tesla Fleet integration, which reaches the car through Tesla's servers. In range, the phone key always uses Bluetooth.</source>
+      <translation>Buiten Bluetooth-bereik kunnen opdrachten via de Tesla Fleet-integratie van Home Assistant gaan, die de auto via de servers van Tesla bereikt. Binnen bereik gebruikt de telefoonsleutel altijd Bluetooth.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="579" />
+      <source>Bluetooth only</source>
+      <translation>Alleen Bluetooth</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <source>Through Home Assistant</source>
+      <translation>Via Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
+      <source>Home Assistant address</source>
+      <translation>Adres van Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="600" />
+      <source>Long-lived access token</source>
+      <translation>Langdurig toegangstoken</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="601" />
+      <source>Access token</source>
+      <translation>Toegangstoken</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="610" />
+      <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
+      <translation>Maak het token aan in Home Assistant: je profiel, Beveiliging, Langdurige toegangstokens. ElectricEel bewaart het in de beveiligde opslag van de telefoon.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect again</source>
+      <translation>Opnieuw verbinden</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect</source>
+      <translation>Verbinden</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="632" />
+      <source>Connected to %1: %2 of the car's controls.</source>
+      <translation>Verbonden met %1: %2 bedieningselementen van de auto.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="645" />
+      <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
+      <translation>Home Assistant op %1 blijft bewaard, met het token: opnieuw kiezen vraagt geen nieuwe verbinding.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
+      <source>Forget Home Assistant</source>
+      <translation>Home Assistant vergeten</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="752" />
       <source>Check for updates</source>
       <translation>Controleren op updates</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="609" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>Vraagt één keer per dag aan GitHub wat de nieuwste release is en meldt het wanneer er een nieuwere is. GitHub ziet je IP-adres.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="472" />
+      <location filename="../qml/pages/SettingsPage.qml" line="530" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>De experimentele Bluetooth-modus staat aan: zolang de auto weg is, wacht de telefoon erop zonder te scannen, zodat andere Bluetooth-apparaten in de buurt hem niet wekken.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="512" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Status notification</source>
       <translation>Statusmelding</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="516" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Show status notification</source>
       <translation>Statusmelding tonen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="517" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Een stille melding in de Gebeurtenissen-weergave met de verbindings-, batterij- en laadstatus, plus snelle acties. Beschikbaar zolang ElectricEel actief is.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="527" />
+      <location filename="../qml/pages/SettingsPage.qml" line="671" />
       <source>Quick action %1</source>
       <translation>Snelle actie %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="532" />
+      <location filename="../qml/pages/SettingsPage.qml" line="676" />
       <source>None</source>
       <translation>Geen</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="541" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="550" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Exporteer hotspotflows naar Documenten en importeer ze vervolgens in Automagic. Automagic schakelt de hotspot in bij presence_inside en uit bij presence_away_confirmed. ElectricEel verstuurt die laatste gebeurtenis 3 minuten na presence_far, tenzij presence_inside eerder binnenkomt; herhaalde presence_far-gebeurtenissen starten de timer niet opnieuw. ElectricEel moet actief blijven.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="555" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Export Automagic flows</source>
       <translation>Automagic-flows exporteren</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="558" />
+      <location filename="../qml/pages/SettingsPage.qml" line="702" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic-flows exporteren...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <location filename="../qml/pages/SettingsPage.qml" line="714" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Als je in een eerdere versie Automagic-flows toevoegen hebt gebruikt, schakel dan de oude hotspotflows uit voordat je deze voorinstelling importeert. Automagic laat je tijdens het importeren conflicten met gelijke ID's oplossen. Er zijn extra triggers voor je eigen flows inbegrepen, zoals het starten van een app.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Save</source>
       <translation>Opslaan</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="589" />
+      <location filename="../qml/pages/SettingsPage.qml" line="733" />
       <source>Pairing &amp; Keys</source>
       <translation>Koppelen &amp; sleutels</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="593" />
+      <location filename="../qml/pages/SettingsPage.qml" line="737" />
       <source>About</source>
       <translation>Over</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="602" />
+      <location filename="../qml/pages/SettingsPage.qml" line="746" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>App: ElectricEel %1   |   kern: %2</translation>
     </message>

@@ -41,6 +41,12 @@ class TeslaClient : public QObject
     // Settings → "Check for updates": once a day, Rust asks GitHub for the
     // latest release and reports a newer one through updateAvailable.
     Q_PROPERTY(bool updateCheck READ updateCheck NOTIFY updateCheckChanged)
+    // How commands reach the car out of Bluetooth range: "off" or
+    // "home_assistant" (Rust's ha.rs), Home Assistant's address and the number
+    // of the car's controls found there. The token never leaves Rust.
+    Q_PROPERTY(QString remoteMode READ remoteMode NOTIFY remoteChanged)
+    Q_PROPERTY(QString homeAssistantUrl READ homeAssistantUrl NOTIFY remoteChanged)
+    Q_PROPERTY(int homeAssistantControls READ homeAssistantControls NOTIFY remoteChanged)
     Q_PROPERTY(QString phoneKeyStatus READ phoneKeyStatus NOTIFY phoneKeyStatusChanged)
     Q_PROPERTY(bool phoneKeyActive READ phoneKeyActive NOTIFY phoneKeyActiveChanged)
     Q_PROPERTY(QString phoneKeyLink READ phoneKeyLink NOTIFY phoneKeyLinkChanged)
@@ -65,6 +71,9 @@ public:
     QStringList notificationActions() const { return m_notificationActions; }
     bool phoneMaySleep() const { return m_phoneMaySleep; }
     bool updateCheck() const { return m_updateCheck; }
+    QString remoteMode() const { return m_remoteMode; }
+    QString homeAssistantUrl() const { return m_homeAssistantUrl; }
+    int homeAssistantControls() const { return m_homeAssistantControls; }
     QString phoneKeyStatus() const;
     bool phoneKeyActive() const { return m_phoneKeyActive; }
     QString phoneKeyLink() const { return m_phoneKeyLink; }
@@ -93,6 +102,14 @@ public slots:
     // Downloads the public key `domain` publishes for its app (a
     // tesla.com/_ak/<domain> link); answered by appKeyFetched.
     void fetchAppKey(const QString &requestId, const QString &domain);
+    // Finds the car in Home Assistant at `url` with `token`; answered by
+    // homeAssistantConnected, and remoteChanged once it is saved.
+    void connectHomeAssistant(const QString &requestId, const QString &url, const QString &token);
+    // Commands out of Bluetooth range through Home Assistant (as connected
+    // before) or nowhere; off keeps its settings and token.
+    void setRemote(bool enabled);
+    // Deletes Home Assistant's token from secure storage, and its settings.
+    void forgetHomeAssistant();
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -125,6 +142,9 @@ signals:
     // `key`: the hex of the public point, for add-key; empty on failure.
     void appKeyFetched(const QString &requestId, bool ok, const QString &key,
                        const QString &errorMessage);
+    void homeAssistantConnected(const QString &requestId, bool ok, int controls,
+                                const QString &errorMessage);
+    void remoteChanged();
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();
@@ -167,6 +187,9 @@ private:
     QStringList m_notificationActions = {QStringLiteral("lock"), QStringLiteral("unlock")};
     bool m_phoneMaySleep = false;
     bool m_updateCheck = true;
+    QString m_remoteMode = QStringLiteral("off");
+    QString m_homeAssistantUrl;
+    int m_homeAssistantControls = 0;
     // Detects system suspend between application-state changes: the
     // monotonic clock stops during suspend while wall time keeps running.
     QElapsedTimer m_monotonic;

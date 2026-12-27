@@ -990,103 +990,113 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="104" />
-      <location filename="../qml/pages/FirstPage.qml" line="330" />
+      <location filename="../qml/pages/FirstPage.qml" line="126" />
+      <location filename="../qml/pages/FirstPage.qml" line="352" />
       <source>No VIN configured</source>
       <translation>Niciun VIN configurat</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="100" />
+      <location filename="../qml/pages/FirstPage.qml" line="122" />
       <source>No key: generate and pair a key first</source>
       <translation>Nicio cheie: mai întâi generează și asociază o cheie</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>Key ready</source>
       <translation>Cheie gata</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Nicio cheie - atinge pentru Setări / Asociere</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="388" />
+      <location filename="../qml/pages/FirstPage.qml" line="410" />
       <source> • charging</source>
       <translation> • se încarcă</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="397" />
+      <location filename="../qml/pages/FirstPage.qml" line="419" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="422" />
+      <location filename="../qml/pages/FirstPage.qml" line="444" />
       <source>Updating...</source>
       <translation>Se actualizează...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="424" />
+      <location filename="../qml/pages/FirstPage.qml" line="446" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>Stare indisponibilă (%1). Vehiculul poate dormi - încearcă Trezește vehiculul (Atenție), apoi Actualizează starea.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <location filename="../qml/pages/FirstPage.qml" line="448" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>Se așteaptă mașina: starea se actualizează când cheia de telefon se conectează</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <location filename="../qml/pages/FirstPage.qml" line="450" />
       <source>Updated just now, waiting for the car</source>
       <translation>Actualizat chiar acum, se așteaptă mașina</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>Actualizat acum %1 min, se așteaptă mașina</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="432" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Pull down to refresh status</source>
       <translation>Trage în jos pentru a actualiza starea</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="434" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <source>Updated just now, through Home Assistant</source>
+      <translation>Actualizat chiar acum, prin Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <source>Updated %1m ago, through Home Assistant</source>
+      <translation>Actualizat acum %1 min, prin Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated just now</source>
       <translation>Actualizat chiar acum</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="435" />
+      <location filename="../qml/pages/FirstPage.qml" line="461" />
       <source>Updated %1m ago</source>
       <translation>Actualizat acum %1 min</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="489" />
+      <location filename="../qml/pages/FirstPage.qml" line="515" />
       <source>Categories</source>
       <translation>Categorii</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="538" />
+      <location filename="../qml/pages/FirstPage.qml" line="564" />
       <source>Send Destination</source>
       <translation>Trimite destinația</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="542" />
+      <location filename="../qml/pages/FirstPage.qml" line="568" />
       <source>Pair Vehicle</source>
       <translation>Asociază vehiculul</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="546" />
+      <location filename="../qml/pages/FirstPage.qml" line="572" />
       <source>Settings</source>
       <translation>Setări</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="353" />
+      <location filename="../qml/pages/SettingsPage.qml" line="411" />
       <source>Refresh</source>
       <translation>Actualizează</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="550" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Refresh Status</source>
       <translation>Actualizează starea</translation>
     </message>
@@ -1557,268 +1567,353 @@
       <translation>Se încarcă configurația...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="149" />
+      <source>Forgetting Home Assistant</source>
+      <translation>Se uită Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="160" />
+      <source>Looking for the car in Home Assistant...</source>
+      <translation>Se caută mașina în Home Assistant...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>Key on file</source>
       <translation>Cheie existentă</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Încă nicio cheie - folosește Asociază vehiculul din meniul principal</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Saved</source>
       <translation>Salvat</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Save failed: %1</source>
       <translation>Salvarea a eșuat: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="212" />
+      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <source>Connected: Home Assistant has %1 of the car's controls.</source>
+      <translation>Conectat: Home Assistant are %1 comenzi ale mașinii.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="267" />
       <source>Done</source>
       <translation>Gata</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="222" />
+      <location filename="../qml/pages/SettingsPage.qml" line="277" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Exportat în %1. În Automagic, folosește States → Import pentru a selecta acest dosar, apoi Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="223" />
+      <location filename="../qml/pages/SettingsPage.qml" line="278" />
       <source>Automagic export failed: %1</source>
       <translation>Exportul Automagic a eșuat: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="246" />
+      <location filename="../qml/pages/SettingsPage.qml" line="304" />
       <source>Settings</source>
       <translation>Setări</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="270" />
+      <location filename="../qml/pages/SettingsPage.qml" line="328" />
       <source>Vehicle VIN</source>
       <translation>VIN vehicul</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="275" />
+      <location filename="../qml/pages/SettingsPage.qml" line="333" />
       <source>17-character VIN</source>
       <translation>VIN de 17 caractere</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="295" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Front-page car model</source>
       <translation>Modelul mașinii pe prima pagină</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="296" />
+      <location filename="../qml/pages/SettingsPage.qml" line="354" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto selectează modelul din VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="312" />
+      <location filename="../qml/pages/SettingsPage.qml" line="370" />
       <source>Key name</source>
       <translation>Numele cheii</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="313" />
+      <location filename="../qml/pages/SettingsPage.qml" line="371" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="381" />
       <source>Connect timeout</source>
       <translation>Timeout conectare</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="330" />
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="402" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
       <source>Command timeout</source>
       <translation>Timeout comandă</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="361" />
+      <location filename="../qml/pages/SettingsPage.qml" line="419" />
       <source>Cover actions</source>
       <translation>Acțiuni pe copertă</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="366" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Left action</source>
       <translation>Acțiunea din stânga</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="384" />
+      <location filename="../qml/pages/SettingsPage.qml" line="442" />
       <source>Right action</source>
       <translation>Acțiunea din dreapta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="457" />
       <source>Car name</source>
       <translation>Numele mașinii</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Name shown in the car</source>
       <translation>Numele afișat în mașină</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="463" />
       <source>Not read from the car yet</source>
       <translation>Încă necitit din mașină</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="417" />
+      <location filename="../qml/pages/SettingsPage.qml" line="475" />
       <source>Read from car</source>
       <translation>Citește din mașină</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="421" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Reading name...</source>
       <translation>Se citește numele...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>Rename car</source>
       <translation>Redenumește mașina</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="433" />
+      <location filename="../qml/pages/SettingsPage.qml" line="491" />
       <source>Renaming car...</source>
       <translation>Se redenumește mașina...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="446" />
+      <location filename="../qml/pages/SettingsPage.qml" line="504" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Citit prin Bluetooth cât timp mașina este trează. Redenumirea schimbă numele în mașină și în aplicația Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="449" />
+      <location filename="../qml/pages/SettingsPage.qml" line="507" />
       <source>Phone key</source>
       <translation>Cheie de telefon</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="453" />
+      <location filename="../qml/pages/SettingsPage.qml" line="511" />
       <source>Let the phone sleep while the car is away</source>
       <translation>Lasă telefonul să doarmă cât timp mașina e departe</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="459" />
+      <location filename="../qml/pages/SettingsPage.qml" line="517" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>Telefonul doarme până când mașina ajunge în raza de acțiune: conexiunea Bluetooth a mașinii îl trezește, iar mașina se deblochează când tragi de mâner. Oprit: telefonul rămâne treaz cât timp cheia de telefon e pornită, cu un consum de baterie mult mai mare.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="460" />
+      <location filename="../qml/pages/SettingsPage.qml" line="518" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Necesită modul experimental Bluetooth (mai jos). Până când e pornit, telefonul rămâne treaz cât timp cheia de telefon e pornită, ca să poată găsi mașina.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="473" />
+      <location filename="../qml/pages/SettingsPage.qml" line="531" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Modul experimental Bluetooth este oprit: telefonul trebuie să scaneze după mașină, așa că rămâne treaz cât timp cheia de telefon e pornită. Ca să poată dormi și aștepta mașina, rulează asta o dată ca root (devel-su), apoi redeschide ElectricEel. Repornește Bluetooth și poate încărca și alte funcții experimentale BlueZ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="483" />
+      <location filename="../qml/pages/SettingsPage.qml" line="541" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>Pentru a-l opri, rulează asta ca root (devel-su).</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copied</source>
       <translation>Copiat</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copy command</source>
       <translation>Copiază comanda</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="608" />
+      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <source>Away from the car</source>
+      <translation>Departe de mașină</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <source>Commands out of range</source>
+      <translation>Comenzi în afara razei</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="576" />
+      <source>Out of Bluetooth range, commands can go through Home Assistant's Tesla Fleet integration, which reaches the car through Tesla's servers. In range, the phone key always uses Bluetooth.</source>
+      <translation>În afara razei Bluetooth, comenzile pot trece prin integrarea Tesla Fleet din Home Assistant, care ajunge la mașină prin serverele Tesla. În rază, cheia de telefon folosește mereu Bluetooth.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="579" />
+      <source>Bluetooth only</source>
+      <translation>Doar Bluetooth</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <source>Through Home Assistant</source>
+      <translation>Prin Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
+      <source>Home Assistant address</source>
+      <translation>Adresa Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="600" />
+      <source>Long-lived access token</source>
+      <translation>Token de acces de lungă durată</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="601" />
+      <source>Access token</source>
+      <translation>Token de acces</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="610" />
+      <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
+      <translation>Creează tokenul în Home Assistant: profilul tău, Securitate, Token-uri de acces de lungă durată. ElectricEel îl păstrează în stocarea securizată a telefonului.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect again</source>
+      <translation>Conectează din nou</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect</source>
+      <translation>Conectează</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="632" />
+      <source>Connected to %1: %2 of the car's controls.</source>
+      <translation>Conectat la %1: %2 comenzi ale mașinii.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="645" />
+      <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
+      <translation>Home Assistant de la %1 este păstrat, împreună cu tokenul: dacă îl alegi din nou, nu trebuie să te conectezi din nou.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
+      <source>Forget Home Assistant</source>
+      <translation>Uită Home Assistant</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="752" />
       <source>Check for updates</source>
       <translation>Caută actualizări</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="609" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>O dată pe zi întreabă GitHub care este cea mai recentă versiune și te anunță când apare una mai nouă. GitHub îți vede adresa IP.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="472" />
+      <location filename="../qml/pages/SettingsPage.qml" line="530" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Modul experimental Bluetooth este pornit: cât timp mașina e departe, telefonul o așteaptă fără scanare, așa că alte dispozitive Bluetooth din apropiere nu îl trezesc.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="512" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Status notification</source>
       <translation>Notificare de stare</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="516" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Show status notification</source>
       <translation>Afișează notificarea de stare</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="517" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>O notificare silențioasă în vizualizarea Evenimente cu starea conexiunii, a bateriei și a încărcării, plus acțiuni rapide. Disponibilă cât timp ElectricEel rulează.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="527" />
+      <location filename="../qml/pages/SettingsPage.qml" line="671" />
       <source>Quick action %1</source>
       <translation>Acțiune rapidă %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="532" />
+      <location filename="../qml/pages/SettingsPage.qml" line="676" />
       <source>None</source>
       <translation>Niciuna</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="541" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="550" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Exportă fluxurile hotspotului în Documente, apoi importă-le în Automagic. Automagic pornește hotspotul la presence_inside și îl oprește la presence_away_confirmed. ElectricEel emite ultimul eveniment la 3 minute după presence_far, dacă presence_inside nu sosește mai întâi; evenimentele presence_far repetate nu repornesc temporizatorul. ElectricEel trebuie să rămână pornit.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="555" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Export Automagic flows</source>
       <translation>Exportă fluxurile Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="558" />
+      <location filename="../qml/pages/SettingsPage.qml" line="702" />
       <source>Exporting Automagic flows...</source>
       <translation>Se exportă fluxurile Automagic...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <location filename="../qml/pages/SettingsPage.qml" line="714" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Dacă ai folosit Adaugă fluxuri Automagic într-o versiune anterioară, dezactivează vechile fluxuri pentru hotspot înainte de a importa această presetare. Automagic permite rezolvarea conflictelor dintre ID-uri identice în timpul importului. Sunt incluse declanșatoare suplimentare pentru propriile fluxuri, cum ar fi lansarea unei aplicații.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Save</source>
       <translation>Salvează</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="589" />
+      <location filename="../qml/pages/SettingsPage.qml" line="733" />
       <source>Pairing &amp; Keys</source>
       <translation>Asociere și chei</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="593" />
+      <location filename="../qml/pages/SettingsPage.qml" line="737" />
       <source>About</source>
       <translation>Despre</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="602" />
+      <location filename="../qml/pages/SettingsPage.qml" line="746" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Aplicația: ElectricEel %1   |   nucleu: %2</translation>
     </message>

@@ -539,6 +539,11 @@ impl ProtocolClient {
     }
     /// Executes one parsed command. `cmd` selects the link's domain; an
     /// `add-key-request` additionally waits for NFC approval of that key.
+    /// Whether a link to the car is up now.
+    pub(crate) fn is_connected(&self) -> bool {
+        self.inner.connected.load(Ordering::SeqCst)
+    }
+
     pub async fn run(
         &self,
         cmd: Command,

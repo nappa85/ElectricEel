@@ -13,6 +13,9 @@ Page {
     // Set while onConfigLoaded is repopulating the form so programmatic
     // field updates are not mistaken for user edits.
     property bool loadingConfig: false
+    property string homeAssistantRequest: ""
+    property string homeAssistantStatus: ""
+    property bool homeAssistantOk: true
     // False until the first GetConfig reply actually lands. refreshConfig()
     // (below) is async - every field starts at its blank/default value, so
     // opening Settings and hitting Save before the reply arrives submitted
@@ -119,6 +122,47 @@ Page {
         teslaClient.setPhoneMaySleep(sleepSwitch.checked)
     }
 
+    function loadRemote() {
+        var wasLoading = page.loadingConfig
+        page.loadingConfig = true
+        remoteBox.currentIndex = teslaClient.remoteMode === "home_assistant" ? 1 : 0
+        if (homeAssistantUrlField.text.length === 0)
+            homeAssistantUrlField.text = teslaClient.homeAssistantUrl
+        page.loadingConfig = wasLoading
+    }
+
+    // Bluetooth only takes effect at once; Home Assistant once connected.
+    function applyRemote() {
+        if (page.loadingConfig)
+            return
+        var on = remoteBox.currentIndex === 1
+        // Off keeps Home Assistant's settings; on again needs no connecting
+        // when they are there, else the fields below connect it.
+        if (on === (teslaClient.remoteMode === "home_assistant")
+                || (on && teslaClient.homeAssistantUrl.length === 0))
+            return
+        page.homeAssistantStatus = ""
+        teslaClient.setRemote(on)
+    }
+
+    function forgetHomeAssistant() {
+        remorse.execute(qsTr("Forgetting Home Assistant"), function() {
+            page.homeAssistantStatus = ""
+            homeAssistantUrlField.text = ""
+            homeAssistantTokenField.text = ""
+            remoteBox.currentIndex = 0
+            teslaClient.forgetHomeAssistant()
+        })
+    }
+
+    function connectHomeAssistant() {
+        page.homeAssistantOk = true
+        page.homeAssistantStatus = qsTr("Looking for the car in Home Assistant...")
+        page.homeAssistantRequest = teslaClient.newRequestId("settings:home-assistant", teslaClient.vin)
+        teslaClient.connectHomeAssistant(page.homeAssistantRequest, homeAssistantUrlField.text.trim(),
+                                         homeAssistantTokenField.text.trim())
+    }
+
     function loadUpdateCheck() {
         var wasLoading = page.loadingConfig
         page.loadingConfig = true
@@ -205,6 +249,17 @@ Page {
         onNotificationSettingsChanged: page.loadNotificationSettings()
         onPhoneMaySleepChanged: page.loadKeepAwake()
         onUpdateCheckChanged: page.loadUpdateCheck()
+        onRemoteChanged: page.loadRemote()
+        onHomeAssistantConnected: {
+            if (requestId !== page.homeAssistantRequest)
+                return
+            page.homeAssistantRequest = ""
+            page.homeAssistantOk = ok
+            page.homeAssistantStatus = ok ? qsTr("Connected: Home Assistant has %1 of the car's controls.").arg(controls)
+                                          : errorMessage
+            if (ok)
+                homeAssistantTokenField.text = ""
+        }
         onCommandFinished: {
             if (requestId !== page.nameRequestId)
                 return
@@ -229,10 +284,13 @@ Page {
         page.loadNotificationSettings()
         page.loadKeepAwake()
         page.loadUpdateCheck()
+        page.loadRemote()
         page.probeBluetoothWaitMode()
         vehicleNameField.text = teslaClient.vehicleName
         teslaClient.refreshConfig()
     }
+
+    RemorsePopup { id: remorse }
 
     SilicaFlickable {
         anchors.fill: parent
@@ -507,6 +565,92 @@ Page {
                     Clipboard.text = experimentalCommandLabel.text
                     copied = experimentalCommandLabel.text
                 }
+            }
+
+            SectionHeader { text: qsTr("Away from the car") }
+
+            ComboBox {
+                id: remoteBox
+                width: parent.width
+                label: qsTr("Commands out of range")
+                description: qsTr("Out of Bluetooth range, commands can go through Home Assistant's Tesla Fleet integration, which reaches the car through Tesla's servers. In range, the phone key always uses Bluetooth.")
+                enabled: page.configReady
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("Bluetooth only") }
+                    MenuItem { text: qsTr("Through Home Assistant") }
+                }
+                onCurrentIndexChanged: page.applyRemote()
+            }
+
+            Column {
+                width: parent.width
+                visible: remoteBox.currentIndex === 1
+
+                TextField {
+                    id: homeAssistantUrlField
+                    width: parent.width
+                    label: qsTr("Home Assistant address")
+                    placeholderText: "https://homeassistant.local:8123"
+                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                }
+
+                PasswordField {
+                    id: homeAssistantTokenField
+                    width: parent.width
+                    label: qsTr("Long-lived access token")
+                    placeholderText: qsTr("Access token")
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: qsTr("Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.")
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: teslaClient.homeAssistantUrl.length > 0 ? qsTr("Connect again") : qsTr("Connect")
+                    enabled: page.configReady && page.homeAssistantRequest.length === 0
+                             && homeAssistantUrlField.text.trim().length > 0
+                             && homeAssistantTokenField.text.trim().length > 0
+                    onClicked: page.connectHomeAssistant()
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    visible: text.length > 0
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: page.homeAssistantOk ? Theme.highlightColor : Theme.errorColor
+                    text: page.homeAssistantStatus.length > 0 ? page.homeAssistantStatus
+                          : teslaClient.remoteMode === "home_assistant"
+                            ? qsTr("Connected to %1: %2 of the car's controls.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls)
+                            : ""
+                }
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: remoteBox.currentIndex === 0 && teslaClient.homeAssistantUrl.length > 0
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.").arg(teslaClient.homeAssistantUrl)
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: teslaClient.homeAssistantUrl.length > 0
+                text: qsTr("Forget Home Assistant")
+                enabled: page.configReady && page.homeAssistantRequest.length === 0
+                onClicked: page.forgetHomeAssistant()
             }
 
             SectionHeader { text: qsTr("Status notification") }

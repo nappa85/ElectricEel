@@ -37,6 +37,14 @@ pub(crate) enum Notification {
         generation: u64,
     },
     StatusRefreshRequested,
+    /// The answer to `ConnectHomeAssistant`: how many of the car's
+    /// entities were found.
+    HomeAssistantConnected {
+        request_id: String,
+        ok: bool,
+        controls: usize,
+        error: String,
+    },
     /// The public key a third-party app publishes (`appkey.rs`), as the
     /// hex of its point; empty when it could not be fetched.
     AppKeyFetched {
@@ -106,6 +114,9 @@ pub(crate) enum Notification {
         /// See `Config::phone_may_sleep`.
         phone_may_sleep: bool,
         update_check: bool,
+        /// How commands reach the car out of Bluetooth range.
+        #[serde(flatten)]
+        remote: RemoteView,
     },
     DestinationPreviewed {
         request_id: String,
@@ -133,6 +144,29 @@ fn kind_or_empty<S: serde::Serializer>(
     match kind {
         Some(kind) => kind.serialize(serializer),
         None => serializer.serialize_str(""),
+    }
+}
+
+/// The remote setting as the UI shows it: `remote_mode` `off` or
+/// `home_assistant`, and Home Assistant's address and how many controls
+/// it found, kept while off (empty when never connected or forgotten).
+#[derive(Clone, Serialize)]
+pub(crate) struct RemoteView {
+    #[serde(rename = "remote_mode")]
+    pub(crate) mode: &'static str,
+    #[serde(rename = "home_assistant_url")]
+    pub(crate) url: String,
+    #[serde(rename = "home_assistant_controls")]
+    pub(crate) controls: usize,
+}
+
+impl Default for RemoteView {
+    fn default() -> Self {
+        Self {
+            mode: "off",
+            url: String::new(),
+            controls: 0,
+        }
     }
 }
 

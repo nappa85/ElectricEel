@@ -57,6 +57,8 @@ enum KeyState {
 pub struct Core {
     cfg: Mutex<Config>,
     vault: Arc<dyn KeyVault>,
+    /// Home Assistant's access token, once read from the vault (`ha.rs`).
+    home_assistant_token: Mutex<Option<zeroize::Zeroizing<String>>>,
     key: Mutex<KeyState>,
     state_dir: PathBuf,
     /// The protocol library client; `None` only when BLE is unavailable.
@@ -165,6 +167,7 @@ impl Core {
         Ok(Core {
             cfg: Mutex::new(cfg),
             vault,
+            home_assistant_token: Mutex::new(None),
             key: Mutex::new(key),
             state_dir,
             session,
@@ -409,8 +412,168 @@ impl Core {
         })
     }
 
-    /// Executes a known command through the protocol library.
+    /// How commands reach the car out of Bluetooth range.
+    pub(crate) fn remote(&self) -> crate::config::Remote {
+        lock(&self.cfg).remote.clone()
+    }
+
+    /// Turns commands out of Bluetooth range on or off: off keeps Home
+    /// Assistant's settings and token, so on needs no connecting again.
+    pub(crate) fn set_remote(&self, on: bool) -> Result<(), String> {
+        self.update_config(
+            |cfg| {
+                if on && cfg.remote.home_assistant.is_none() {
+                    return Err("connect Home Assistant first".to_string());
+                }
+                cfg.remote.mode = if on {
+                    crate::config::RemoteMode::HomeAssistant
+                } else {
+                    crate::config::RemoteMode::Off
+                };
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
+    /// Deletes Home Assistant's token from the vault and its settings.
+    pub(crate) fn forget_home_assistant(&self) -> Result<(), String> {
+        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
+        rt::blocking(|| vault.delete())?;
+        *lock(&self.home_assistant_token) = None;
+        self.update_config(
+            |cfg| {
+                cfg.remote = crate::config::Remote::default();
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
+    /// Finds the car in Home Assistant at `url` and, once found, keeps the
+    /// token in the vault and Home Assistant as the way out of Bluetooth
+    /// range. The number of the car's entities found.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn connect_home_assistant(
+        &self,
+        url: &str,
+        token: &str,
+    ) -> Result<usize, String> {
+        let vin = self.vin().ok_or("set the car's VIN first")?;
+        let url = url.trim().trim_end_matches('/').to_string();
+        let token = token.trim();
+        let client = crate::http::client().map_err(|e| e.to_string())?;
+        let found = crate::ha::discover(&client, &url, token, vin.as_str())
+            .await
+            .map_err(|e| e.to_string())?;
+        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
+        let stored = token.to_string();
+        rt::blocking(|| vault.store(stored.as_bytes()))?;
+        *lock(&self.home_assistant_token) = Some(zeroize::Zeroizing::new(token.to_string()));
+        let count = found.by_key.len();
+        self.update_config(
+            |cfg| {
+                cfg.remote = crate::config::Remote {
+                    mode: crate::config::RemoteMode::HomeAssistant,
+                    home_assistant: Some(crate::config::HomeAssistant {
+                        url,
+                        entities: found.by_key,
+                        celsius: found.celsius,
+                    }),
+                };
+                Ok(())
+            },
+            OperationError::Persist,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(count)
+    }
+
+    /// The token, read from the vault the first time. A command is the
+    /// user's: the read may show the unlock prompt.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn home_assistant_token(&self) -> Result<zeroize::Zeroizing<String>, String> {
+        if let Some(token) = lock(&self.home_assistant_token).as_ref() {
+            return Ok(token.clone());
+        }
+        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
+        let secret = rt::blocking(|| vault.load(true))?
+            .ok_or("no Home Assistant token: connect it in Settings")?;
+        let token = zeroize::Zeroizing::new(String::from_utf8_lossy(&secret).into_owned());
+        *lock(&self.home_assistant_token) = Some(token.clone());
+        Ok(token)
+    }
+
+    /// Whether `cmd` goes through Home Assistant: it is set up, the phone key
+    /// has no link to the car now, and Home Assistant can do it.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn through_home_assistant(&self, cmd: &str, args: &[String]) -> bool {
+        self.remote().home_assistant().is_some()
+            && !self
+                .session
+                .as_ref()
+                .is_some_and(ProtocolClient::is_connected)
+            && crate::ha::supports(cmd, args)
+    }
+
+    #[cfg(feature = "runtime")]
+    async fn run_through_home_assistant(&self, cmd: &str, args: &[String]) -> RunOutcome {
+        let Some(crate::config::HomeAssistant {
+            url,
+            entities,
+            celsius,
+        }) = self.remote().home_assistant
+        else {
+            return RunOutcome {
+                ok: false,
+                stdout: String::new(),
+                stderr: "Home Assistant is not set up".into(),
+                exit_code: 1,
+            };
+        };
+        let ran = match (self.home_assistant_token(), crate::http::client()) {
+            (Err(error), _) => Err(error),
+            (_, Err(error)) => Err(error.to_string()),
+            (Ok(token), Ok(client)) => {
+                let entities = crate::ha::Entities {
+                    by_key: entities,
+                    celsius,
+                };
+                // A status read answers with the car's reply; a command
+                // with nothing.
+                if let Some(what) = crate::ha::read_plan(cmd, args) {
+                    crate::ha::read(&client, &url, &token, &entities, what).await
+                } else {
+                    crate::ha::run(&client, &url, &token, &entities, cmd, args)
+                        .await
+                        .map(|()| String::new())
+                }
+                .map_err(|e| e.to_string())
+            }
+        };
+        match ran {
+            Ok(stdout) => RunOutcome {
+                ok: true,
+                stdout,
+                stderr: String::new(),
+                exit_code: 0,
+            },
+            Err(error) => RunOutcome {
+                ok: false,
+                stdout: String::new(),
+                stderr: error,
+                exit_code: 1,
+            },
+        }
+    }
+
+    /// Executes a known command: through the protocol library, over
+    /// Bluetooth, or through Home Assistant when the car is out of range
+    /// and it is set up.
     pub(crate) async fn run(&self, cmd: &str, args: &[String]) -> Result<RunOutcome, HelperError> {
+        let id = cmd;
         let cmd: Command = cmd
             .parse()
             .map_err(|_| HelperError::UnknownCommand(cmd.to_string()))?;
@@ -419,6 +582,24 @@ impl Core {
         // Key commands read a key file.
         let operation = rt::blocking(|| crate::protocol_commands::parse(cmd, args))
             .map_err(|e| HelperError::InvalidArgument(format!("{cmd}: {e}")))?;
+        #[cfg(feature = "runtime")]
+        if self.through_home_assistant(id, args) {
+            let outcome = self.run_through_home_assistant(id, args).await;
+            if outcome.ok {
+                crate::keylog::log("core", &format!("command {cmd} ok through Home Assistant"));
+            } else {
+                crate::keylog::log(
+                    "core",
+                    &format!(
+                        "command {cmd} failed through Home Assistant: {}",
+                        outcome.stderr
+                    ),
+                );
+            }
+            return Ok(outcome);
+        }
+        #[cfg(not(feature = "runtime"))]
+        let _ = id;
         let (vin, key, timeouts) = self.snapshot().await?;
         // PINs are always redacted; schedule coordinates are location data
         // and get the same treatment (arg count only, never values).

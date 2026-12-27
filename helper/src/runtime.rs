@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::core::Core;
 use crate::cpukeepalive::CpuKeepAlive;
+use crate::notification::RemoteView;
 use crate::notification::{Notification, PhoneKeyLink};
 use crate::phone_key::PresenceEvent;
 use crate::rt;
@@ -67,7 +68,7 @@ impl Relay {
 
 impl Outbox for Relay {
     fn send(&self, value: &Notification) {
-        self.relay(Completion::Notification(value.clone()));
+        self.relay(Completion::Notification(Box::new(value.clone())));
     }
 
     /// See [`Completion::ConfigChanged`].
@@ -87,7 +88,8 @@ impl Outbox for Notifications {
 }
 
 enum Completion {
-    Notification(Notification),
+    // Boxed: a notification is far larger than the other completions.
+    Notification(Box<Notification>),
     RefreshAt(Instant),
     /// The configuration changed: the control loop reads it when it gets
     /// here. A copy taken by the executor could be older than a switch the
@@ -201,6 +203,21 @@ pub(crate) enum ControlRequest {
     SetUpdateCheck {
         enabled: bool,
     },
+    /// Settings → Home Assistant: find the car there with this token and,
+    /// once found, send commands through it out of Bluetooth range.
+    /// Answered by `HomeAssistantConnected`, then the configuration.
+    ConnectHomeAssistant {
+        request_id: String,
+        url: String,
+        token: String,
+    },
+    /// Settings → Away from the car: through Home Assistant (as connected
+    /// before) or Bluetooth only, keeping Home Assistant's settings.
+    SetRemote {
+        enabled: bool,
+    },
+    /// Deletes Home Assistant's token and settings.
+    ForgetHomeAssistant,
     /// A `tesla.com/_ak/<domain>` link: fetch that app's public key, to
     /// add to the car (AppKeyPage.qml). Answered by `AppKeyFetched`.
     FetchAppKey {
@@ -664,15 +681,17 @@ async fn wait_wake(
 
 #[expect(clippy::too_many_lines)]
 async fn run(
-    core: &Core,
+    core: &Arc<Core>,
     mut receiver: mpsc::Receiver<ControlRequest>,
     mut completions: mpsc::UnboundedReceiver<Completion>,
     sink: &Arc<Notifications>,
     shutdown: &CancellationToken,
     lifecycle: &Lifecycle,
 ) {
-    // Shared with the tasks it starts (app key downloads).
+    // Shared with the tasks it starts (downloads, Home Assistant).
     let shared = sink;
+    let shared_core = core;
+    let core: &Core = core;
     let sink: &Notifications = sink;
     let mut phone = PhoneState::default();
     let mut refresh_at = None;
@@ -784,6 +803,57 @@ async fn run(
                     (true, on) => on,
                 };
                 save_update_check(core, check, sink);
+            }
+            Wake::Request(Some(ControlRequest::ConnectHomeAssistant {
+                request_id,
+                url,
+                token,
+            })) => {
+                // Over the network: its own task, so the control loop goes on.
+                let (sink, core) = (Arc::clone(shared), Arc::clone(shared_core));
+                drop(rt::spawn(async move {
+                    let connected = core.connect_home_assistant(&url, &token).await;
+                    match &connected {
+                        Ok(count) => crate::keylog::log(
+                            "core",
+                            &format!("Home Assistant connected: {count} entities"),
+                        ),
+                        Err(error) => crate::keylog::log(
+                            "core",
+                            &format!("Home Assistant not connected: {error}"),
+                        ),
+                    }
+                    let (ok, controls, error) = match connected {
+                        Ok(count) => (true, count, String::new()),
+                        Err(error) => (false, 0, error),
+                    };
+                    sink.send(&Notification::HomeAssistantConnected {
+                        request_id,
+                        ok,
+                        controls,
+                        error,
+                    });
+                    sink.config_changed(&core);
+                }));
+            }
+            Wake::Request(Some(ControlRequest::SetRemote { enabled })) => {
+                match core.set_remote(enabled) {
+                    Ok(()) => crate::keylog::log("core", &format!("remote control on: {enabled}")),
+                    Err(error) => {
+                        crate::keylog::log("core", &format!("remote control not set: {error}"));
+                    }
+                }
+                sink.config_changed(core);
+            }
+            Wake::Request(Some(ControlRequest::ForgetHomeAssistant)) => {
+                match core.forget_home_assistant() {
+                    Ok(()) => crate::keylog::log("core", "Home Assistant forgotten"),
+                    Err(error) => crate::keylog::log(
+                        "core",
+                        &format!("Home Assistant not forgotten: {error}"),
+                    ),
+                }
+                sink.config_changed(core);
             }
             Wake::Request(Some(ControlRequest::FetchAppKey { request_id, domain })) => {
                 // A download: its own task, so the control loop goes on.
@@ -934,6 +1004,18 @@ fn config_loaded(core: &Core) -> Notification {
         notification_actions,
         phone_may_sleep: core.phone_may_sleep(),
         update_check: core.update_check() != UpdateCheck::Off,
+        remote: {
+            let remote = core.remote();
+            let on = remote.mode == crate::config::RemoteMode::HomeAssistant;
+            // Home Assistant's saved settings show while off too.
+            remote
+                .home_assistant
+                .map_or_else(RemoteView::default, |ha| RemoteView {
+                    mode: if on { "home_assistant" } else { "off" },
+                    url: ha.url,
+                    controls: ha.entities.len(),
+                })
+        },
     }
 }
 
@@ -1236,6 +1318,57 @@ mod tests {
         assert!(
             serde_json::from_str::<Request>(r#"{"op":"skip_update","version":"next"}"#).is_err()
         );
+    }
+
+    /// What Settings submits to connect Home Assistant: answered with the
+    /// controls found, then the configuration shows it; turned off, it
+    /// shows that too.
+    #[cfg_attr(miri, ignore = "needs the network stack")]
+    #[test]
+    fn home_assistant_is_connected_and_turned_off_from_settings() {
+        use crate::ha::testing::{fake_home_assistant, TOKEN, VIN};
+        let dir = tempfile::tempdir().unwrap();
+        let (base, _received) = rt::block_on(fake_home_assistant("200 OK"));
+        let runtime = Runtime::launch(
+            fake_core(dir.path(), VIN, crate::config::VinState::Paired),
+            false,
+        );
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        let request = serde_json::json!({
+            "op": "connect_home_assistant", "request_id": "h1", "url": base, "token": TOKEN
+        });
+        assert!(runtime.submit(&request.to_string()));
+        let answer = receive(
+            &receiver,
+            "home_assistant_connected",
+            Duration::from_secs(10),
+        );
+        assert_eq!(answer["request_id"], "h1");
+        assert_eq!(answer["ok"], true, "{}", answer["error"]);
+        assert_eq!(answer["controls"], 2);
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["remote_mode"], "home_assistant");
+        assert_eq!(config["home_assistant_url"], base.as_str());
+        assert_eq!(config["home_assistant_controls"], 2);
+        assert!(
+            !config.to_string().contains(TOKEN),
+            "the token reached the UI"
+        );
+        assert!(runtime.submit(r#"{"op":"set_remote","enabled":false}"#));
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["remote_mode"], "off");
+        // Kept, to turn it back on.
+        assert_eq!(config["home_assistant_url"], base.as_str());
+        assert_eq!(config["home_assistant_controls"], 2);
+        assert!(runtime.submit(r#"{"op":"set_remote","enabled":true}"#));
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["remote_mode"], "home_assistant");
+        assert!(runtime.submit(r#"{"op":"forget_home_assistant"}"#));
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["remote_mode"], "off");
+        assert_eq!(config["home_assistant_url"], "");
+        drop(runtime);
     }
 
     /// What `TeslaClient::fetchAppKey` submits is answered by the control

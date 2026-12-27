@@ -36,7 +36,8 @@ enum {
 };
 
 #define VAULT_COLLECTION "electriceel"
-#define VAULT_SECRET "phone_key"
+/* Secrets are named by the caller (vault.rs): "phone_key", the private key;
+ * "home_assistant_token", Home Assistant's access token. */
 /* An interactive call waits for the user, up to the D-Bus reply timeout the
  * C API leaves at its default (25 s). */
 #define VAULT_TIMEOUT_SECONDS 30
@@ -159,7 +160,8 @@ static int fail(GError *error, char **error_out)
     return VAULT_FAILED;
 }
 
-int electric_eel_vault_load(int interactive, uint8_t **data, size_t *length, char **error_out)
+int electric_eel_vault_load(const char *name, int interactive, uint8_t **data, size_t *length,
+                            char **error_out)
 {
     Session session;
     Call call;
@@ -179,7 +181,7 @@ int electric_eel_vault_load(int interactive, uint8_t **data, size_t *length, cha
     }
 
     call_begin(&call, &session);
-    sf_secrets_manager_get_secret(session.manager, VAULT_SECRET, VAULT_COLLECTION,
+    sf_secrets_manager_get_secret(session.manager, name, VAULT_COLLECTION,
                                   SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
                                   call.cancellable, call_done, &call);
     result = call_wait(&call);
@@ -214,7 +216,7 @@ out:
     return status;
 }
 
-int electric_eel_vault_store(const uint8_t *data, size_t length, char **error_out)
+int electric_eel_vault_store(const char *name, const uint8_t *data, size_t length, char **error_out)
 {
     Session session;
     Call call;
@@ -251,9 +253,9 @@ int electric_eel_vault_store(const uint8_t *data, size_t length, char **error_ou
     g_object_unref(result);
     g_clear_error(&error);
 
-    /* The daemon refuses to overwrite a secret: delete the old key first. */
+    /* The daemon refuses to overwrite a secret: delete the old one first. */
     call_begin(&call, &session);
-    sf_secrets_manager_delete_secret_by_name(session.manager, VAULT_SECRET, VAULT_COLLECTION,
+    sf_secrets_manager_delete_secret_by_name(session.manager, name, VAULT_COLLECTION,
                                              SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
                                              call.cancellable, call_done, &call);
     result = call_wait(&call);
@@ -274,7 +276,7 @@ int electric_eel_vault_store(const uint8_t *data, size_t length, char **error_ou
     bytes = g_bytes_new_with_free_func(copy->data, length, copy_free, copy);
     /* Floating: sf_secrets_manager_set_secret takes ownership. */
     secret = g_object_new(SF_TYPE_SECRETS_SECRET,
-                          "name", VAULT_SECRET,
+                          "name", name,
                           "collection-name", VAULT_COLLECTION,
                           "plugin-name", SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
                           "data", bytes,
@@ -286,6 +288,41 @@ int electric_eel_vault_store(const uint8_t *data, size_t length, char **error_ou
     result = call_wait(&call);
     if (!sf_secrets_manager_set_secret_finish(result, &error))
         status = fail(error, error_out);
+    g_object_unref(result);
+
+out:
+    session_close(&session);
+    return status;
+}
+
+/* Deletes the secret `name`. Already gone (or never stored) is not an
+ * error: the result is the same. A user's action: it may prompt. */
+int electric_eel_vault_delete(const char *name, char **error_out)
+{
+    Session session;
+    Call call;
+    GAsyncResult *result;
+    GError *error = NULL;
+    int status = VAULT_OK;
+
+    *error_out = NULL;
+
+    if (!session_open(&session, 1, &error)) {
+        status = fail(error, error_out);
+        goto out;
+    }
+
+    call_begin(&call, &session);
+    sf_secrets_manager_delete_secret_by_name(session.manager, name, VAULT_COLLECTION,
+                                             SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
+                                             call.cancellable, call_done, &call);
+    result = call_wait(&call);
+    if (!sf_secrets_manager_delete_secret_finish(result, &error)
+            && !is_error(error, SF_SECRETS_ERROR_INVALID_SECRET)
+            && !is_error(error, SF_SECRETS_ERROR_INVALID_COLLECTION))
+        status = fail(error, error_out);
+    else
+        g_clear_error(&error);
     g_object_unref(result);
 
 out:

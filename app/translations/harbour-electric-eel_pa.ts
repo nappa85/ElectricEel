@@ -990,103 +990,113 @@
   <context>
     <name>FirstPage</name>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="104" />
-      <location filename="../qml/pages/FirstPage.qml" line="330" />
+      <location filename="../qml/pages/FirstPage.qml" line="126" />
+      <location filename="../qml/pages/FirstPage.qml" line="352" />
       <source>No VIN configured</source>
       <translation>VIN ਸੰਰਚਿਤ ਨਹੀਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="100" />
+      <location filename="../qml/pages/FirstPage.qml" line="122" />
       <source>No key: generate and pair a key first</source>
       <translation>ਕੋਈ ਕੁੰਜੀ ਨਹੀਂ: ਪਹਿਲਾਂ ਕੁੰਜੀ ਬਣਾਓ ਅਤੇ ਪੇਅਰ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>Key ready</source>
       <translation>ਚਾਬੀ ਤਿਆਰ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="334" />
+      <location filename="../qml/pages/FirstPage.qml" line="356" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>ਚਾਬੀ ਨਹੀਂ - ਸੈਟਿੰਗਾਂ / ਜੋੜਨ ਲਈ ਟੈਪ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="388" />
+      <location filename="../qml/pages/FirstPage.qml" line="410" />
       <source> • charging</source>
       <translation> • ਚਾਰਜ ਹੋ ਰਿਹਾ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="397" />
+      <location filename="../qml/pages/FirstPage.qml" line="419" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="422" />
+      <location filename="../qml/pages/FirstPage.qml" line="444" />
       <source>Updating...</source>
       <translation>ਅੱਪਡੇਟ ਹੋ ਰਿਹਾ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="424" />
+      <location filename="../qml/pages/FirstPage.qml" line="446" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>ਸਥਿਤੀ ਉਪਲਬਧ ਨਹੀਂ (%1)। ਵਾਹਨ ਸੁੱਤਾ ਹੋ ਸਕਦਾ ਹੈ - ਵਾਹਨ ਜਗਾਓ (ਧਿਆਨ) ਅਜ਼ਮਾਓ, ਫਿਰ ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਕਰੋ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="426" />
+      <location filename="../qml/pages/FirstPage.qml" line="448" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>ਕਾਰ ਦੀ ਉਡੀਕ: ਫ਼ੋਨ ਚਾਬੀ ਜੁੜਨ 'ਤੇ ਸਥਿਤੀ ਅੱਪਡੇਟ ਹੋਵੇਗੀ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="428" />
+      <location filename="../qml/pages/FirstPage.qml" line="450" />
       <source>Updated just now, waiting for the car</source>
       <translation>ਹੁਣੇ ਅੱਪਡੇਟ ਹੋਇਆ, ਕਾਰ ਦੀ ਉਡੀਕ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="430" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>%1 ਮਿੰਟ ਪਹਿਲਾਂ ਅੱਪਡੇਟ ਹੋਇਆ, ਕਾਰ ਦੀ ਉਡੀਕ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="432" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Pull down to refresh status</source>
       <translation>ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਲਈ ਹੇਠਾਂ ਖਿੱਚੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="434" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <source>Updated just now, through Home Assistant</source>
+      <translation>ਹੁਣੇ ਅੱਪਡੇਟ ਹੋਇਆ, Home Assistant ਰਾਹੀਂ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <source>Updated %1m ago, through Home Assistant</source>
+      <translation>%1 ਮਿੰਟ ਪਹਿਲਾਂ ਅੱਪਡੇਟ ਹੋਇਆ, Home Assistant ਰਾਹੀਂ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated just now</source>
       <translation>ਹੁਣੇ ਅੱਪਡੇਟ ਹੋਇਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="435" />
+      <location filename="../qml/pages/FirstPage.qml" line="461" />
       <source>Updated %1m ago</source>
       <translation>%1 ਮਿੰਟ ਪਹਿਲਾਂ ਅੱਪਡੇਟ ਹੋਇਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="489" />
+      <location filename="../qml/pages/FirstPage.qml" line="515" />
       <source>Categories</source>
       <translation>ਸ਼੍ਰੇਣੀਆਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="538" />
+      <location filename="../qml/pages/FirstPage.qml" line="564" />
       <source>Send Destination</source>
       <translation>ਮੰਜ਼ਿਲ ਭੇਜੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="542" />
+      <location filename="../qml/pages/FirstPage.qml" line="568" />
       <source>Pair Vehicle</source>
       <translation>ਵਾਹਨ ਜੋੜੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="546" />
+      <location filename="../qml/pages/FirstPage.qml" line="572" />
       <source>Settings</source>
       <translation>ਸੈਟਿੰਗਾਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="353" />
+      <location filename="../qml/pages/SettingsPage.qml" line="411" />
       <source>Refresh</source>
       <translation>ਰਿਫਰੈਸ਼</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="550" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Refresh Status</source>
       <translation>ਸਥਿਤੀ ਰਿਫਰੈਸ਼ ਕਰੋ</translation>
     </message>
@@ -1557,268 +1567,353 @@
       <translation>ਸੰਰਚਨਾ ਲੋਡ ਹੋ ਰਹੀ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="149" />
+      <source>Forgetting Home Assistant</source>
+      <translation>Home Assistant ਭੁਲਾਇਆ ਜਾ ਰਿਹਾ ਹੈ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="160" />
+      <source>Looking for the car in Home Assistant...</source>
+      <translation>Home Assistant ਵਿੱਚ ਕਾਰ ਲੱਭੀ ਜਾ ਰਹੀ ਹੈ...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>Key on file</source>
       <translation>ਚਾਬੀ ਹੈ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="176" />
+      <location filename="../qml/pages/SettingsPage.qml" line="220" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>ਅਜੇ ਚਾਬੀ ਨਹੀਂ – ਮੁੱਖ ਮੈਨੂ ਵਿੱਚੋਂ ਵਾਹਨ ਜੋੜੋ ਵਰਤੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Saved</source>
       <translation>ਸੇਵ ਹੋ ਗਿਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="184" />
+      <location filename="../qml/pages/SettingsPage.qml" line="228" />
       <source>Save failed: %1</source>
       <translation>ਸੇਵ ਅਸਫਲ: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="212" />
+      <location filename="../qml/pages/SettingsPage.qml" line="258" />
+      <source>Connected: Home Assistant has %1 of the car's controls.</source>
+      <translation>ਕਨੈਕਟ ਹੈ: Home Assistant ਕੋਲ ਕਾਰ ਦੇ %1 ਕੰਟਰੋਲ ਹਨ।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="267" />
       <source>Done</source>
       <translation>ਹੋ ਗਿਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="222" />
+      <location filename="../qml/pages/SettingsPage.qml" line="277" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>%1 ਵਿੱਚ ਨਿਰਯਾਤ ਕੀਤਾ ਗਿਆ। Automagic ਵਿੱਚ ਇਹ ਫੋਲਡਰ ਚੁਣਨ ਲਈ States → Import ਵਰਤੋ, ਫਿਰ Reload Daemon ਚੁਣੋ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="223" />
+      <location filename="../qml/pages/SettingsPage.qml" line="278" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic ਨਿਰਯਾਤ ਅਸਫਲ: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="246" />
+      <location filename="../qml/pages/SettingsPage.qml" line="304" />
       <source>Settings</source>
       <translation>ਸੈਟਿੰਗਾਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="270" />
+      <location filename="../qml/pages/SettingsPage.qml" line="328" />
       <source>Vehicle VIN</source>
       <translation>ਵਾਹਨ VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="275" />
+      <location filename="../qml/pages/SettingsPage.qml" line="333" />
       <source>17-character VIN</source>
       <translation>17-ਅੱਖਰ VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="295" />
+      <location filename="../qml/pages/SettingsPage.qml" line="353" />
       <source>Front-page car model</source>
       <translation>ਪਹਿਲੇ ਪੇਜ ’ਤੇ ਕਾਰ ਮਾਡਲ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="296" />
+      <location filename="../qml/pages/SettingsPage.qml" line="354" />
       <source>Auto selects the model from the VIN</source>
       <translation>VIN ਤੋਂ ਮਾਡਲ ਆਟੋ ਚੁਣਦਾ ਹੈ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="312" />
+      <location filename="../qml/pages/SettingsPage.qml" line="370" />
       <source>Key name</source>
       <translation>ਚਾਬੀ ਦਾ ਨਾਮ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="313" />
+      <location filename="../qml/pages/SettingsPage.qml" line="371" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="323" />
+      <location filename="../qml/pages/SettingsPage.qml" line="381" />
       <source>Connect timeout</source>
       <translation>ਕਨੈਕਟ ਸਮਾਂ-ਸੀਮਾ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="330" />
-      <location filename="../qml/pages/SettingsPage.qml" line="344" />
+      <location filename="../qml/pages/SettingsPage.qml" line="388" />
+      <location filename="../qml/pages/SettingsPage.qml" line="402" />
       <source>%1 s</source>
       <translation>%1 ਸਕਿੰਟ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="398" />
       <source>Command timeout</source>
       <translation>ਕਮਾਂਡ ਸਮਾਂ-ਸੀਮਾ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="361" />
+      <location filename="../qml/pages/SettingsPage.qml" line="419" />
       <source>Cover actions</source>
       <translation>ਕਵਰ ਕਾਰਵਾਈਆਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="366" />
+      <location filename="../qml/pages/SettingsPage.qml" line="424" />
       <source>Left action</source>
       <translation>ਖੱਬੀ ਕਾਰਵਾਈ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="384" />
+      <location filename="../qml/pages/SettingsPage.qml" line="442" />
       <source>Right action</source>
       <translation>ਸੱਜੀ ਕਾਰਵਾਈ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="457" />
       <source>Car name</source>
       <translation>ਗੱਡੀ ਦਾ ਨਾਮ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Name shown in the car</source>
       <translation>ਗੱਡੀ ਵਿੱਚ ਦਿਖਾਇਆ ਨਾਮ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="405" />
+      <location filename="../qml/pages/SettingsPage.qml" line="463" />
       <source>Not read from the car yet</source>
       <translation>ਹਾਲੇ ਗੱਡੀ ਤੋਂ ਪੜ੍ਹਿਆ ਨਹੀਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="417" />
+      <location filename="../qml/pages/SettingsPage.qml" line="475" />
       <source>Read from car</source>
       <translation>ਗੱਡੀ ਤੋਂ ਪੜ੍ਹੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="421" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Reading name...</source>
       <translation>ਨਾਮ ਪੜ੍ਹਿਆ ਜਾ ਰਿਹਾ ਹੈ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>Rename car</source>
       <translation>ਗੱਡੀ ਦਾ ਨਾਮ ਬਦਲੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="433" />
+      <location filename="../qml/pages/SettingsPage.qml" line="491" />
       <source>Renaming car...</source>
       <translation>ਗੱਡੀ ਦਾ ਨਾਮ ਬਦਲਿਆ ਜਾ ਰਿਹਾ ਹੈ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="446" />
+      <location filename="../qml/pages/SettingsPage.qml" line="504" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>ਗੱਡੀ ਜਾਗਦੀ ਹੋਣ ’ਤੇ ਬਲੂਟੁੱਥ ਰਾਹੀਂ ਪੜ੍ਹਿਆ ਜਾਂਦਾ ਹੈ। ਨਾਮ ਬਦਲਣ ਨਾਲ ਗੱਡੀ ਅਤੇ Tesla ਐਪ ਵਿੱਚ ਨਾਮ ਬਦਲ ਜਾਂਦਾ ਹੈ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="449" />
+      <location filename="../qml/pages/SettingsPage.qml" line="507" />
       <source>Phone key</source>
       <translation>ਫ਼ੋਨ ਚਾਬੀ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="453" />
+      <location filename="../qml/pages/SettingsPage.qml" line="511" />
       <source>Let the phone sleep while the car is away</source>
       <translation>ਕਾਰ ਦੂਰ ਹੋਣ ਸਮੇਂ ਫ਼ੋਨ ਨੂੰ ਸੌਣ ਦਿਓ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="459" />
+      <location filename="../qml/pages/SettingsPage.qml" line="517" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>ਕਾਰ ਦੇ ਰੇਂਜ ਵਿੱਚ ਆਉਣ ਤੱਕ ਫ਼ੋਨ ਸੁੱਤਾ ਰਹਿੰਦਾ ਹੈ: ਕਾਰ ਦਾ Bluetooth ਕਨੈਕਸ਼ਨ ਉਸਨੂੰ ਜਗਾਉਂਦਾ ਹੈ, ਅਤੇ ਹੈਂਡਲ ਖਿੱਚਣ 'ਤੇ ਕਾਰ ਅਨਲੌਕ ਹੋ ਜਾਂਦੀ ਹੈ। ਬੰਦ: ਫ਼ੋਨ ਚਾਬੀ ਚਾਲੂ ਰਹਿਣ ਤੱਕ ਫ਼ੋਨ ਜਾਗਦਾ ਰਹਿੰਦਾ ਹੈ, ਬਹੁਤ ਜ਼ਿਆਦਾ ਬੈਟਰੀ ਖਪਤ ਨਾਲ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="460" />
+      <location filename="../qml/pages/SettingsPage.qml" line="518" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Bluetooth ਪ੍ਰਯੋਗਾਤਮਕ ਮੋਡ ਲੋੜੀਂਦਾ ਹੈ (ਹੇਠਾਂ)। ਜਦੋਂ ਤੱਕ ਇਹ ਚਾਲੂ ਨਹੀਂ ਹੁੰਦਾ, ਫ਼ੋਨ ਚਾਬੀ ਚਾਲੂ ਹੋਣ 'ਤੇ ਫ਼ੋਨ ਜਾਗਦਾ ਰਹਿੰਦਾ ਹੈ, ਤਾਂ ਜੋ ਉਹ ਕਾਰ ਲੱਭ ਸਕੇ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="473" />
+      <location filename="../qml/pages/SettingsPage.qml" line="531" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Bluetooth ਪ੍ਰਯੋਗਾਤਮਕ ਮੋਡ ਬੰਦ ਹੈ: ਫ਼ੋਨ ਨੂੰ ਕਾਰ ਲਈ ਸਕੈਨ ਕਰਨਾ ਪੈਂਦਾ ਹੈ, ਇਸ ਲਈ ਫ਼ੋਨ ਚਾਬੀ ਚਾਲੂ ਹੋਣ 'ਤੇ ਉਹ ਜਾਗਦਾ ਰਹਿੰਦਾ ਹੈ। ਉਸਨੂੰ ਸੌਣ ਅਤੇ ਕਾਰ ਦੀ ਉਡੀਕ ਕਰਨ ਦੇਣ ਲਈ, ਇਹ ਇੱਕ ਵਾਰ root (devel-su) ਵਜੋਂ ਚਲਾਓ, ਫਿਰ ElectricEel ਦੁਬਾਰਾ ਖੋਲ੍ਹੋ। ਇਹ Bluetooth ਨੂੰ ਮੁੜ ਚਾਲੂ ਕਰਦਾ ਹੈ, ਅਤੇ ਹੋਰ ਪ੍ਰਯੋਗਾਤਮਕ BlueZ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਵੀ ਲੋਡ ਕਰ ਸਕਦਾ ਹੈ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="483" />
+      <location filename="../qml/pages/SettingsPage.qml" line="541" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>ਇਸਨੂੰ ਬੰਦ ਕਰਨ ਲਈ, ਇਹ root (devel-su) ਵਜੋਂ ਚਲਾਓ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copied</source>
       <translation>ਕਾਪੀ ਹੋ ਗਿਆ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="505" />
+      <location filename="../qml/pages/SettingsPage.qml" line="563" />
       <source>Copy command</source>
       <translation>ਕਮਾਂਡ ਕਾਪੀ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="608" />
+      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <source>Away from the car</source>
+      <translation>ਕਾਰ ਤੋਂ ਦੂਰ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <source>Commands out of range</source>
+      <translation>ਰੇਂਜ ਤੋਂ ਬਾਹਰ ਕਮਾਂਡਾਂ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="576" />
+      <source>Out of Bluetooth range, commands can go through Home Assistant's Tesla Fleet integration, which reaches the car through Tesla's servers. In range, the phone key always uses Bluetooth.</source>
+      <translation>Bluetooth ਰੇਂਜ ਤੋਂ ਬਾਹਰ, ਕਮਾਂਡਾਂ Home Assistant ਦੇ Tesla Fleet ਇੰਟੀਗ੍ਰੇਸ਼ਨ ਰਾਹੀਂ ਜਾ ਸਕਦੀਆਂ ਹਨ, ਜੋ Tesla ਦੇ ਸਰਵਰਾਂ ਰਾਹੀਂ ਕਾਰ ਤੱਕ ਪਹੁੰਚਦਾ ਹੈ। ਰੇਂਜ ਵਿੱਚ, ਫ਼ੋਨ ਚਾਬੀ ਹਮੇਸ਼ਾ Bluetooth ਵਰਤਦੀ ਹੈ।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="579" />
+      <source>Bluetooth only</source>
+      <translation>ਸਿਰਫ਼ Bluetooth</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <source>Through Home Assistant</source>
+      <translation>Home Assistant ਰਾਹੀਂ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
+      <source>Home Assistant address</source>
+      <translation>Home Assistant ਦਾ ਪਤਾ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="600" />
+      <source>Long-lived access token</source>
+      <translation>ਲੰਬੇ ਸਮੇਂ ਦਾ ਐਕਸੈਸ ਟੋਕਨ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="601" />
+      <source>Access token</source>
+      <translation>ਐਕਸੈਸ ਟੋਕਨ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="610" />
+      <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
+      <translation>ਟੋਕਨ Home Assistant ਵਿੱਚ ਬਣਾਓ: ਤੁਹਾਡੀ ਪ੍ਰੋਫਾਈਲ, ਸੁਰੱਖਿਆ, ਲੰਬੇ ਸਮੇਂ ਦੇ ਐਕਸੈਸ ਟੋਕਨ। ElectricEel ਇਸਨੂੰ ਫ਼ੋਨ ਦੀ ਸੁਰੱਖਿਅਤ ਸਟੋਰੇਜ ਵਿੱਚ ਰੱਖਦਾ ਹੈ।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect again</source>
+      <translation>ਮੁੜ ਕਨੈਕਟ ਕਰੋ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="615" />
+      <source>Connect</source>
+      <translation>ਕਨੈਕਟ ਕਰੋ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="632" />
+      <source>Connected to %1: %2 of the car's controls.</source>
+      <translation>%1 ਨਾਲ ਕਨੈਕਟ ਹੈ: ਕਾਰ ਦੇ %2 ਕੰਟਰੋਲ।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="645" />
+      <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
+      <translation>%1 ਵਾਲਾ Home Assistant ਆਪਣੇ ਟੋਕਨ ਸਮੇਤ ਰੱਖਿਆ ਗਿਆ ਹੈ: ਇਸਨੂੰ ਮੁੜ ਚੁਣਨ 'ਤੇ ਮੁੜ ਕਨੈਕਟ ਕਰਨ ਦੀ ਲੋੜ ਨਹੀਂ।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
+      <source>Forget Home Assistant</source>
+      <translation>Home Assistant ਭੁੱਲ ਜਾਓ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="752" />
       <source>Check for updates</source>
       <translation>ਅੱਪਡੇਟ ਜਾਂਚੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="609" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>ਦਿਨ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਨਵੀਨਤਮ ਰਿਲੀਜ਼ ਪੁੱਛਦਾ ਹੈ ਅਤੇ ਨਵਾਂ ਸੰਸਕਰਣ ਆਉਣ 'ਤੇ ਤੁਹਾਨੂੰ ਸੂਚਿਤ ਕਰਦਾ ਹੈ। GitHub ਤੁਹਾਡਾ IP ਪਤਾ ਦੇਖਦਾ ਹੈ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="472" />
+      <location filename="../qml/pages/SettingsPage.qml" line="530" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Bluetooth ਪ੍ਰਯੋਗਾਤਮਕ ਮੋਡ ਚਾਲੂ ਹੈ: ਜਦੋਂ ਕਾਰ ਦੂਰ ਹੁੰਦੀ ਹੈ, ਫ਼ੋਨ ਸਕੈਨ ਕੀਤੇ ਬਿਨਾਂ ਉਸਦੀ ਉਡੀਕ ਕਰਦਾ ਹੈ, ਇਸ ਲਈ ਨੇੜੇ ਦੇ ਹੋਰ Bluetooth ਡਿਵਾਈਸ ਉਸਨੂੰ ਨਹੀਂ ਜਗਾਉਂਦੇ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="512" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Status notification</source>
       <translation>ਸਥਿਤੀ ਸੂਚਨਾ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="516" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Show status notification</source>
       <translation>ਸਥਿਤੀ ਸੂਚਨਾ ਦਿਖਾਓ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="517" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>ਇਵੈਂਟਸ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਕਨੈਕਸ਼ਨ, ਬੈਟਰੀ ਅਤੇ ਚਾਰਜਿੰਗ ਸਥਿਤੀ ਅਤੇ ਤੁਰੰਤ ਕਾਰਵਾਈਆਂ ਵਾਲੀ ਇੱਕ ਚੁੱਪ ਸੂਚਨਾ। ElectricEel ਚੱਲਦੇ ਸਮੇਂ ਉਪਲਬਧ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="527" />
+      <location filename="../qml/pages/SettingsPage.qml" line="671" />
       <source>Quick action %1</source>
       <translation>ਤੁਰੰਤ ਕਾਰਵਾਈ %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="532" />
+      <location filename="../qml/pages/SettingsPage.qml" line="676" />
       <source>None</source>
       <translation>ਕੋਈ ਨਹੀਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="541" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="550" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>ਹੌਟਸਪੌਟ ਫਲੋ ਦਸਤਾਵੇਜ਼ਾਂ ਵਿੱਚ ਨਿਰਯਾਤ ਕਰੋ, ਫਿਰ ਉਹਨਾਂ ਨੂੰ Automagic ਵਿੱਚ ਆਯਾਤ ਕਰੋ। Automagic, presence_inside ਉੱਤੇ ਹੌਟਸਪੌਟ ਚਾਲੂ ਕਰਦਾ ਹੈ ਅਤੇ presence_away_confirmed ਉੱਤੇ ਬੰਦ ਕਰਦਾ ਹੈ। ਜੇ presence_inside ਪਹਿਲਾਂ ਨਾ ਆਵੇ ਤਾਂ ElectricEel, presence_far ਤੋਂ 3 ਮਿੰਟ ਬਾਅਦ ਦੂਜੀ ਘਟਨਾ ਭੇਜਦਾ ਹੈ; ਵਾਰ-ਵਾਰ ਆਉਣ ਵਾਲੀਆਂ presence_far ਘਟਨਾਵਾਂ ਟਾਈਮਰ ਮੁੜ ਸ਼ੁਰੂ ਨਹੀਂ ਕਰਦੀਆਂ। ElectricEel ਚੱਲਦਾ ਰਹਿਣਾ ਚਾਹੀਦਾ ਹੈ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="555" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Export Automagic flows</source>
       <translation>Automagic ਫਲੋ ਨਿਰਯਾਤ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="558" />
+      <location filename="../qml/pages/SettingsPage.qml" line="702" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic ਫਲੋ ਨਿਰਯਾਤ ਕੀਤੇ ਜਾ ਰਹੇ ਹਨ...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="570" />
+      <location filename="../qml/pages/SettingsPage.qml" line="714" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>ਜੇ ਤੁਸੀਂ ਪਿਛਲੇ ਵਰਜਨ ਵਿੱਚ Automagic ਫਲੋ ਸ਼ਾਮਲ ਕਰੋ ਵਰਤਿਆ ਸੀ, ਤਾਂ ਇਹ ਪ੍ਰੀਸੈੱਟ ਆਯਾਤ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਉਸ ਦੇ ਪੁਰਾਣੇ ਹੌਟਸਪੌਟ ਫਲੋ ਅਯੋਗ ਕਰੋ। Automagic ਆਯਾਤ ਦੌਰਾਨ ਇੱਕੋ ਜਿਹੇ ID ਦੇ ਟਕਰਾਅ ਹੱਲ ਕਰਨ ਦਿੰਦਾ ਹੈ। ਤੁਹਾਡੇ ਆਪਣੇ ਫਲੋ ਲਈ ਵਾਧੂ ਟ੍ਰਿਗਰ ਵੀ ਸ਼ਾਮਲ ਹਨ, ਜਿਵੇਂ ਕੋਈ ਐਪ ਚਲਾਉਣਾ।</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Save</source>
       <translation>ਸੇਵ ਕਰੋ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="589" />
+      <location filename="../qml/pages/SettingsPage.qml" line="733" />
       <source>Pairing &amp; Keys</source>
       <translation>ਜੋੜਨਾ ਅਤੇ ਚਾਬੀਆਂ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="593" />
+      <location filename="../qml/pages/SettingsPage.qml" line="737" />
       <source>About</source>
       <translation>ਬਾਰੇ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="602" />
+      <location filename="../qml/pages/SettingsPage.qml" line="746" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>ਐਪ: ElectricEel %1   |   ਕੋਰ: %2</translation>
     </message>

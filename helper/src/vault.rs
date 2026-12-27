@@ -4,9 +4,11 @@
 //! in memory. The first read after a boot needs the system unlock prompt (see
 //! `app/src/keyvault.c` and `docs/architecture.md`).
 
+use std::ffi::CStr;
+use std::sync::Arc;
 use zeroize::Zeroizing;
 
-/// Storage for the PEM-encoded private key.
+/// Storage for a secret: the PEM-encoded private key, or another by name.
 pub(crate) trait KeyVault: Send + Sync {
     /// The stored key, `Ok(None)` when nothing is stored, or an error when the
     /// storage can't be read (daemon missing, collection locked). Only an
@@ -16,11 +18,25 @@ pub(crate) trait KeyVault: Send + Sync {
     /// Stores `secret`, replacing any stored key. May show the unlock prompt:
     /// a key is only written on behalf of the user.
     fn store(&self, secret: &[u8]) -> Result<(), String>;
+    /// Deletes the secret; already gone is not an error. May show the
+    /// unlock prompt: only on behalf of the user.
+    fn delete(&self) -> Result<(), String>;
+    /// Another secret in the same storage, by its name.
+    fn secret(&self, name: &'static CStr) -> Arc<dyn KeyVault>;
 }
 
-/// Sailfish Secrets through the C helper in `app/src/keyvault.c`.
+/// The private key's secret.
 #[cfg(all(feature = "app-entry", not(test)))]
-pub(crate) struct SailfishVault;
+pub(crate) const PHONE_KEY: &CStr = c"phone_key";
+/// Home Assistant's long-lived access token (`ha.rs`).
+pub(crate) const HOME_ASSISTANT_TOKEN: &CStr = c"home_assistant_token";
+
+/// Sailfish Secrets through the C helper in `app/src/keyvault.c`: the
+/// secret `name` in the app's collection.
+#[cfg(all(feature = "app-entry", not(test)))]
+pub(crate) struct SailfishVault {
+    pub(crate) name: &'static CStr,
+}
 
 #[cfg(all(feature = "app-entry", not(test)))]
 mod sailfish {
@@ -34,16 +50,19 @@ mod sailfish {
 
     extern "C" {
         fn electric_eel_vault_load(
+            name: *const c_char,
             interactive: c_int,
             data: *mut *mut u8,
             length: *mut usize,
             error: *mut *mut c_char,
         ) -> c_int;
         fn electric_eel_vault_store(
+            name: *const c_char,
             data: *const u8,
             length: usize,
             error: *mut *mut c_char,
         ) -> c_int;
+        fn electric_eel_vault_delete(name: *const c_char, error: *mut *mut c_char) -> c_int;
         fn electric_eel_vault_free(data: *mut u8, length: usize);
         fn electric_eel_vault_free_error(error: *mut c_char);
     }
@@ -69,6 +88,7 @@ mod sailfish {
             // SAFETY: out-pointers are valid for the call.
             let status = unsafe {
                 electric_eel_vault_load(
+                    self.name.as_ptr(),
                     c_int::from(interactive),
                     &raw mut data,
                     &raw mut length,
@@ -93,13 +113,34 @@ mod sailfish {
         fn store(&self, secret: &[u8]) -> Result<(), String> {
             let mut error = std::ptr::null_mut();
             // SAFETY: `secret` is valid for `secret.len()` bytes.
-            let status =
-                unsafe { electric_eel_vault_store(secret.as_ptr(), secret.len(), &raw mut error) };
+            let status = unsafe {
+                electric_eel_vault_store(
+                    self.name.as_ptr(),
+                    secret.as_ptr(),
+                    secret.len(),
+                    &raw mut error,
+                )
+            };
             if status == OK {
                 Ok(())
             } else {
                 Err(error_text(error))
             }
+        }
+
+        fn delete(&self) -> Result<(), String> {
+            let mut error = std::ptr::null_mut();
+            // SAFETY: the name is NUL-terminated; the out-pointer is valid.
+            let status = unsafe { electric_eel_vault_delete(self.name.as_ptr(), &raw mut error) };
+            if status == OK {
+                Ok(())
+            } else {
+                Err(error_text(error))
+            }
+        }
+
+        fn secret(&self, name: &'static CStr) -> std::sync::Arc<dyn super::KeyVault> {
+            std::sync::Arc::new(super::SailfishVault { name })
         }
     }
 }
@@ -119,8 +160,12 @@ pub(crate) struct TestVault {
 #[cfg(test)]
 impl TestVault {
     pub(crate) fn in_dir(dir: &std::path::Path) -> Self {
+        Self::named(dir, "test-vault.pem")
+    }
+
+    fn named(dir: &std::path::Path, file: &str) -> Self {
         Self {
-            path: dir.join("test-vault.pem"),
+            path: dir.join(file),
             fail_load: false.into(),
             fail_store: false.into(),
             locked: false.into(),
@@ -158,5 +203,23 @@ impl KeyVault for TestVault {
             return Err("secrets daemon unavailable".into());
         }
         std::fs::write(&self.path, secret).map_err(|error| error.to_string())
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        match std::fs::remove_file(&self.path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    fn secret(&self, name: &'static CStr) -> Arc<dyn KeyVault> {
+        let dir = self
+            .path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        Arc::new(Self::named(
+            dir,
+            &format!("test-vault-{}", name.to_string_lossy()),
+        ))
     }
 }

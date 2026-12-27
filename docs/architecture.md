@@ -442,6 +442,63 @@ Undo by deleting the drop-in and restarting Bluetooth. ElectricEel must be
 reopened after either change: the watcher probes for `ConnectDevice` when
 it starts (and notices it disappearing at the next failed call).
 
+## Away from the car: Home Assistant
+
+Settings → **Away from the car** chooses how commands reach the car out of
+Bluetooth range (`remote` in `config.json`): not at all (the default), or
+through Home Assistant's Tesla Fleet integration (`tesla_fleet`), which
+sends them through Tesla's servers. A Fleet API mode of its own is planned.
+
+- **When.** A command goes through Home Assistant when it is set up, the
+  phone key has no link to the car at that moment, and Home Assistant can do
+  it (`ha.rs` `plan`). In range, Bluetooth is always used. What the
+  integration does not offer (keys, schedules, state queries, valet and
+  guest modes, ...) still goes over Bluetooth, and fails as before when the
+  car is away.
+- **Which entity.** Entity IDs come from names in Home Assistant's language
+  (`lock.model_3_serratura`), so they are not guessed: connecting reads Home
+  Assistant's entity registry over its WebSocket API (the REST API does not
+  serve it) and keeps the car's Tesla Fleet entities by the integration's
+  fixed keys, from their unique IDs `<VIN>-<key>` (`vehicle_state_locked`,
+  `charge_state_charge_limit_soc`, `vehicle_state_ft`, ...). Disabled
+  entities and other cars are left out. The map is saved in the config, with
+  Home Assistant's temperature unit; connecting again refreshes it.
+- **The dashboard's status** comes from Home Assistant out of range: the
+  same four reads it makes over Bluetooth (`body-controller-state`, `state
+  closures/climate/charge`) are answered from the entities' states
+  (`GET /api/states/<entity>`), in the shape of the car's replies, so the
+  dashboard reads them unchanged. What Home Assistant does not know now
+  (`unavailable`) is left out; temperatures are converted from Home
+  Assistant's unit. The dashboard then does not wait for the car: it
+  refreshes on opening when its reading is a minute old, and labels it
+  "through Home Assistant", since it is Home Assistant's latest reading.
+- **Two entities may share a key** (the charging sensor and switch are both
+  `charge_state_charging_state`): the map is by type and key
+  (`switch.charge_state_charging_state`), the type being the service's.
+- **The cache, and Wake.** Status reads never reach the car: they read
+  Home Assistant's states, which the integration refreshes by polling the
+  car every 10 minutes, without waking it. After Home Assistant starts with
+  the car asleep, they are `unknown` until the car is read, and the reads
+  say so. Wake through Home Assistant then asks it to read the car at once
+  (`homeassistant.update_entity` on the lock: the car's entities share one
+  reading), rather than at the next poll.
+- **Time.** Home Assistant answers a service call once it is done, and the
+  integration first wakes a sleeping car (waiting up to 30 s, besides its
+  calls to Tesla): calls may take 90 s; status reads, 30 s.
+- **Calls.** Each command is one or more REST service calls
+  (`POST /api/services/lock/unlock` with `entity_id`), with the token as a
+  bearer. Home Assistant's errors are shown as it gives them.
+- **The token** is a long-lived access token, kept in Sailfish Secrets
+  (`home_assistant_token`, next to the private key; `keyvault.c` takes the
+  secret's name), never in the config or the UI. It is read from there once,
+  on the first command, which may show the unlock prompt.
+- **Off and forget.** "Bluetooth only" keeps Home Assistant's address, the
+  car's entities and the token (`remote.mode` beside `remote.home_assistant`
+  in the config): someone saving mobile data turns it back on without
+  connecting again. Only "Forget Home Assistant", behind a remorse timer,
+  deletes the token from Sailfish Secrets (`electric_eel_vault_delete`) and
+  the settings.
+
 ## Links
 
 ElectricEel opens two kinds of links: `https://tesla.com/_ak/<domain>`, with

@@ -111,6 +111,8 @@ void TeslaClient::deliverNotification(const QByteArray &json)
                                   event.value("value1").toString(), event.value("value2").toString(), error);
     } else if (type == "share_finished") {
         emit shareFinished(id, ok, event.value("output").toString(), error);
+    } else if (type == "home_assistant_connected") {
+        emit homeAssistantConnected(id, ok, event.value("controls").toInt(), error);
     } else if (type == "app_key_fetched") {
         emit appKeyFetched(id, ok, event.value("key").toString(), error);
     } else if (type == "update_available") {
@@ -141,6 +143,7 @@ void TeslaClient::submit(const QJsonObject &request)
     else if (op == "preview_destination") emit destinationPreviewed(id, false, QString(), QString(), QString(), error);
     else if (op == "share_destination") emit shareFinished(id, false, QString(), error);
     else if (op == "fetch_app_key") emit appKeyFetched(id, false, QString(), error);
+    else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, error);
     else if (op == "run") emit commandError(id, error);
     else if (op == "get_config") {
         setConfigError(error);
@@ -171,6 +174,9 @@ void TeslaClient::applyConfig(const QJsonObject &event)
         notificationActions.append(action.toString());
     const bool phoneMaySleep = event.value("phone_may_sleep").toBool();
     const bool updateCheck = event.value("update_check").toBool(true);
+    const QString remoteMode = event.value("remote_mode").toString(QStringLiteral("off"));
+    const QString homeAssistantUrl = event.value("home_assistant_url").toString();
+    const int homeAssistantControls = event.value("home_assistant_controls").toInt();
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -183,6 +189,8 @@ void TeslaClient::applyConfig(const QJsonObject &event)
         || m_notificationActions != notificationActions;
     const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
     const bool updateCheckChanged = m_updateCheck != updateCheck;
+    const bool remoteChanged = m_remoteMode != remoteMode || m_homeAssistantUrl != homeAssistantUrl
+        || m_homeAssistantControls != homeAssistantControls;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -196,6 +204,9 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_notificationActions = notificationActions;
     m_phoneMaySleep = phoneMaySleep;
     m_updateCheck = updateCheck;
+    m_remoteMode = remoteMode;
+    m_homeAssistantUrl = homeAssistantUrl;
+    m_homeAssistantControls = homeAssistantControls;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -205,6 +216,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (notificationChanged) emit notificationSettingsChanged();
     if (phoneMaySleepChanged) emit this->phoneMaySleepChanged();
     if (updateCheckChanged) emit this->updateCheckChanged();
+    if (remoteChanged) emit this->remoteChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -272,6 +284,17 @@ void TeslaClient::fetchAppKey(const QString &requestId, const QString &domain)
 {
     submit({{"op", "fetch_app_key"}, {"request_id", requestId}, {"domain", domain}});
 }
+
+void TeslaClient::connectHomeAssistant(const QString &requestId, const QString &url,
+                                       const QString &token)
+{
+    submit({{"op", "connect_home_assistant"}, {"request_id", requestId}, {"url", url},
+            {"token", token}});
+}
+
+void TeslaClient::setRemote(bool enabled) { submit({{"op", "set_remote"}, {"enabled", enabled}}); }
+
+void TeslaClient::forgetHomeAssistant() { submit({{"op", "forget_home_assistant"}}); }
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }
 

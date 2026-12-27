@@ -45,7 +45,15 @@ Page {
     readonly property bool phoneKeyConnected: teslaClient
         ? (teslaClient.phoneKeyLink === "connected" || teslaClient.phoneKeyLink === "authorized")
         : false
-    readonly property bool waitingForCar: teslaClient ? teslaClient.phoneKeyActive && !page.phoneKeyConnected : false
+    // Out of Bluetooth range with Home Assistant set up, the status comes
+    // from Home Assistant instead (Rust's ha.rs answers the status legs):
+    // the dashboard does not wait for the car then.
+    readonly property bool throughHomeAssistant: teslaClient
+        ? teslaClient.remoteMode === "home_assistant" && !page.phoneKeyConnected
+        : false
+    readonly property bool waitingForCar: teslaClient
+        ? teslaClient.phoneKeyActive && !page.phoneKeyConnected && !page.throughHomeAssistant
+        : false
     property bool connectRefreshDue: false
     readonly property bool appActive: Qt.application.state === Qt.ApplicationActive
 
@@ -53,7 +61,21 @@ Page {
         page.connectRefreshDue = page.phoneKeyConnected
         page.maybeConnectRefresh()
     }
-    onAppActiveChanged: page.maybeConnectRefresh()
+    onAppActiveChanged: {
+        page.maybeConnectRefresh()
+        page.maybeRemoteRefresh()
+    }
+    onThroughHomeAssistantChanged: page.maybeRemoteRefresh()
+
+    // Through Home Assistant, opening the app reads the status when the last
+    // reading is more than a minute old: it costs the car nothing.
+    function maybeRemoteRefresh() {
+        if (!page.appActive || !page.throughHomeAssistant || page.statusStage.length > 0)
+            return
+        if (Date.now() - (page.vehicleStatus.updatedAt || 0) < 60000)
+            return
+        page.refreshStatus()
+    }
     onWaitingForCarChanged: {
         // A failure from before the phone key reported its state.
         if (page.waitingForCar && page.statusStage.length === 0)
@@ -430,6 +452,10 @@ Page {
                                     return qsTr("Updated %1m ago, waiting for the car").arg(age)
                                 if (age < 0)
                                     return qsTr("Pull down to refresh status")
+                                if (page.throughHomeAssistant && age === 0)
+                                    return qsTr("Updated just now, through Home Assistant")
+                                if (page.throughHomeAssistant)
+                                    return qsTr("Updated %1m ago, through Home Assistant").arg(age)
                                 if (age === 0)
                                     return qsTr("Updated just now")
                                 return qsTr("Updated %1m ago").arg(age)

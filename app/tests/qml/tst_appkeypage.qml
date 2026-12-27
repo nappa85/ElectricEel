@@ -16,11 +16,13 @@ TestCase {
         property string vin: "VIN"
         property var fetches: []
         property var commands: []
+        property var names: []
         signal appKeyFetched(string requestId, bool ok, string key, string errorMessage)
         signal commandFinished(string requestId, bool ok, string stdOut, string stdErr, int exitCode)
         signal commandError(string requestId, string message)
         function newRequestId(prefix, vin) { return prefix + ":" + (fetches.length + commands.length) }
         function fetchAppKey(requestId, domain) { fetches = fetches.concat([{ id: requestId, domain: domain }]) }
+        function setKeyName(publicKey, name) { names = names.concat([{ key: publicKey, name: name }]) }
         function runCommand(requestId, cmd, args, refresh) {
             commands = commands.concat([{ id: requestId, cmd: cmd, args: args }])
         }
@@ -36,6 +38,7 @@ TestCase {
     function init() {
         client.fetches = []
         client.commands = []
+        client.names = []
     }
 
     function find(item, test) {
@@ -50,7 +53,7 @@ TestCase {
         return null
     }
 
-    function test_the_published_key_is_added_as_a_cloud_key() {
+    function test_the_published_key_is_added_as_tesla_adds_it() {
         var page = createTemporaryObject(pageComponent, test, { teslaClient: client, domain: "example.com" })
         compare(client.fetches.length, 1)
         compare(client.fetches[0].domain, "example.com")
@@ -61,18 +64,12 @@ TestCase {
         page.add()
         compare(client.commands.length, 1)
         compare(client.commands[0].cmd, "add-key")
-        compare(client.commands[0].args, [point, "owner", "cloud_key"])
+        compare(client.commands[0].args, [point, "fm", "unknown"])
         client.commandFinished(client.commands[0].id, true, "", "", 0)
         verify(page.added)
         verify(page.statusOk)
-    }
-
-    function test_the_driver_role_can_be_chosen() {
-        var page = createTemporaryObject(pageComponent, test, { teslaClient: client, domain: "example.com" })
-        client.appKeyFetched(client.fetches[0].id, true, point, "")
-        find(page, function(c) { return c.label === "Role" }).currentIndex = 1
-        page.add()
-        compare(client.commands[0].args, [point, "driver", "cloud_key"])
+        // The car keeps no names: the Keys page shows it by its domain.
+        compare(client.names, [{ key: point, name: "example.com" }])
     }
 
     function test_a_key_that_could_not_be_read_adds_nothing() {

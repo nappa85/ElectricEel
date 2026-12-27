@@ -51,6 +51,8 @@ arg_enum! {
 arg_enum! {
     #[strum(serialize_all = "snake_case")]
     enum KeyFormFactor {
+        /// As Tesla's app enrolls a third-party app's key.
+        Unknown = 0,
         NfcCard = 1,
         IosDevice = 6,
         AndroidDevice = 7,
@@ -230,7 +232,7 @@ fn days(text: &str) -> Result<u64, String> {
 }
 /// A public key given inline, as the app's key list and its own key do (PEM,
 /// or the 65-byte point in hex), or else the path of a file holding one.
-fn public_key(text: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn public_key(text: &str) -> Result<Vec<u8>, String> {
     let inline = text.trim();
     let hex = inline.len() == 130 && inline.bytes().all(|b| b.is_ascii_hexdigit());
     if hex || inline.starts_with("-----BEGIN") {
@@ -561,11 +563,7 @@ mod tests {
     fn a_public_key_is_given_inline_or_as_a_file() {
         let key = crate::keys::PrivateKey::generate();
         let point = key.public_point();
-        let hex = point.iter().fold(String::new(), |mut hex, b| {
-            use std::fmt::Write;
-            let _ = write!(hex, "{b:02x}");
-            hex
-        });
+        let hex = crate::keys::hex(&point);
         let pem = key.public_pem().unwrap();
         assert_eq!(public_key(&hex).unwrap(), point);
         assert_eq!(
@@ -587,6 +585,21 @@ mod tests {
         };
         assert!(values(Command::RemoveKey, &[&hex]));
         assert!(values(Command::SessionInfo, &[&pem, "vcsec"]));
+    }
+
+    /// An app's key goes in as Tesla's app enrolls it: fleet manager
+    /// (`ROLE_FM` = 4), no form factor (`KEY_FORM_FACTOR_UNKNOWN` = 0).
+    #[test]
+    fn an_app_key_is_enrolled_as_tesla_does() {
+        let point = crate::keys::PrivateKey::generate().public_point();
+        let args = [crate::keys::hex(&point), "fm".into(), "unknown".into()];
+        let Operation::Command { values, .. } = parse(Command::AddKey, &args).unwrap() else {
+            panic!("not a command")
+        };
+        assert_eq!(
+            format!("{:?}", &values[1..]),
+            format!("{:?}", [Value::Integer(4), Value::Integer(0)])
+        );
     }
     #[test]
     fn optional_schedule_slots_preserve_end_only_time_and_existing_id() {

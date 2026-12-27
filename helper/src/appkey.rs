@@ -73,11 +73,7 @@ async fn fetch(
         body.extend_from_slice(&chunk);
     }
     let point = crate::keys::parse_public(&body).map_err(FetchError::Key)?;
-    Ok(point.iter().fold(String::new(), |mut hex, b| {
-        use std::fmt::Write;
-        let _ = write!(hex, "{b:02x}");
-        hex
-    }))
+    Ok(crate::keys::hex(&point))
 }
 
 #[cfg(test)]

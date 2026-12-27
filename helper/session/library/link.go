@@ -62,6 +62,15 @@ type link struct {
 	closeOnce sync.Once
 }
 
+// InternetLink marks a link id Rust serves over Tesla's Fleet API rather
+// than Bluetooth: Rust carries each message to the signed_command endpoint
+// and back. Such a link authenticates as vehicle-command's own internet
+// connector does (pkg/connector/inet): HMAC, and a server's latency.
+const InternetLink uint64 = 1 << 63
+
+// internetLatency is inet.MaxLatency.
+const internetLatency = 10 * time.Second
+
 type linkReply struct {
 	id uint64
 	sendReply
@@ -78,11 +87,25 @@ func newLink(id uint64, vin string, sink LinkSink) *link {
 	}
 }
 
-func (l *link) Receive() <-chan []byte                    { return l.inbox }
-func (l *link) VIN() string                               { return l.vin }
-func (l *link) PreferredAuthMethod() connector.AuthMethod { return connector.AuthMethodGCM }
-func (l *link) RetryInterval() time.Duration              { return time.Second }
-func (l *link) AllowedLatency() time.Duration             { return 4 * time.Second }
+func (l *link) Receive() <-chan []byte { return l.inbox }
+func (l *link) VIN() string            { return l.vin }
+func (l *link) internet() bool         { return l.id&InternetLink != 0 }
+
+func (l *link) PreferredAuthMethod() connector.AuthMethod {
+	if l.internet() {
+		return connector.AuthMethodHMAC
+	}
+	return connector.AuthMethodGCM
+}
+
+func (l *link) RetryInterval() time.Duration { return time.Second }
+
+func (l *link) AllowedLatency() time.Duration {
+	if l.internet() {
+		return internetLatency
+	}
+	return 4 * time.Second
+}
 
 func (l *link) markDown() { l.downOnce.Do(func() { close(l.down) }) }
 

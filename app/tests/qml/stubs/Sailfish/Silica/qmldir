@@ -1,6 +1,6 @@
 module Sailfish.Silica
-# Stand-ins for the Sailfish components ArgumentDialog.qml uses, so the
-# dialog's own logic runs in a stock Qt QML engine (tst_argumentdialog.qml).
+# Stand-ins for the Sailfish components the tested pages use, so their own
+# logic runs in a stock Qt QML engine (tests/qml/tst_*.qml).
 Dialog 1.0 Dialog.qml
 DialogHeader 1.0 DialogHeader.qml
 SilicaFlickable 1.0 SilicaFlickable.qml
@@ -20,3 +20,9 @@ PageHeader 1.0 PageHeader.qml
 DetailItem 1.0 DetailItem.qml
 BusyIndicator 1.0 BusyIndicator.qml
 singleton BusyIndicatorSize 1.0 BusyIndicatorSize.qml
+SilicaListView 1.0 SilicaListView.qml
+PullDownMenu 1.0 PullDownMenu.qml
+ListItem 1.0 ListItem.qml
+singleton TruncationMode 1.0 TruncationMode.qml
+VerticalScrollDecorator 1.0 VerticalScrollDecorator.qml
+ViewPlaceholder 1.0 ViewPlaceholder.qml

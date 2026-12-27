@@ -211,13 +211,39 @@ pub(crate) enum ControlRequest {
         url: String,
         token: String,
     },
-    /// Settings → Away from the car: through Home Assistant (as connected
-    /// before) or Bluetooth only, keeping Home Assistant's settings.
+    /// Settings → Away from the car: Bluetooth only, Home Assistant or the
+    /// Fleet API (as connected before); the others keep their settings.
     SetRemote {
-        enabled: bool,
+        mode: crate::config::RemoteMode,
     },
     /// Deletes Home Assistant's token and settings.
     ForgetHomeAssistant,
+    /// Starts a Fleet API login with the user's developer app; answered by
+    /// `fleet_login_started` with Tesla's login page.
+    StartFleetLogin {
+        request_id: String,
+        client_id: String,
+        client_secret: String,
+        redirect_uri: String,
+        region: crate::config::Region,
+    },
+    /// The redirect address the login's web view stopped at; answered by
+    /// `fleet_connected`.
+    FinishFleetLogin {
+        request_id: String,
+        url: String,
+    },
+    /// Checks the Fleet API login works now; answered by `fleet_connected`.
+    CheckFleet {
+        request_id: String,
+    },
+    /// Deletes the Fleet API's refresh token and settings.
+    ForgetFleet,
+    /// Names a key of the car (an empty name forgets it).
+    SetKeyName {
+        public_key: String,
+        name: String,
+    },
     /// A `tesla.com/_ak/<domain>` link: fetch that app's public key, to
     /// add to the car (AppKeyPage.qml). Answered by `AppKeyFetched`.
     FetchAppKey {
@@ -836,11 +862,64 @@ async fn run(
                     sink.config_changed(&core);
                 }));
             }
-            Wake::Request(Some(ControlRequest::SetRemote { enabled })) => {
-                match core.set_remote(enabled) {
-                    Ok(()) => crate::keylog::log("core", &format!("remote control on: {enabled}")),
+            Wake::Request(Some(ControlRequest::SetRemote { mode })) => {
+                match core.set_remote(mode) {
+                    Ok(()) => crate::keylog::log("core", &format!("remote control: {mode:?}")),
                     Err(error) => {
                         crate::keylog::log("core", &format!("remote control not set: {error}"));
+                    }
+                }
+                sink.config_changed(core);
+            }
+            Wake::Request(Some(ControlRequest::SetKeyName { public_key, name })) => {
+                if let Err(error) = core.set_key_name(&public_key, &name) {
+                    crate::keylog::log("core", &format!("key name not saved: {error}"));
+                }
+                sink.config_changed(core);
+            }
+            Wake::Request(Some(ControlRequest::StartFleetLogin {
+                request_id,
+                client_id,
+                client_secret,
+                redirect_uri,
+                region,
+            })) => {
+                let started =
+                    core.start_fleet_login(&client_id, &client_secret, &redirect_uri, region);
+                if let Err(error) = &started {
+                    crate::keylog::log("core", &format!("Tesla login not started: {error}"));
+                }
+                let (ok, url, error) = match started {
+                    Ok(url) => (true, url, String::new()),
+                    Err(error) => (false, String::new(), error),
+                };
+                sink.send(&Notification::FleetLoginStarted {
+                    request_id,
+                    ok,
+                    url,
+                    error,
+                });
+            }
+            Wake::Request(Some(ControlRequest::FinishFleetLogin { request_id, url })) => {
+                // Over the network: its own task, so the control loop goes on.
+                let (sink, core) = (Arc::clone(shared), Arc::clone(shared_core));
+                drop(rt::spawn(async move {
+                    let done = core.finish_fleet_login(&url).await;
+                    fleet_connected(&sink, &core, request_id, "Tesla login", done);
+                }));
+            }
+            Wake::Request(Some(ControlRequest::CheckFleet { request_id })) => {
+                let (sink, core) = (Arc::clone(shared), Arc::clone(shared_core));
+                drop(rt::spawn(async move {
+                    let done = core.check_fleet().await;
+                    fleet_connected(&sink, &core, request_id, "Tesla login check", done);
+                }));
+            }
+            Wake::Request(Some(ControlRequest::ForgetFleet)) => {
+                match core.forget_fleet().await {
+                    Ok(()) => crate::keylog::log("core", "Tesla login forgotten"),
+                    Err(error) => {
+                        crate::keylog::log("core", &format!("Tesla login not forgotten: {error}"));
                     }
                 }
                 sink.config_changed(core);
@@ -983,6 +1062,26 @@ async fn run_ble(
     core.reap_session().await;
 }
 
+/// Logs and answers a Fleet API login or check.
+fn fleet_connected(
+    sink: &Arc<Notifications>,
+    core: &Arc<Core>,
+    request_id: String,
+    what: &str,
+    done: Result<(), String>,
+) {
+    match &done {
+        Ok(()) => crate::keylog::log("core", &format!("{what} ok")),
+        Err(error) => crate::keylog::log("core", &format!("{what} failed: {error}")),
+    }
+    sink.send(&Notification::FleetConnected {
+        request_id,
+        ok: done.is_ok(),
+        error: done.err().unwrap_or_default(),
+    });
+    sink.config_changed(core);
+}
+
 /// The saved configuration, as the UI shows it.
 fn config_loaded(core: &Core) -> Notification {
     let (vin, model, key_name, connect_timeout_sec, command_timeout_sec, has_key, pem) =
@@ -1006,16 +1105,24 @@ fn config_loaded(core: &Core) -> Notification {
         update_check: core.update_check() != UpdateCheck::Off,
         remote: {
             let remote = core.remote();
-            let on = remote.mode == crate::config::RemoteMode::HomeAssistant;
-            // Home Assistant's saved settings show while off too.
-            remote
-                .home_assistant
-                .map_or_else(RemoteView::default, |ha| RemoteView {
-                    mode: if on { "home_assistant" } else { "off" },
-                    url: ha.url,
-                    controls: ha.entities.len(),
-                })
+            let mut view = RemoteView {
+                mode: remote.mode,
+                ..RemoteView::default()
+            };
+            if let Some(ha) = remote.home_assistant {
+                view.url = ha.url;
+                view.controls = ha.entities.len();
+            }
+            if let Some(fleet) = remote.fleet_api {
+                view.fleet_client_id = fleet.client_id;
+                view.fleet_region = serde_json::to_value(fleet.region)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+            }
+            view
         },
+        key_names: core.key_names(),
     }
 }
 
@@ -1355,19 +1462,101 @@ mod tests {
             !config.to_string().contains(TOKEN),
             "the token reached the UI"
         );
-        assert!(runtime.submit(r#"{"op":"set_remote","enabled":false}"#));
+        assert!(runtime.submit(r#"{"op":"set_remote","mode":"off"}"#));
         let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
         assert_eq!(config["remote_mode"], "off");
         // Kept, to turn it back on.
         assert_eq!(config["home_assistant_url"], base.as_str());
         assert_eq!(config["home_assistant_controls"], 2);
-        assert!(runtime.submit(r#"{"op":"set_remote","enabled":true}"#));
+        assert!(runtime.submit(r#"{"op":"set_remote","mode":"home_assistant"}"#));
         let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
         assert_eq!(config["remote_mode"], "home_assistant");
         assert!(runtime.submit(r#"{"op":"forget_home_assistant"}"#));
         let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
         assert_eq!(config["remote_mode"], "off");
         assert_eq!(config["home_assistant_url"], "");
+        drop(runtime);
+    }
+
+    /// The Settings page's Fleet API requests are answered with their id:
+    /// a login gets Tesla's page, a check without a login says so.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn fleet_requests_are_answered_with_their_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = crate::core::testing::fake_core(
+            dir.path(),
+            "5YJ3E1EA0PF100001",
+            crate::config::VinState::Paired,
+        );
+        let runtime = Runtime::launch(core, false);
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        let start = |secret: &str| {
+            let request = serde_json::json!({
+                "op": "start_fleet_login", "request_id": "f1", "client_id": "client-id",
+                "client_secret": secret, "redirect_uri": "https://eel.example.com/cb", "region": "europe"
+            });
+            assert!(runtime.submit(&request.to_string()));
+            receive(&receiver, "fleet_login_started", Duration::from_secs(2))
+        };
+        let started = start("s3cret");
+        assert_eq!(started["request_id"], "f1");
+        assert_eq!(started["ok"], true, "{}", started["error"]);
+        let url = started["url"].as_str().unwrap();
+        assert!(url.starts_with(crate::fleet::AUTHORIZE_URL), "{url}");
+        assert!(!url.contains("s3cret"));
+        let refused = start("");
+        assert_eq!(refused["ok"], false);
+        assert_eq!(refused["url"], "");
+        assert!(runtime.submit(r#"{"op":"check_fleet","request_id":"f2"}"#));
+        let checked = receive(&receiver, "fleet_connected", Duration::from_secs(2));
+        assert_eq!(checked["request_id"], "f2");
+        assert_eq!(checked["ok"], false);
+        assert_eq!(checked["error"], "log in to Tesla in Settings first");
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["remote_mode"], "off");
+        assert_eq!(config["fleet_client_id"], "");
+        drop(runtime);
+    }
+
+    /// A key's name is kept by its point however the key was given (hex
+    /// from the list, a .pem file from Add Key), and reaches the UI.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_key_is_named_and_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = crate::keys::PrivateKey::generate();
+        let hex = crate::keys::hex(&key.public_point());
+        let file = dir.path().join("tablet.pem");
+        std::fs::write(&file, key.public_pem().unwrap()).unwrap();
+        let runtime = Runtime::launch(Core::new(dir.path(), None).unwrap(), false);
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        let name = |key: &str, name: &str| {
+            let request =
+                serde_json::json!({"op": "set_key_name", "public_key": key, "name": name});
+            assert!(runtime.submit(&request.to_string()));
+            receive(&receiver, "config_loaded", Duration::from_secs(2))["key_names"].clone()
+        };
+        assert_eq!(
+            name(file.to_str().unwrap(), " Garage tablet "),
+            serde_json::json!({ &hex: "Garage tablet" })
+        );
+        assert_eq!(
+            name(&hex.to_uppercase(), "Tablet"),
+            serde_json::json!({ &hex: "Tablet" })
+        );
+        // Not a name: kept as it was.
+        assert_eq!(
+            name(&hex, &"x".repeat(65)),
+            serde_json::json!({ &hex: "Tablet" })
+        );
+        assert_eq!(
+            name(&hex, "two\nlines"),
+            serde_json::json!({ &hex: "Tablet" })
+        );
+        assert_eq!(name(&hex, ""), serde_json::json!({}));
         drop(runtime);
     }
 

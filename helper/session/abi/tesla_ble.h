@@ -125,7 +125,14 @@ uint32_t ee_session_destroy(uint64_t handle);
 /* The GATT link, owned by the caller. Messages are whole: the caller frames
  * them and splits them into blocks. Links are numbered, increasing, one at a
  * time; calls and callbacks for another link are ignored. Never call these
- * from a callback. Not after destroy. */
+ * from a callback. Not after destroy.
+ *
+ * A link whose id has EE_INTERNET_LINK set is carried over Tesla's Fleet API
+ * instead (the caller posts each message to signed_command): it
+ * authenticates as vehicle-command's internet connector does. Those ids
+ * are numbered on their own. */
+#define EE_INTERNET_LINK (UINT64_C(1) << 63)
+
 /* A link is up: the next EE_CONNECT uses it. Call before ee_link_receive. */
 uint32_t ee_link_open(uint64_t handle, uint64_t link);
 /* The vehicle sent a message. In order, from one thread. */

@@ -1,2 +1,4 @@
 import QtQuick 2.0
-Text {}
+Text {
+    property int truncationMode: 0
+}

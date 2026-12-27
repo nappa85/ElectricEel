@@ -30,7 +30,7 @@ X-Share-Methods=destination
 ExecDBus=harbour-electric-eel
 # Internet: the update check (Settings → "Check for updates") and the keys
 # apps publish (tesla.com/_ak links, AppKeyPage.qml).
-Permissions=Bluetooth;Documents;Internet;Secrets
+Permissions=Bluetooth;Documents;Internet;Secrets;WebView
 OrganizationName=org.electriceel
 ApplicationName=harbour-electric-eel
 

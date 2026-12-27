@@ -16,6 +16,13 @@ Page {
     property string homeAssistantRequest: ""
     property string homeAssistantStatus: ""
     property bool homeAssistantOk: true
+    // The Fleet API login or check under way, and what it said.
+    property string fleetRequest: ""
+    property string fleetStatus: ""
+    property bool fleetOk: true
+    // remoteBox's entries, as remote_mode names them.
+    readonly property var remoteModes: ["off", "home_assistant", "fleet_api"]
+    readonly property var fleetRegions: ["europe", "north_america"]
     // False until the first GetConfig reply actually lands. refreshConfig()
     // (below) is async - every field starts at its blank/default value, so
     // opening Settings and hitting Save before the reply arrives submitted
@@ -125,24 +132,56 @@ Page {
     function loadRemote() {
         var wasLoading = page.loadingConfig
         page.loadingConfig = true
-        remoteBox.currentIndex = teslaClient.remoteMode === "home_assistant" ? 1 : 0
+        remoteBox.currentIndex = Math.max(0, page.remoteModes.indexOf(teslaClient.remoteMode))
         if (homeAssistantUrlField.text.length === 0)
             homeAssistantUrlField.text = teslaClient.homeAssistantUrl
+        if (fleetClientIdField.text.length === 0)
+            fleetClientIdField.text = teslaClient.fleetClientId
+        if (teslaClient.fleetRegion.length > 0)
+            fleetRegionBox.currentIndex = Math.max(0, page.fleetRegions.indexOf(teslaClient.fleetRegion))
         page.loadingConfig = wasLoading
     }
 
-    // Bluetooth only takes effect at once; Home Assistant once connected.
+    // Bluetooth only takes effect at once; the others too when connected
+    // before, else once connected with the fields below.
     function applyRemote() {
         if (page.loadingConfig)
             return
-        var on = remoteBox.currentIndex === 1
-        // Off keeps Home Assistant's settings; on again needs no connecting
-        // when they are there, else the fields below connect it.
-        if (on === (teslaClient.remoteMode === "home_assistant")
-                || (on && teslaClient.homeAssistantUrl.length === 0))
+        var mode = page.remoteModes[remoteBox.currentIndex]
+        var ready = mode === "off"
+                || (mode === "home_assistant" && teslaClient.homeAssistantUrl.length > 0)
+                || (mode === "fleet_api" && teslaClient.fleetClientId.length > 0)
+        if (mode === teslaClient.remoteMode || !ready)
             return
         page.homeAssistantStatus = ""
-        teslaClient.setRemote(on)
+        page.fleetStatus = ""
+        teslaClient.setRemote(mode)
+    }
+
+    function startFleetLogin() {
+        page.fleetOk = true
+        page.fleetStatus = ""
+        page.fleetRequest = teslaClient.newRequestId("settings:fleet-login", teslaClient.vin)
+        teslaClient.startFleetLogin(page.fleetRequest, fleetClientIdField.text.trim(), fleetSecretField.text.trim(),
+                                    fleetRedirectField.text.trim(), page.fleetRegions[fleetRegionBox.currentIndex])
+    }
+
+    function checkFleet() {
+        page.fleetOk = true
+        page.fleetStatus = qsTr("Checking the Tesla login...")
+        page.fleetRequest = teslaClient.newRequestId("settings:fleet-check", teslaClient.vin)
+        teslaClient.checkFleet(page.fleetRequest)
+    }
+
+    function forgetFleet() {
+        remorse.execute(qsTr("Forgetting the Tesla login"), function() {
+            page.fleetStatus = ""
+            fleetClientIdField.text = ""
+            fleetSecretField.text = ""
+            if (remoteBox.currentIndex === 2)
+                remoteBox.currentIndex = 0
+            teslaClient.forgetFleet()
+        })
     }
 
     function forgetHomeAssistant() {
@@ -150,7 +189,8 @@ Page {
             page.homeAssistantStatus = ""
             homeAssistantUrlField.text = ""
             homeAssistantTokenField.text = ""
-            remoteBox.currentIndex = 0
+            if (remoteBox.currentIndex === 1)
+                remoteBox.currentIndex = 0
             teslaClient.forgetHomeAssistant()
         })
     }
@@ -259,6 +299,37 @@ Page {
                                           : errorMessage
             if (ok)
                 homeAssistantTokenField.text = ""
+        }
+        onFleetLoginStarted: {
+            if (requestId !== page.fleetRequest)
+                return
+            if (!ok) {
+                page.fleetRequest = ""
+                page.fleetOk = false
+                page.fleetStatus = errorMessage
+                return
+            }
+            var login = pageStack.push(Qt.resolvedUrl("FleetLoginPage.qml"),
+                                       { loginUrl: url, redirectUri: fleetRedirectField.text.trim() })
+            var request = page.fleetRequest
+            login.redirected.connect(function(redirect) {
+                page.fleetStatus = qsTr("Checking the Tesla login...")
+                teslaClient.finishFleetLogin(request, redirect)
+            })
+            // Back without logging in: nothing under way any more.
+            login.statusChanged.connect(function() {
+                if (login.status === PageStatus.Inactive && !login.done && page.fleetRequest === request)
+                    page.fleetRequest = ""
+            })
+        }
+        onFleetConnected: {
+            if (requestId !== page.fleetRequest)
+                return
+            page.fleetRequest = ""
+            page.fleetOk = ok
+            page.fleetStatus = ok ? qsTr("Logged in: the car is on this Tesla account.") : errorMessage
+            if (ok)
+                fleetSecretField.text = ""
         }
         onCommandFinished: {
             if (requestId !== page.nameRequestId)
@@ -573,11 +644,12 @@ Page {
                 id: remoteBox
                 width: parent.width
                 label: qsTr("Commands out of range")
-                description: qsTr("Out of Bluetooth range, commands can go through Home Assistant's Tesla Fleet integration, which reaches the car through Tesla's servers. In range, the phone key always uses Bluetooth.")
+                description: qsTr("Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.")
                 enabled: page.configReady
                 menu: ContextMenu {
                     MenuItem { text: qsTr("Bluetooth only") }
                     MenuItem { text: qsTr("Through Home Assistant") }
+                    MenuItem { text: qsTr("Through Tesla's servers") }
                 }
                 onCurrentIndexChanged: page.applyRemote()
             }
@@ -634,10 +706,89 @@ Page {
                 }
             }
 
+            Column {
+                width: parent.width
+                visible: remoteBox.currentIndex === 2
+
+                TextField {
+                    id: fleetClientIdField
+                    width: parent.width
+                    label: qsTr("Client ID")
+                    placeholderText: qsTr("Your developer app's client ID")
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                }
+
+                PasswordField {
+                    id: fleetSecretField
+                    width: parent.width
+                    label: qsTr("Client secret")
+                    placeholderText: qsTr("Client secret")
+                }
+
+                TextField {
+                    id: fleetRedirectField
+                    width: parent.width
+                    label: qsTr("Redirect address")
+                    placeholderText: "https://example.com/electriceel/callback"
+                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                }
+
+                ComboBox {
+                    id: fleetRegionBox
+                    width: parent.width
+                    label: qsTr("Region")
+                    menu: ContextMenu {
+                        MenuItem { text: qsTr("Europe, Middle East, Africa") }
+                        MenuItem { text: qsTr("North America, Asia-Pacific") }
+                    }
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: qsTr("At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.")
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: teslaClient.fleetClientId.length > 0 ? qsTr("Log in again") : qsTr("Log in")
+                    enabled: page.configReady && page.fleetRequest.length === 0
+                             && fleetClientIdField.text.trim().length > 0
+                             && fleetSecretField.text.trim().length > 0
+                             && fleetRedirectField.text.trim().length > 0
+                    onClicked: page.startFleetLogin()
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: teslaClient.fleetClientId.length > 0
+                    text: qsTr("Check the login")
+                    enabled: page.configReady && page.fleetRequest.length === 0
+                    onClicked: page.checkFleet()
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    visible: text.length > 0
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: page.fleetOk ? Theme.highlightColor : Theme.errorColor
+                    text: page.fleetStatus.length > 0 ? page.fleetStatus
+                          : teslaClient.remoteMode === "fleet_api"
+                            ? qsTr("Logged in with the developer app %1.").arg(teslaClient.fleetClientId)
+                            : ""
+                }
+            }
+
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
-                visible: remoteBox.currentIndex === 0 && teslaClient.homeAssistantUrl.length > 0
+                visible: remoteBox.currentIndex !== 1 && teslaClient.homeAssistantUrl.length > 0
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeExtraSmall
@@ -651,6 +802,25 @@ Page {
                 text: qsTr("Forget Home Assistant")
                 enabled: page.configReady && page.homeAssistantRequest.length === 0
                 onClicked: page.forgetHomeAssistant()
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: remoteBox.currentIndex !== 2 && teslaClient.fleetClientId.length > 0
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("The Tesla login is kept: choosing it again needs no logging in.")
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: teslaClient.fleetClientId.length > 0
+                text: qsTr("Forget the Tesla login")
+                enabled: page.configReady && page.fleetRequest.length === 0
+                onClicked: page.forgetFleet()
             }
 
             SectionHeader { text: qsTr("Status notification") }

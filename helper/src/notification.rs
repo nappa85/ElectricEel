@@ -45,6 +45,20 @@ pub(crate) enum Notification {
         controls: usize,
         error: String,
     },
+    /// The answer to `StartFleetLogin`: Tesla's login page for the web view.
+    FleetLoginStarted {
+        request_id: String,
+        ok: bool,
+        url: String,
+        error: String,
+    },
+    /// The answer to `FinishFleetLogin` and `CheckFleet`: whether the login
+    /// works and the car is on its account.
+    FleetConnected {
+        request_id: String,
+        ok: bool,
+        error: String,
+    },
     /// The public key a third-party app publishes (`appkey.rs`), as the
     /// hex of its point; empty when it could not be fetched.
     AppKeyFetched {
@@ -117,6 +131,8 @@ pub(crate) enum Notification {
         /// How commands reach the car out of Bluetooth range.
         #[serde(flatten)]
         remote: RemoteView,
+        /// See `Config::key_names`.
+        key_names: std::collections::BTreeMap<String, String>,
     },
     DestinationPreviewed {
         request_id: String,
@@ -147,27 +163,22 @@ fn kind_or_empty<S: serde::Serializer>(
     }
 }
 
-/// The remote setting as the UI shows it: `remote_mode` `off` or
-/// `home_assistant`, and Home Assistant's address and how many controls
-/// it found, kept while off (empty when never connected or forgotten).
-#[derive(Clone, Serialize)]
+/// The remote setting as the UI shows it: `remote_mode` `off`,
+/// `home_assistant` or `fleet_api`, and each one's saved settings, kept
+/// while another is chosen (empty when never connected or forgotten): Home
+/// Assistant's address and how many controls it found, the Fleet API's
+/// client ID and region.
+#[derive(Clone, Default, Serialize)]
 pub(crate) struct RemoteView {
     #[serde(rename = "remote_mode")]
-    pub(crate) mode: &'static str,
+    pub(crate) mode: crate::config::RemoteMode,
     #[serde(rename = "home_assistant_url")]
     pub(crate) url: String,
     #[serde(rename = "home_assistant_controls")]
     pub(crate) controls: usize,
-}
-
-impl Default for RemoteView {
-    fn default() -> Self {
-        Self {
-            mode: "off",
-            url: String::new(),
-            controls: 0,
-        }
-    }
+    pub(crate) fleet_client_id: String,
+    /// `north_america` or `europe`; `""` when not logged in.
+    pub(crate) fleet_region: String,
 }
 
 #[cfg(test)]

@@ -47,6 +47,13 @@ class TeslaClient : public QObject
     Q_PROPERTY(QString remoteMode READ remoteMode NOTIFY remoteChanged)
     Q_PROPERTY(QString homeAssistantUrl READ homeAssistantUrl NOTIFY remoteChanged)
     Q_PROPERTY(int homeAssistantControls READ homeAssistantControls NOTIFY remoteChanged)
+    // The Fleet API login: its developer app and region ("north_america",
+    // "europe"); empty when not logged in.
+    Q_PROPERTY(QString fleetClientId READ fleetClientId NOTIFY remoteChanged)
+    Q_PROPERTY(QString fleetRegion READ fleetRegion NOTIFY remoteChanged)
+    // The names the user gave the car's keys, by public key (lowercase hex
+    // point): the car keeps none.
+    Q_PROPERTY(QVariantMap keyNames READ keyNames NOTIFY keyNamesChanged)
     Q_PROPERTY(QString phoneKeyStatus READ phoneKeyStatus NOTIFY phoneKeyStatusChanged)
     Q_PROPERTY(bool phoneKeyActive READ phoneKeyActive NOTIFY phoneKeyActiveChanged)
     Q_PROPERTY(QString phoneKeyLink READ phoneKeyLink NOTIFY phoneKeyLinkChanged)
@@ -74,6 +81,9 @@ public:
     QString remoteMode() const { return m_remoteMode; }
     QString homeAssistantUrl() const { return m_homeAssistantUrl; }
     int homeAssistantControls() const { return m_homeAssistantControls; }
+    QString fleetClientId() const { return m_fleetClientId; }
+    QString fleetRegion() const { return m_fleetRegion; }
+    QVariantMap keyNames() const { return m_keyNames; }
     QString phoneKeyStatus() const;
     bool phoneKeyActive() const { return m_phoneKeyActive; }
     QString phoneKeyLink() const { return m_phoneKeyLink; }
@@ -105,11 +115,28 @@ public slots:
     // Finds the car in Home Assistant at `url` with `token`; answered by
     // homeAssistantConnected, and remoteChanged once it is saved.
     void connectHomeAssistant(const QString &requestId, const QString &url, const QString &token);
-    // Commands out of Bluetooth range through Home Assistant (as connected
-    // before) or nowhere; off keeps its settings and token.
-    void setRemote(bool enabled);
+    // How commands go out of Bluetooth range: "off", "home_assistant" or
+    // "fleet_api" (as connected before); the others keep their settings and
+    // tokens.
+    void setRemote(const QString &mode);
+    // A Fleet API login with the user's developer app: answered by
+    // fleetLoginStarted with Tesla's login page, for the web view.
+    void startFleetLogin(const QString &requestId, const QString &clientId,
+                         const QString &clientSecret, const QString &redirectUri,
+                         const QString &region);
+    // The redirect address the login's web view stopped at; answered by
+    // fleetConnected, and remoteChanged once it is saved.
+    void finishFleetLogin(const QString &requestId, const QString &url);
+    // Whether the Fleet API login works now; answered by fleetConnected.
+    void checkFleet(const QString &requestId);
+    // Deletes the Fleet API's refresh token from secure storage, and its
+    // settings.
+    void forgetFleet();
     // Deletes Home Assistant's token from secure storage, and its settings.
     void forgetHomeAssistant();
+    // Names a key (hex, PEM or a .pem file, as add-key takes it); an empty
+    // name forgets it. keyNamesChanged follows.
+    void setKeyName(const QString &publicKey, const QString &name);
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -144,7 +171,11 @@ signals:
                        const QString &errorMessage);
     void homeAssistantConnected(const QString &requestId, bool ok, int controls,
                                 const QString &errorMessage);
+    void fleetLoginStarted(const QString &requestId, bool ok, const QString &url,
+                           const QString &errorMessage);
+    void fleetConnected(const QString &requestId, bool ok, const QString &errorMessage);
     void remoteChanged();
+    void keyNamesChanged();
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();
@@ -190,6 +221,9 @@ private:
     QString m_remoteMode = QStringLiteral("off");
     QString m_homeAssistantUrl;
     int m_homeAssistantControls = 0;
+    QString m_fleetClientId;
+    QString m_fleetRegion;
+    QVariantMap m_keyNames;
     // Detects system suspend between application-state changes: the
     // monotonic clock stops during suspend while wall time keeps running.
     QElapsedTimer m_monotonic;

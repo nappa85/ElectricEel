@@ -412,9 +412,18 @@ struct CallbackState {
     /// One stored wake-up at most, like a channel of capacity one.
     event_ready: Notify,
     link_events: mpsc::UnboundedSender<LinkEvent>,
+    /// The requests for internet links (`INTERNET_LINK`), which the radio's
+    /// link must not take.
+    internet_events: mpsc::UnboundedSender<LinkEvent>,
     /// The last link the library asked to end. Link ids only grow.
     closed_link: AtomicU64,
 }
+
+/// Marks a link id carried over Tesla's Fleet API rather than Bluetooth
+/// (`EE_INTERNET_LINK`): the library authenticates on it as over the
+/// internet, and its requests come on [`Session::internet_events`]. Numbered
+/// apart from the radio's links.
+pub(crate) const INTERNET_LINK: u64 = 1 << 63;
 
 impl CallbackState {
     fn fail(&self, reason: &str) {
@@ -557,17 +566,28 @@ unsafe extern "C" fn callback(context: *mut libc::c_void, message: *const Messag
                     state.fail("invalid link message");
                     return;
                 };
-                let _ = state.link_events.send(LinkEvent::Send {
+                let event = LinkEvent::Send {
                     link: message.link,
                     send: message.request,
                     message: bytes,
-                });
+                };
+                let _ = if message.link & INTERNET_LINK == 0 {
+                    state.link_events.send(event)
+                } else {
+                    state.internet_events.send(event)
+                };
             }
             CallbackKind::LinkClose => {
-                let _ = state.link_events.send(LinkEvent::Close {
+                let event = LinkEvent::Close {
                     link: message.link,
                     unusable: message.value != 0,
-                });
+                };
+                if message.link & INTERNET_LINK != 0 {
+                    // Not the radio's: its ids would pass every radio link's.
+                    let _ = state.internet_events.send(event);
+                    return;
+                }
+                let _ = state.link_events.send(event);
                 // After the request is queued: who sees this finds it there.
                 state.closed_link.fetch_max(message.link, Ordering::SeqCst);
             }
@@ -592,6 +612,7 @@ pub struct Session {
     next_id: AtomicU64,
     admission: Mutex<()>,
     link_events: LinkEvents,
+    internet_events: LinkEvents,
     #[cfg(test)]
     link_losses: AtomicU64,
 }
@@ -604,6 +625,7 @@ impl Session {
     pub fn new(library: Arc<Library>, vin: &str, private_scalar: &[u8; 32]) -> Result<Self, Error> {
         let (log_tx, diagnostics) = mpsc::channel(64);
         let (link_tx, link_events) = mpsc::unbounded_channel();
+        let (internet_tx, internet_events) = mpsc::unbounded_channel();
         let state = Arc::new(CallbackState {
             handle: AtomicU64::new(0),
             pending: Mutex::new(HashMap::new()),
@@ -614,6 +636,7 @@ impl Session {
             events: Mutex::new(std::collections::VecDeque::new()),
             event_ready: Notify::new(),
             link_events: link_tx,
+            internet_events: internet_tx,
             closed_link: AtomicU64::new(0),
         });
         let mut config = Config {
@@ -651,6 +674,7 @@ impl Session {
             next_id: AtomicU64::new(1),
             admission: Mutex::new(()),
             link_events: Arc::new(tokio::sync::Mutex::new(link_events)),
+            internet_events: Arc::new(tokio::sync::Mutex::new(internet_events)),
             #[cfg(test)]
             link_losses: AtomicU64::new(0),
         })
@@ -881,6 +905,11 @@ impl Session {
 
     pub(crate) fn link_events(&self) -> LinkEvents {
         Arc::clone(&self.link_events)
+    }
+
+    /// The library's requests for internet links (`INTERNET_LINK`).
+    pub(crate) fn internet_events(&self) -> LinkEvents {
+        Arc::clone(&self.internet_events)
     }
 
     pub fn poll_observation(&self) -> Option<Observation> {

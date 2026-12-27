@@ -59,6 +59,21 @@ pub struct Core {
     vault: Arc<dyn KeyVault>,
     /// Home Assistant's access token, once read from the vault (`ha.rs`).
     home_assistant_token: Mutex<Option<zeroize::Zeroizing<String>>>,
+    /// The Fleet API login under way, between its page and its redirect.
+    #[cfg(feature = "runtime")]
+    fleet_login: Mutex<Option<crate::fleet::Login>>,
+    /// The Fleet API's access token. Held through a refresh: refresh tokens
+    /// are single use, so two refreshing at once would lose the login.
+    #[cfg(feature = "runtime")]
+    fleet_access: tokio::sync::Mutex<Option<crate::fleet::Access>>,
+    /// The car's last `vehicle_data` and when it came: the dashboard's
+    /// four status reads share one billed read. Any command through Tesla
+    /// drops it, so the reading after it is fresh.
+    #[cfg(feature = "runtime")]
+    fleet_data: tokio::sync::Mutex<Option<(Instant, serde_json::Value)>>,
+    /// A fake Tesla's address, for the token endpoint and the API.
+    #[cfg(all(test, feature = "runtime"))]
+    pub(crate) fleet_test_base: Mutex<Option<String>>,
     key: Mutex<KeyState>,
     state_dir: PathBuf,
     /// The protocol library client; `None` only when BLE is unavailable.
@@ -168,6 +183,14 @@ impl Core {
             cfg: Mutex::new(cfg),
             vault,
             home_assistant_token: Mutex::new(None),
+            #[cfg(feature = "runtime")]
+            fleet_login: Mutex::new(None),
+            #[cfg(feature = "runtime")]
+            fleet_access: tokio::sync::Mutex::new(None),
+            #[cfg(feature = "runtime")]
+            fleet_data: tokio::sync::Mutex::new(None),
+            #[cfg(all(test, feature = "runtime"))]
+            fleet_test_base: Mutex::new(None),
             key: Mutex::new(key),
             state_dir,
             session,
@@ -417,19 +440,16 @@ impl Core {
         lock(&self.cfg).remote.clone()
     }
 
-    /// Turns commands out of Bluetooth range on or off: off keeps Home
-    /// Assistant's settings and token, so on needs no connecting again.
-    pub(crate) fn set_remote(&self, on: bool) -> Result<(), String> {
+    /// Chooses how commands reach the car out of Bluetooth range. The
+    /// others keep their settings and tokens, so choosing one again needs no
+    /// connecting.
+    pub(crate) fn set_remote(&self, mode: crate::config::RemoteMode) -> Result<(), String> {
         self.update_config(
             |cfg| {
-                if on && cfg.remote.home_assistant.is_none() {
-                    return Err("connect Home Assistant first".to_string());
+                if !cfg.remote.ready(mode) {
+                    return Err("connect it first".to_string());
                 }
-                cfg.remote.mode = if on {
-                    crate::config::RemoteMode::HomeAssistant
-                } else {
-                    crate::config::RemoteMode::Off
-                };
+                cfg.remote.mode = mode;
                 Ok(())
             },
             |error| error.to_string(),
@@ -444,7 +464,169 @@ impl Core {
         *lock(&self.home_assistant_token) = None;
         self.update_config(
             |cfg| {
-                cfg.remote = crate::config::Remote::default();
+                cfg.remote.home_assistant = None;
+                if cfg.remote.mode == crate::config::RemoteMode::HomeAssistant {
+                    cfg.remote.mode = crate::config::RemoteMode::Off;
+                }
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
+    #[cfg(feature = "runtime")]
+    // Self only for the tests' fake Tesla.
+    #[cfg_attr(not(test), expect(clippy::unused_self))]
+    fn fleet_token_url(&self) -> String {
+        #[cfg(test)]
+        if let Some(base) = lock(&self.fleet_test_base).as_ref() {
+            return format!("{base}/token");
+        }
+        crate::fleet::TOKEN_URL.to_string()
+    }
+
+    #[cfg(feature = "runtime")]
+    // Self only for the tests' fake Tesla.
+    #[cfg_attr(not(test), expect(clippy::unused_self))]
+    fn fleet_api_base(&self, region: crate::config::Region) -> String {
+        #[cfg(test)]
+        if let Some(base) = lock(&self.fleet_test_base).as_ref() {
+            return base.clone();
+        }
+        region.base_url().to_string()
+    }
+
+    /// Starts a Fleet API login with the user's developer app: the address
+    /// of Tesla's login page, for the web view.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn start_fleet_login(
+        &self,
+        client_id: &str,
+        client_secret: &str,
+        redirect_uri: &str,
+        region: crate::config::Region,
+    ) -> Result<String, String> {
+        self.vin().ok_or("set the car's VIN first")?;
+        let (login, url) =
+            crate::fleet::Login::start(client_id, client_secret, redirect_uri, region)
+                .map_err(|e| e.to_string())?;
+        *lock(&self.fleet_login) = Some(login);
+        Ok(url)
+    }
+
+    /// Finishes the login from the redirect `url` the web view stopped at:
+    /// exchanges its code, checks the car is on the account, keeps the
+    /// refresh token in the vault and the Fleet API as the way out of
+    /// Bluetooth range.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn finish_fleet_login(&self, url: &str) -> Result<(), String> {
+        let vin = self.vin().ok_or("set the car's VIN first")?;
+        let login = lock(&self.fleet_login)
+            .take()
+            .ok_or("no login under way: start it again")?;
+        let code = login.code(url).map_err(|e| e.to_string())?;
+        let client = crate::http::client().map_err(|e| e.to_string())?;
+        let tokens = crate::fleet::exchange(&client, &self.fleet_token_url(), &login, &code)
+            .await
+            .map_err(|e| e.to_string())?;
+        crate::fleet::has_car(
+            &client,
+            &self.fleet_api_base(login.region),
+            &tokens.access.token,
+            vin.as_str(),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
+        rt::blocking(|| vault.store(tokens.refresh.as_bytes()))?;
+        *self.fleet_access.lock().await = Some(tokens.access);
+        let fleet = crate::config::FleetApi {
+            client_id: login.client_id.clone(),
+            region: login.region,
+        };
+        self.update_config(
+            |cfg| {
+                cfg.remote.mode = crate::config::RemoteMode::FleetApi;
+                cfg.remote.fleet_api = Some(fleet);
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
+    /// A current access token: the one in memory, else a refresh with the
+    /// token in the vault (a command is the user's: the read may prompt).
+    /// The new refresh token is saved before the access token is used.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn fleet_access_token(&self) -> Result<zeroize::Zeroizing<String>, String> {
+        let fleet = self
+            .remote()
+            .fleet_api
+            .ok_or("log in to Tesla in Settings first")?;
+        let mut access = self.fleet_access.lock().await;
+        if let Some(current) = access.as_ref().filter(|a| a.fresh()) {
+            return Ok(current.token.clone());
+        }
+        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
+        let stored =
+            rt::blocking(|| vault.load(true))?.ok_or("no Tesla login: log in in Settings")?;
+        let refresh_token = zeroize::Zeroizing::new(String::from_utf8_lossy(&stored).into_owned());
+        let client = crate::http::client().map_err(|e| e.to_string())?;
+        let tokens = crate::fleet::refresh(
+            &client,
+            &self.fleet_token_url(),
+            &fleet.client_id,
+            &refresh_token,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        if let Err(error) = rt::blocking(|| vault.store(tokens.refresh.as_bytes())) {
+            // The spent token stays valid 24 hours: the next refresh may
+            // still work. Not this access token's problem.
+            crate::keylog::log("core", &format!("Tesla login not saved: {error}"));
+        }
+        let token = tokens.access.token.clone();
+        *access = Some(tokens.access);
+        Ok(token)
+    }
+
+    /// Checks the Fleet API login works now (a refresh when due, and the
+    /// account's list of cars, which never wakes the car).
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn check_fleet(&self) -> Result<(), String> {
+        let vin = self.vin().ok_or("set the car's VIN first")?;
+        let fleet = self
+            .remote()
+            .fleet_api
+            .ok_or("log in to Tesla in Settings first")?;
+        let token = self.fleet_access_token().await?;
+        let client = crate::http::client().map_err(|e| e.to_string())?;
+        crate::fleet::has_car(
+            &client,
+            &self.fleet_api_base(fleet.region),
+            &token,
+            vin.as_str(),
+        )
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// Deletes the Fleet API's refresh token from the vault and its
+    /// settings.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn forget_fleet(&self) -> Result<(), String> {
+        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
+        rt::blocking(|| vault.delete())?;
+        *self.fleet_access.lock().await = None;
+        *lock(&self.fleet_login) = None;
+        self.update_config(
+            |cfg| {
+                cfg.remote.fleet_api = None;
+                if cfg.remote.mode == crate::config::RemoteMode::FleetApi {
+                    cfg.remote.mode = crate::config::RemoteMode::Off;
+                }
                 Ok(())
             },
             |error| error.to_string(),
@@ -475,14 +657,12 @@ impl Core {
         let count = found.by_key.len();
         self.update_config(
             |cfg| {
-                cfg.remote = crate::config::Remote {
-                    mode: crate::config::RemoteMode::HomeAssistant,
-                    home_assistant: Some(crate::config::HomeAssistant {
-                        url,
-                        entities: found.by_key,
-                        celsius: found.celsius,
-                    }),
-                };
+                cfg.remote.mode = crate::config::RemoteMode::HomeAssistant;
+                cfg.remote.home_assistant = Some(crate::config::HomeAssistant {
+                    url,
+                    entities: found.by_key,
+                    celsius: found.celsius,
+                });
                 Ok(())
             },
             OperationError::Persist,
@@ -569,9 +749,169 @@ impl Core {
         }
     }
 
+    /// Whether `cmd` goes through Tesla's Fleet API: it is logged in, the
+    /// phone key has no link to the car now, and the Fleet API can do it:
+    /// a signed command, or one of the dashboard's status reads.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn through_fleet(&self, cmd: Command, id: &str, args: &[String]) -> bool {
+        self.remote().fleet_api().is_some()
+            && !self
+                .session
+                .as_ref()
+                .is_some_and(ProtocolClient::is_connected)
+            && (crate::fleet::supports(cmd) || crate::ha::read_plan(id, args).is_some())
+    }
+
+    /// The car's `vehicle_data`, shared by the status reads within
+    /// `FLEET_DATA_FRESH`; read only while Tesla's servers see the car
+    /// online (that check is free, a refused read is billed).
+    #[cfg(feature = "runtime")]
+    async fn fleet_vehicle_data(
+        &self,
+        client: &reqwest::Client,
+        base: &str,
+        token: &str,
+        vin: &str,
+    ) -> Result<serde_json::Value, String> {
+        const FLEET_DATA_FRESH: Duration = Duration::from_secs(30);
+        let mut cached = self.fleet_data.lock().await;
+        if let Some((_, data)) = cached
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < FLEET_DATA_FRESH)
+        {
+            return Ok(data.clone());
+        }
+        match crate::fleet::car_state(client, base, token, vin).await {
+            Ok(state) if state == "online" => {}
+            Ok(_) => return Err(crate::fleet::ASLEEP_STATUS.into()),
+            Err(error) => return Err(error.to_string()),
+        }
+        let data = crate::fleet::vehicle_data(client, base, token, vin)
+            .await
+            .map_err(|e| e.to_string())?;
+        // The car's name comes with it: no read of its own.
+        if let Some(name) = data["vehicle_state"]["vehicle_name"]
+            .as_str()
+            .filter(|name| *name != self.vehicle_name())
+        {
+            self.remember_vehicle_name(name);
+        }
+        *cached = Some((Instant::now(), data.clone()));
+        Ok(data)
+    }
+
+    /// Runs `cmd` through Tesla's servers, signed with the phone key: only
+    /// with the car awake (waking it is Wake's, the user's choice).
+    #[cfg(feature = "runtime")]
+    async fn run_through_fleet(
+        &self,
+        cmd: Command,
+        read: Option<crate::ha::Read>,
+        operation: crate::tesla_ble::Operation,
+    ) -> RunOutcome {
+        let failed = |stderr: String| RunOutcome {
+            ok: false,
+            stdout: String::new(),
+            stderr,
+            exit_code: 1,
+        };
+        let Some(fleet) = self.remote().fleet_api else {
+            return failed("log in to Tesla in Settings first".into());
+        };
+        let token = match self.fleet_access_token().await {
+            Ok(token) => token,
+            Err(error) => return failed(error),
+        };
+        let client = match crate::http::client() {
+            Ok(client) => client,
+            Err(error) => return failed(error.to_string()),
+        };
+        let (vin, key, timeouts) = match self.snapshot().await {
+            Ok(snapshot) => snapshot,
+            Err(error) => return failed(error.to_string()),
+        };
+        let base = self.fleet_api_base(fleet.region);
+        if let Some(what) = read {
+            return match self
+                .fleet_vehicle_data(&client, &base, &token, vin.as_str())
+                .await
+                .and_then(|data| crate::fleet::status(&data, what).map_err(|e| e.to_string()))
+            {
+                Ok(stdout) => RunOutcome {
+                    ok: true,
+                    stdout,
+                    stderr: String::new(),
+                    exit_code: 0,
+                },
+                Err(error) => failed(error),
+            };
+        }
+        // What the car reads after a command is not what it read before.
+        *self.fleet_data.lock().await = None;
+        if cmd == Command::Wake {
+            return match crate::fleet::wake(
+                &client,
+                &base,
+                &token,
+                vin.as_str(),
+                self.fleet_wake_patience(),
+                std::time::Duration::from_secs(3),
+            )
+            .await
+            {
+                Ok(()) => RunOutcome {
+                    ok: true,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    exit_code: 0,
+                },
+                Err(error) => failed(error.to_string()),
+            };
+        }
+        match crate::fleet::car_state(&client, &base, &token, vin.as_str()).await {
+            Ok(state) if state == "online" => {}
+            Ok(_) => return failed(crate::fleet::ASLEEP.into()),
+            Err(error) => return failed(error.to_string()),
+        }
+        let Ok(library) = self.library() else {
+            return failed("the protocol library is unavailable".into());
+        };
+        // Two round trips through Tesla's servers to connect, one per
+        // command: more than Bluetooth's defaults.
+        let timeouts = crate::protocol_client::Timeouts {
+            connect: timeouts.connect.max(30),
+            command: timeouts.command.max(30),
+        };
+        let vin_text = vin.as_str().to_string();
+        library
+            .run_over_internet(
+                cmd,
+                operation,
+                vin,
+                &key,
+                timeouts,
+                move |protocol, link| {
+                    crate::fleet::serve_link(protocol, link, client, base, token, vin_text)
+                },
+            )
+            .await
+            .unwrap_or_else(|error| failed(error.to_string()))
+    }
+
+    #[cfg(feature = "runtime")]
+    // Self only for the tests' fake Tesla.
+    #[cfg_attr(not(test), expect(clippy::unused_self))]
+    fn fleet_wake_patience(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if lock(&self.fleet_test_base).is_some() {
+            return std::time::Duration::from_secs(2);
+        }
+        std::time::Duration::from_secs(60)
+    }
+
     /// Executes a known command: through the protocol library, over
-    /// Bluetooth, or through Home Assistant when the car is out of range
-    /// and it is set up.
+    /// Bluetooth, or through Home Assistant or Tesla's Fleet API when the
+    /// car is out of range and one is set up.
     pub(crate) async fn run(&self, cmd: &str, args: &[String]) -> Result<RunOutcome, HelperError> {
         let id = cmd;
         let cmd: Command = cmd
@@ -598,6 +938,23 @@ impl Core {
             }
             return Ok(outcome);
         }
+        #[cfg(feature = "runtime")]
+        if self.through_fleet(cmd, id, args) {
+            let read = crate::ha::read_plan(id, args);
+            let outcome = self.run_through_fleet(cmd, read, operation).await;
+            if outcome.ok {
+                crate::keylog::log("core", &format!("command {cmd} ok through Tesla's servers"));
+            } else {
+                crate::keylog::log(
+                    "core",
+                    &format!(
+                        "command {cmd} failed through Tesla's servers: {}",
+                        outcome.stderr
+                    ),
+                );
+            }
+            return Ok(outcome);
+        }
         #[cfg(not(feature = "runtime"))]
         let _ = id;
         let (vin, key, timeouts) = self.snapshot().await?;
@@ -618,6 +975,12 @@ impl Core {
                 match cmd {
                     Command::VehicleName => self.remember_vehicle_name(&outcome.stdout),
                     Command::SetVehicleName => self.remember_vehicle_name(&args[0]),
+                    // Its name has nothing left to name.
+                    Command::RemoveKey => {
+                        if let Err(error) = self.set_key_name(&args[0], "") {
+                            crate::keylog::log("core", &format!("key name not forgotten: {error}"));
+                        }
+                    }
                     _ => (),
                 }
             }
@@ -1373,6 +1736,35 @@ impl Core {
 
     /// Caches the car's own name in the config. Best effort: an unchanged
     /// or invalid name, or a failed save, keeps the previous one.
+    /// The names the user gave the car's keys, by public key (hex point).
+    pub(crate) fn key_names(&self) -> std::collections::BTreeMap<String, String> {
+        lock(&self.cfg).key_names.clone()
+    }
+
+    /// Names the key `public_key` (hex, PEM or a file, as `add-key` takes
+    /// it); an empty name forgets it.
+    pub(crate) fn set_key_name(&self, public_key: &str, name: &str) -> Result<(), String> {
+        /// Longer is not a name: the list shows one line.
+        const MAX: usize = 64;
+        let point = crate::keys::hex(&crate::protocol_commands::public_key(public_key)?);
+        let name = name.trim();
+        if name.chars().count() > MAX || name.chars().any(char::is_control) {
+            return Err(format!("a key name is one line of up to {MAX} characters"));
+        }
+        self.update_config(
+            |cfg| {
+                if name.is_empty() {
+                    cfg.key_names.remove(&point);
+                } else {
+                    cfg.key_names.insert(point, name.to_string());
+                }
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
     fn remember_vehicle_name(&self, name: &str) {
         let Ok(name) = crate::config::validate_vehicle_name(name) else {
             return;

@@ -4,10 +4,11 @@ import "../js/CommandCatalog.js" as Catalog
 import "../js/CommandText.js" as CommandText
 import "../js/CommandResult.js" as Result
 
-// The keys enrolled in the car (list-keys), readable: role, type and a short
-// fingerprint, this phone's own key marked. A key is removed with a long
-// press (not this phone's: that would end the phone key), one is added from
-// the pull-down menu.
+// The keys enrolled in the car (list-keys), readable: the name given here
+// (the car keeps none), role, type and a short fingerprint, this phone's own
+// key marked. A key is renamed or removed with a long press (not this
+// phone's: removing it would end the phone key), one is added from the
+// pull-down menu.
 Page {
     id: page
     property var teslaClient
@@ -32,12 +33,32 @@ Page {
         run("list-keys", [])
     }
 
+    // The name the key being added gets once the car has it.
+    property string pendingKey: ""
+    property string pendingName: ""
+
     function addKey() {
         var def = JSON.parse(JSON.stringify(Catalog.findCommand("add-key")))
+        // The name is ElectricEel's, not add-key's: taken off before it runs.
+        def.args.unshift({ name: "NAME", type: "string", optional: true,
+                           label: qsTr("Name"), placeholder: qsTr("e.g. Garage tablet") })
         var dialog = pageStack.push(Qt.resolvedUrl("ArgumentDialog.qml"), { commandDef: def })
         dialog.accepted.connect(function() {
+            var values = dialog.values.slice(1)
+            page.pendingName = String(dialog.values[0] || "").trim()
+            page.pendingKey = values[0]
             page.status = ""
-            page.run("add-key", dialog.values)
+            page.run("add-key", values)
+        })
+    }
+
+    function renameKey(point, name) {
+        var def = { id: "rename-key", label: qsTr("Rename key"), args: [
+            { name: "NAME", type: "string", optional: true, def: name,
+              label: qsTr("Name"), placeholder: qsTr("e.g. Garage tablet") }] }
+        var dialog = pageStack.push(Qt.resolvedUrl("ArgumentDialog.qml"), { commandDef: def })
+        dialog.accepted.connect(function() {
+            teslaClient.setKeyName(point, String(dialog.values[0] || ""))
         })
     }
 
@@ -60,6 +81,10 @@ Page {
             }
             return
         }
+        if (ok && command === "add-key" && page.pendingName.length > 0)
+            teslaClient.setKeyName(page.pendingKey, page.pendingName)
+        page.pendingKey = ""
+        page.pendingName = ""
         page.statusOk = ok
         page.status = ok ? (command === "add-key" ? qsTr("Key added") : qsTr("Key removed")) : error
         if (ok)
@@ -82,6 +107,7 @@ Page {
 
     SilicaListView {
         id: list
+        objectName: "keyList"
         anchors.fill: parent
         model: page.keys
 
@@ -121,6 +147,9 @@ Page {
             contentHeight: Theme.itemSizeMedium
             menu: modelData.own ? null : keyMenu
 
+            property string name: modelData.own ? qsTr("This phone")
+                                  : (page.teslaClient.keyNames[modelData.pointHex] || "")
+
             function remove() {
                 var point = modelData.pointHex
                 remorseAction(qsTr("Removing key"), function() { page.run("remove-key", [point]) })
@@ -134,21 +163,26 @@ Page {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: modelData.own ? Theme.highlightColor : Theme.primaryColor
-                    text: modelData.role + " · " + modelData.type
+                    text: item.name.length > 0 ? item.name : modelData.role + " · " + modelData.type
                 }
                 Label {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
-                    text: modelData.own ? qsTr("This phone · %1").arg(modelData.fingerprint)
-                                        : modelData.fingerprint
+                    text: item.name.length > 0
+                          ? modelData.role + " · " + modelData.type + " · " + modelData.fingerprint
+                          : modelData.fingerprint
                 }
             }
 
             Component {
                 id: keyMenu
                 ContextMenu {
+                    MenuItem {
+                        text: qsTr("Rename")
+                        onClicked: page.renameKey(modelData.pointHex, item.name)
+                    }
                     MenuItem {
                         text: qsTr("Remove")
                         enabled: page.running.length === 0

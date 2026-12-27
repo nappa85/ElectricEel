@@ -30,6 +30,8 @@ pub(crate) trait KeyVault: Send + Sync {
 pub(crate) const PHONE_KEY: &CStr = c"phone_key";
 /// Home Assistant's long-lived access token (`ha.rs`).
 pub(crate) const HOME_ASSISTANT_TOKEN: &CStr = c"home_assistant_token";
+/// The Fleet API's refresh token (`fleet.rs`): replaced at each refresh.
+pub(crate) const FLEET_REFRESH_TOKEN: &CStr = c"fleet_refresh_token";
 
 /// Sailfish Secrets through the C helper in `app/src/keyvault.c`: the
 /// secret `name` in the app's collection.

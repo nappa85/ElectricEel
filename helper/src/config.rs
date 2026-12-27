@@ -242,6 +242,11 @@ pub(crate) struct Config {
     /// How commands reach the car out of Bluetooth range (`ha.rs`).
     #[serde(default)]
     pub remote: Remote,
+    /// Names the user gave the car's keys, by public key (the uncompressed
+    /// point, lowercase hex). The car keeps no names: its Locks screen gets
+    /// them from Tesla's servers.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub key_names: std::collections::BTreeMap<String, String>,
 }
 
 /// How commands reach the car when it is out of Bluetooth range, and Home
@@ -252,6 +257,8 @@ pub struct Remote {
     pub mode: RemoteMode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_assistant: Option<HomeAssistant>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fleet_api: Option<FleetApi>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +269,29 @@ pub enum RemoteMode {
     Off,
     /// Through Home Assistant's Tesla Fleet integration.
     HomeAssistant,
+    /// Through Tesla's Fleet API, with the user's own developer app
+    /// (`fleet.rs`).
+    FleetApi,
+}
+
+/// The Fleet API region of the user's account (China has its own
+/// developer site and is not supported).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Region {
+    /// North America and Asia-Pacific.
+    NorthAmerica,
+    /// Europe, the Middle East and Africa.
+    #[default]
+    Europe,
+}
+
+/// The Fleet API login. Its refresh token is in the vault; the client
+/// secret, needed only for the first exchange, is not kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetApi {
+    pub client_id: String,
+    pub region: Region,
 }
 
 /// Home Assistant as connected. Its access token is in the vault, not here.
@@ -286,6 +316,24 @@ impl Remote {
             .as_ref()
             .filter(|_| self.mode == RemoteMode::HomeAssistant)
     }
+
+    /// The Fleet API login, when commands go through it.
+    #[must_use]
+    pub fn fleet_api(&self) -> Option<&FleetApi> {
+        self.fleet_api
+            .as_ref()
+            .filter(|_| self.mode == RemoteMode::FleetApi)
+    }
+
+    /// Whether `mode` has what it needs to be turned on.
+    #[must_use]
+    pub fn ready(&self, mode: RemoteMode) -> bool {
+        match mode {
+            RemoteMode::Off => true,
+            RemoteMode::HomeAssistant => self.home_assistant.is_some(),
+            RemoteMode::FleetApi => self.fleet_api.is_some(),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Remote {
@@ -296,6 +344,8 @@ impl<'de> Deserialize<'de> for Remote {
             mode: RemoteMode,
             #[serde(default)]
             home_assistant: Option<HomeAssistant>,
+            #[serde(default)]
+            fleet_api: Option<FleetApi>,
             // The first form, with Home Assistant's settings beside the mode.
             #[serde(default)]
             url: Option<String>,
@@ -315,6 +365,7 @@ impl<'de> Deserialize<'de> for Remote {
         Ok(Self {
             mode: current.mode,
             home_assistant,
+            fleet_api: current.fleet_api,
         })
     }
 }
@@ -342,6 +393,7 @@ impl Default for Config {
             phone_may_sleep: false,
             update_check: UpdateCheck::default(),
             remote: Remote::default(),
+            key_names: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -415,6 +467,8 @@ impl<'de> Deserialize<'de> for Config {
             /// turns remote commands off, never loses the rest of the file.
             #[serde(default)]
             remote: Option<serde_json::Value>,
+            #[serde(default)]
+            key_names: Option<serde_json::Value>,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -460,6 +514,7 @@ impl<'de> Deserialize<'de> for Config {
                 .unwrap_or(raw.cpu_keepalive.as_deref() == Some("never")),
             remote: lenient(raw.remote, "remote"),
             update_check: lenient(raw.update_check, "update_check"),
+            key_names: lenient(raw.key_names, "key_names"),
         })
     }
 }
@@ -1038,6 +1093,7 @@ mod tests {
                 entities: std::collections::BTreeMap::new(),
                 celsius: true,
             }),
+            fleet_api: None,
         };
         // The first form, settings beside the mode, still reads.
         assert_eq!(
@@ -1151,7 +1207,12 @@ mod tests {
                     entities: [("button.honk".to_string(), "button.eel_honk".to_string())].into(),
                     celsius: false,
                 }),
+                fleet_api: Some(FleetApi {
+                    client_id: "client-id".into(),
+                    region: Region::NorthAmerica,
+                }),
             },
+            key_names: [("04ab".to_string(), "Garage tablet".to_string())].into(),
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();
@@ -1159,6 +1220,7 @@ mod tests {
         assert_eq!(restored.cover_right_action, cfg.cover_right_action);
         assert_eq!(restored.vehicle_name, "Eel");
         assert_eq!(restored.remote, cfg.remote);
+        assert_eq!(restored.key_names, cfg.key_names);
         assert_eq!(
             restored.vehicle_address,
             Some(crate::ids::address("C0:FF:EE:12:34:56"))

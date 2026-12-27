@@ -407,8 +407,10 @@ name = "electric-eel-core"
 version = "0.7.1"
 dependencies = [
  "async-tungstenite",
+ "base64ct",
  "cbindgen",
  "futures-util",
+ "getrandom 0.4.4",
  "heapless",
  "libc",
  "p256",
@@ -419,6 +421,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.11.0",
+ "sha2",
  "strum",
  "tempfile",
  "thiserror",

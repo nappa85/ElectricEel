@@ -32,7 +32,7 @@ pub(crate) struct Entities {
 pub(crate) enum HaError {
     #[error("{0}")]
     Client(#[from] crate::http::ClientError),
-    #[error("Home Assistant cannot be reached: {}", cause(.0))]
+    #[error("Home Assistant cannot be reached: {}", crate::http::cause(.0))]
     Http(#[from] reqwest::Error),
     #[error("Home Assistant cannot be reached: {0}")]
     WebSocket(#[from] reqwest_websocket::Error),
@@ -543,20 +543,6 @@ pub(crate) async fn read(
         return Err(reader.no_reading());
     }
     Ok(reply.to_string())
-}
-
-/// What went wrong with a request, in words: reqwest's own message only
-/// says the request failed ("error sending request for url ..."); the cause
-/// is in its sources.
-fn cause(error: &reqwest::Error) -> String {
-    if error.is_timeout() {
-        return "no answer in time".into();
-    }
-    let mut cause: &dyn std::error::Error = error;
-    while let Some(source) = cause.source() {
-        cause = source;
-    }
-    cause.to_string()
 }
 
 fn status_error(status: reqwest::StatusCode, body: &str) -> HaError {
@@ -1450,10 +1436,11 @@ mod tests {
         assert!(!core.through_home_assistant("list-keys", &[]));
         // Turned off, nothing goes there, but it is kept for turning it
         // back on without connecting again.
-        core.set_remote(false).unwrap();
+        core.set_remote(crate::config::RemoteMode::Off).unwrap();
         assert!(!core.through_home_assistant("unlock", &[]));
         assert!(core.home_assistant_token().is_ok());
-        core.set_remote(true).unwrap();
+        core.set_remote(crate::config::RemoteMode::HomeAssistant)
+            .unwrap();
         assert!(core.through_home_assistant("unlock", &[]));
         // Forgotten: the token is out of the vault, and it can't be turned
         // on until connected again.
@@ -1465,7 +1452,9 @@ mod tests {
             .unwrap()
             .home_assistant_token()
             .is_err());
-        assert!(core.set_remote(true).is_err());
+        assert!(core
+            .set_remote(crate::config::RemoteMode::HomeAssistant)
+            .is_err());
         // Forgetting again is not an error.
         core.forget_home_assistant().unwrap();
     }

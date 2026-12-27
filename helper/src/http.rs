@@ -54,3 +54,17 @@ fn cpu_supported() -> bool {
         false
     }
 }
+
+/// What went wrong with a request, in words: reqwest's own message only
+/// says the request failed ("error sending request for url ..."); the cause
+/// is in its sources.
+pub(crate) fn cause(error: &reqwest::Error) -> String {
+    if error.is_timeout() {
+        return "no answer in time".into();
+    }
+    let mut cause: &dyn std::error::Error = error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    cause.to_string()
+}

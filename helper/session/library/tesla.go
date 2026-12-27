@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"electric-eel-session/internal/phoneprotocol"
+	"github.com/teslamotors/vehicle-command/pkg/cache"
 	"github.com/teslamotors/vehicle-command/pkg/protocol"
 	universal "github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/universalmessage"
 	"github.com/teslamotors/vehicle-command/pkg/vehicle"
@@ -41,6 +42,12 @@ type Tesla struct {
 	// authentication responder waits for it (auth.go).
 	vcsec   chan struct{}
 	passive atomic.Bool
+	// internetSessions keeps the car's sessions between internet links, as
+	// vehicle-command's own tools do: each message through Tesla's servers
+	// is billed, and a cached session spares the handshake before every
+	// command. A stale one (the car slept, or Bluetooth used the key since)
+	// is refused with fresh session info, and vehicle-command retries.
+	internetSessions *cache.SessionCache
 }
 
 // sessionReady tells the authentication responder that the current link's
@@ -86,7 +93,7 @@ func NewTesla(vin string, scalar []byte) (*Tesla, error) {
 	if key == nil {
 		return nil, errors.New("invalid P-256 private scalar")
 	}
-	return &Tesla{vin: vin, key: key}, nil
+	return &Tesla{vin: vin, key: key, internetSessions: cache.New(1)}, nil
 }
 
 func classify(err error) Result {
@@ -121,6 +128,9 @@ func (t *Tesla) disconnect() {
 		t.observerCancel = nil
 	}
 	if t.car != nil {
+		if t.conn != nil && t.conn.internet() {
+			_ = t.car.UpdateCachedSessions(t.internetSessions)
+		}
 		t.car.Disconnect()
 		t.car = nil
 	}
@@ -187,7 +197,16 @@ func (t *Tesla) connect(ctx context.Context, domain uint32) error {
 			return protocol.ErrNotConnected
 		}
 		t.conn = link
-		car, err := vehicle.NewVehicle(link, t.key, nil)
+		var sessions *cache.SessionCache
+		if link.internet() {
+			sessions = t.internetSessions
+		}
+		car, err := vehicle.NewVehicle(link, t.key, sessions)
+		if err != nil && sessions != nil {
+			// An unreadable cache costs only the handshake.
+			t.internetSessions = cache.New(1)
+			car, err = vehicle.NewVehicle(link, t.key, nil)
+		}
 		if err != nil {
 			t.disconnect()
 			return err

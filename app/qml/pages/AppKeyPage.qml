@@ -5,8 +5,12 @@ import "../js/CommandResult.js" as Result
 
 // An app (Home Assistant's Tesla Fleet, for one) asked for a key with a
 // tesla.com/_ak/<domain> link: the key its domain publishes is added to the
-// car, as Tesla's own app would. The phone signs the add-key with its owner
-// key, so the phone key must be connected to the car.
+// car as Tesla's own app adds it, a fleet manager key with no form factor
+// (seen in the car's key list after Tesla's app enrolled one; with an owner
+// cloud key, Tesla's servers did not report the key paired, and Fleet
+// Telemetry refused the car). A fleet manager cannot add or remove keys. The
+// phone signs the add-key with its owner key, so the phone key must be
+// connected to the car.
 Page {
     id: page
     property var teslaClient
@@ -33,7 +37,7 @@ Page {
         page.running = "add"
         page.requestId = teslaClient.newRequestId("appkey:add-key", teslaClient.vin)
         teslaClient.runCommand(page.requestId, "add-key",
-                               [page.key, roleBox.currentIndex === 1 ? "driver" : "owner", "cloud_key"], false)
+                               [page.key, "fm", "unknown"], false)
     }
 
     Connections {
@@ -54,6 +58,10 @@ Page {
             page.requestId = ""
             page.statusOk = ok
             page.added = ok
+            // The car keeps no names: the Keys page shows this one by its
+            // app's domain.
+            if (ok)
+                teslaClient.setKeyName(page.key, page.domain)
             page.status = ok ? qsTr("Key added. The car lists it under Locks.")
                              : CommandText.failure(stdErr, exitCode)
         }
@@ -99,17 +107,13 @@ Page {
                        : page.running === "fetch" ? qsTr("Reading...") : "-"
             }
 
-            ComboBox {
-                id: roleBox
-                label: qsTr("Role")
-                description: currentIndex === 0
-                             ? qsTr("Full control, including adding and removing keys.")
-                             : qsTr("Drives and controls the car, but cannot manage keys.")
-                enabled: page.running.length === 0 && !page.added
-                menu: ContextMenu {
-                    MenuItem { text: qsTr("Owner") }
-                    MenuItem { text: qsTr("Driver") }
-                }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Added as Tesla's own app adds it: a fleet manager key, which controls the car but cannot manage keys.")
             }
 
             Button {

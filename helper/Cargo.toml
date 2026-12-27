@@ -14,7 +14,7 @@ path = "src/lib.rs"
 [features]
 default = []
 app-entry = ["runtime"]
-runtime = ["dep:reqwest", "dep:reqwest-websocket", "dep:futures-util", "dep:rustls-graviola", "dep:sha1", "dep:tokio-stream", "dep:zbus"]
+runtime = ["dep:reqwest", "dep:reqwest-websocket", "dep:futures-util", "dep:rustls-graviola", "dep:sha1", "dep:tokio-stream", "dep:zbus", "dep:sha2", "dep:base64ct", "dep:getrandom"]
 
 [lints.clippy]
 pedantic = "warn"
@@ -57,6 +57,11 @@ rustls-graviola = { version = "0.4", optional = true }
 reqwest-websocket = { version = "0.6", default-features = false, optional = true }
 # Its message stream and sink.
 futures-util = { version = "0.3", default-features = false, features = ["sink"], optional = true }
+# The Fleet API login's PKCE challenge and random state (fleet.rs): the
+# versions p256 already brings.
+sha2 = { version = "0.11", default-features = false, optional = true }
+base64ct = { version = "1.8", features = ["alloc"], optional = true }
+getrandom = { version = "0.4", optional = true }
 
 [dev-dependencies]
 # A fake Home Assistant WebSocket server (ha.rs tests).

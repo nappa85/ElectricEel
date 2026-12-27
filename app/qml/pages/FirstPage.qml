@@ -45,14 +45,18 @@ Page {
     readonly property bool phoneKeyConnected: teslaClient
         ? (teslaClient.phoneKeyLink === "connected" || teslaClient.phoneKeyLink === "authorized")
         : false
-    // Out of Bluetooth range with Home Assistant set up, the status comes
-    // from Home Assistant instead (Rust's ha.rs answers the status legs):
-    // the dashboard does not wait for the car then.
+    // Out of Bluetooth range with Home Assistant or Tesla's Fleet API set
+    // up, the status comes from there instead (Rust's ha.rs or fleet.rs
+    // answers the status legs): the dashboard does not wait for the car then.
     readonly property bool throughHomeAssistant: teslaClient
         ? teslaClient.remoteMode === "home_assistant" && !page.phoneKeyConnected
         : false
+    readonly property bool throughFleet: teslaClient
+        ? teslaClient.remoteMode === "fleet_api" && !page.phoneKeyConnected
+        : false
+    readonly property bool throughRemote: page.throughHomeAssistant || page.throughFleet
     readonly property bool waitingForCar: teslaClient
-        ? teslaClient.phoneKeyActive && !page.phoneKeyConnected && !page.throughHomeAssistant
+        ? teslaClient.phoneKeyActive && !page.phoneKeyConnected && !page.throughRemote
         : false
     property bool connectRefreshDue: false
     readonly property bool appActive: Qt.application.state === Qt.ApplicationActive
@@ -65,14 +69,18 @@ Page {
         page.maybeConnectRefresh()
         page.maybeRemoteRefresh()
     }
-    onThroughHomeAssistantChanged: page.maybeRemoteRefresh()
+    onThroughRemoteChanged: page.maybeRemoteRefresh()
 
     // Through Home Assistant, opening the app reads the status when the last
-    // reading is more than a minute old: it costs the car nothing.
+    // reading is more than a minute old: it costs the car nothing. Through
+    // Tesla, when it is more than five: a sleeping car costs nothing (Rust
+    // asks Tesla's servers first, which is free), an awake one a billed read
+    // of Tesla's monthly allowance.
     function maybeRemoteRefresh() {
-        if (!page.appActive || !page.throughHomeAssistant || page.statusStage.length > 0)
+        if (!page.appActive || !page.throughRemote || page.statusStage.length > 0)
             return
-        if (Date.now() - (page.vehicleStatus.updatedAt || 0) < 60000)
+        var stale = page.throughFleet ? 300000 : 60000
+        if (Date.now() - (page.vehicleStatus.updatedAt || 0) < stale)
             return
         page.refreshStatus()
     }
@@ -139,7 +147,9 @@ Page {
             page.readVehicleNameOnce()
     }
     function readVehicleNameOnce() {
-        if (page.vehicleNameRequested || page.statusError.length > 0
+        // Through Tesla, the status reading brings the name; through Home
+        // Assistant there is none to read.
+        if (page.vehicleNameRequested || page.statusError.length > 0 || page.throughRemote
                 || !page.hasKey || page.vin.length === 0 || page.vehicleName.length > 0)
             return
         page.vehicleNameRequested = true
@@ -456,6 +466,10 @@ Page {
                                     return qsTr("Updated just now, through Home Assistant")
                                 if (page.throughHomeAssistant)
                                     return qsTr("Updated %1m ago, through Home Assistant").arg(age)
+                                if (page.throughFleet && age === 0)
+                                    return qsTr("Updated just now, through Tesla's servers")
+                                if (page.throughFleet)
+                                    return qsTr("Updated %1m ago, through Tesla's servers").arg(age)
                                 if (age === 0)
                                     return qsTr("Updated just now")
                                 return qsTr("Updated %1m ago").arg(age)

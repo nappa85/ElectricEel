@@ -192,6 +192,9 @@ struct Inner {
     /// was taken out, so `cancel` (GUI thread) never waits for Go.
     session: Mutex<Slot>,
     operation: tokio::sync::Mutex<()>,
+    /// The last internet link's number (`tesla_ble::INTERNET_LINK` apart).
+    #[cfg(feature = "runtime")]
+    internet_links: AtomicU64,
     generation: AtomicU64,
     mode: AtomicBool,
     /// Permanent: set by `cancel`, never cleared.
@@ -261,6 +264,8 @@ impl ProtocolClient {
                 library: tokio::sync::OnceCell::new(),
                 session: Mutex::new(None),
                 operation: tokio::sync::Mutex::new(()),
+                #[cfg(feature = "runtime")]
+                internet_links: AtomicU64::new(0),
                 generation: AtomicU64::new(1),
                 mode: AtomicBool::new(false),
                 cancelled: CancellationToken::new(),
@@ -592,6 +597,56 @@ impl ProtocolClient {
         )
         .await
     }
+    /// Executes `cmd` on a new internet link, which `serve` carries through
+    /// Tesla's servers (`fleet::serve_link`) until the library closes it.
+    /// Leaves the Bluetooth link's state alone: the phone key is not
+    /// connected, else the command would go over Bluetooth.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn run_over_internet<Serve, Served>(
+        &self,
+        cmd: Command,
+        operation: Operation,
+        vin: Vin,
+        key: &PrivateKey,
+        timeouts: Timeouts,
+        serve: Serve,
+    ) -> Result<RunOutcome, SessionError>
+    where
+        Serve: FnOnce(Arc<tesla_ble::Session>, u64) -> Served,
+        Served: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let _operation = self.inner.operation.lock().await;
+        let session = self.ensure(vin, key).await?;
+        // A vehicle session left on a Bluetooth link would take the command:
+        // end it, so the next connect uses the internet link.
+        execute(&session, Operation::Disconnect, Duration::from_secs(5)).await?;
+        let link = tesla_ble::INTERNET_LINK
+            | (self.inner.internet_links.fetch_add(1, Ordering::SeqCst) + 1);
+        let protocol = session.protocol();
+        protocol.link_open(link);
+        let server = rt::spawn(serve(Arc::clone(&protocol), link));
+        let result = async {
+            let connected = execute(
+                &session,
+                Operation::Connect(crate::protocol_commands::domain(cmd)),
+                seconds(timeouts.connect),
+            )
+            .await?;
+            if connected.status != Status::Ok {
+                return Ok(outcome(connected));
+            }
+            Ok(outcome(
+                execute(&session, operation, seconds(timeouts.command)).await?,
+            ))
+        }
+        .await;
+        // Never left for a Bluetooth command to reuse.
+        let _ = execute(&session, Operation::Disconnect, Duration::from_secs(5)).await;
+        protocol.link_down(link);
+        server.abort();
+        result
+    }
+
     /// Executes one operation on a link authenticated for `domain`.
     pub async fn execute_in(
         &self,

@@ -104,6 +104,16 @@ pub(crate) fn write_public(key: &PrivateKey, public: &Path) -> Result<String, St
 }
 
 /// Test fixture: a key pair in the file layout of older versions.
+/// A public key's point as lowercase hex, the form `add-key` and
+/// `remove-key` take inline and key names are kept by.
+pub(crate) fn hex(point: &[u8]) -> String {
+    point.iter().fold(String::new(), |mut hex, b| {
+        use std::fmt::Write;
+        let _ = write!(hex, "{b:02x}");
+        hex
+    })
+}
+
 #[cfg(test)]
 pub(crate) fn write_legacy_files(private: &Path, public: &Path) -> PrivateKey {
     let key = PrivateKey::generate();

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/teslamotors/vehicle-command/pkg/connector"
+	"github.com/teslamotors/vehicle-command/pkg/connector/inet"
 	"github.com/teslamotors/vehicle-command/pkg/protocol"
 	universal "github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/universalmessage"
 	"google.golang.org/protobuf/proto"
@@ -211,5 +213,16 @@ func TestMessagesOfAnotherLinkAreIgnored(t *testing.T) {
 	backend.LinkDown(fake.link + 1)
 	if backend.conn.isDown() || len(backend.conn.inbox) != 0 {
 		t.Fatal("another link's event reached this one")
+	}
+}
+
+func TestAnInternetLinkAuthenticatesAsVehicleCommandsInternetConnector(t *testing.T) {
+	ble := newLink(1, "VIN", nil)
+	internet := newLink(InternetLink|1, "VIN", nil)
+	if ble.PreferredAuthMethod() != connector.AuthMethodGCM || ble.AllowedLatency() != 4*time.Second {
+		t.Fatalf("a Bluetooth link changed: %v %v", ble.PreferredAuthMethod(), ble.AllowedLatency())
+	}
+	if internet.PreferredAuthMethod() != connector.AuthMethodHMAC || internet.AllowedLatency() != inet.MaxLatency {
+		t.Fatalf("an internet link: %v %v", internet.PreferredAuthMethod(), internet.AllowedLatency())
 	}
 }

@@ -44,7 +44,9 @@ alone).
   categories), CategoryPage (generic command list, following the live
   dashboard status), ArgumentDialog (per-command form: translated field
   names and choices, time and file pickers), ResultPage (a reply as
-  label/value rows), KeysPage (the car's keys, added and removed there),
+  label/value rows), KeysPage (the car's keys, added, named and removed
+  there: the car keeps no names, its Locks screen gets them from Tesla's
+  servers, so ElectricEel keeps its own in the config's `key_names`),
   SchedulesPage and ScheduleDialog (charge and preconditioning schedules:
   days, times, the car's location), PairingPage, SettingsPage,
   NavigationPage, with shared `ConfigErrorBanner.qml`, `VersionWarning.qml`,
@@ -499,6 +501,57 @@ sends them through Tesla's servers. A Fleet API mode of its own is planned.
   deletes the token from Sailfish Secrets (`electric_eel_vault_delete`) and
   the settings.
 
+## Away from the car: Tesla's Fleet API
+
+For those without Home Assistant (`fleet.rs`), with the user's own
+developer app at developer.tesla.com.
+
+- **Login.** OAuth's authorization code flow with PKCE, in a
+  `Sailfish.WebView` page (`FleetLoginPage.qml`, Sailjail's `WebView`
+  permission). The page stops at the redirect address registered in the
+  app and hands it back, so nothing need be served there; the core checks
+  the login's state and exchanges the code. That exchange is the only use of
+  the client secret (Tesla authenticates clients only by `client_secret_post`),
+  which is not kept: refreshing needs only the client ID.
+- **Tokens.** The refresh token is in Sailfish Secrets
+  (`fleet_refresh_token`), the access token only in memory, refreshed 5
+  minutes before it expires. Refresh tokens are single use: the new one is
+  saved before the access token is used, and refreshes are serialized (a
+  second at once would spend a spent token). One unused for 3 months
+  expires: Settings asks to log in again.
+- **The car.** A login checks the car is on the account with the list of
+  its cars, which never wakes a car.
+- **Signing.** Commands are signed with the phone key, as over Bluetooth:
+  Tesla relays a command signed by any key the car knows (tested with a key
+  Tesla never registered for the app), so the app's own key is not needed.
+- **Commands.** Out of Bluetooth range, a command runs on an *internet
+  link*: an id with `EE_INTERNET_LINK` (the top bit) set, on which the Go
+  library authenticates as vehicle-command's internet connector does
+  (HMAC, 10 s latency). Rust carries each of its messages to
+  `api/1/vehicles/{vin}/signed_command` and the car's answer back
+  (`fleet::serve_link`); its requests come on their own channel, so the
+  radio's link never takes them. The vehicle session is ended before and
+  after, so neither link reuses the other's. Key management stays on
+  Bluetooth.
+- **Sessions.** Every message through Tesla is billed, and a fresh session
+  costs a handshake before the command. The Go library keeps the car's
+  sessions between internet links (vehicle-command's `cache`, in memory,
+  never used by Bluetooth links), so a command is one `signed_command`. A
+  stale one (the car slept, or Bluetooth used the key since) is refused
+  with fresh session info, and vehicle-command retries, as its own tools
+  with a session cache do.
+- **Status.** The dashboard's four status reads come from one
+  `vehicle_data` (charge, climate and vehicle state), shared for 30
+  seconds and dropped by any command through Tesla; `fleet::status` turns
+  it into the car's own replies, as `ha::read` does. Its `vehicle_name`
+  names the car. The dashboard reads it on opening when the last reading
+  is more than five minutes old, or on Refresh.
+- **Waking.** A command or status read first asks Tesla for the car's
+  state (its record: never wakes it, and free, unlike a refused request).
+  Asleep, it fails saying so: waking costs the most of Tesla's budget, so
+  only Wake does it (`wake_up`, then the state until online, up to a
+  minute).
+
 ## Links
 
 ElectricEel opens two kinds of links: `https://tesla.com/_ak/<domain>`, with
@@ -537,8 +590,15 @@ The key an app publishes is at
 `https://<domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
 (`appkey.rs`: a host name only, https, at most 8 KiB, a P-256 public key).
 `AppKeyPage.qml` shows the domain and the key's fingerprint, and adds it as
-a `cloud_key`, owner or driver, with `add-key` signed by this phone's owner
-key over Bluetooth: the phone key must be connected to the car.
+Tesla's own app does: role fleet manager (`ROLE_FM`), no form factor
+(`KEY_FORM_FACTOR_UNKNOWN`), as the car's key list showed after Tesla's app
+enrolled the same key. Added as an owner `cloud_key` before, Tesla's servers
+did not report the key paired, and Fleet Telemetry would not stream; after
+Tesla's app re-enrolled it, they did (whether for the role and form factor,
+or because Tesla's app also tells Tesla's servers, that test cannot tell).
+A fleet manager cannot add or remove keys. The `add-key` is signed by this
+phone's owner key over Bluetooth: the phone key must be connected to the
+car.
 
 ## Update check
 

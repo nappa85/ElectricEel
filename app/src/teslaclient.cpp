@@ -113,6 +113,10 @@ void TeslaClient::deliverNotification(const QByteArray &json)
         emit shareFinished(id, ok, event.value("output").toString(), error);
     } else if (type == "home_assistant_connected") {
         emit homeAssistantConnected(id, ok, event.value("controls").toInt(), error);
+    } else if (type == "fleet_login_started") {
+        emit fleetLoginStarted(id, ok, event.value("url").toString(), error);
+    } else if (type == "fleet_connected") {
+        emit fleetConnected(id, ok, error);
     } else if (type == "app_key_fetched") {
         emit appKeyFetched(id, ok, event.value("key").toString(), error);
     } else if (type == "update_available") {
@@ -144,6 +148,8 @@ void TeslaClient::submit(const QJsonObject &request)
     else if (op == "share_destination") emit shareFinished(id, false, QString(), error);
     else if (op == "fetch_app_key") emit appKeyFetched(id, false, QString(), error);
     else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, error);
+    else if (op == "start_fleet_login") emit fleetLoginStarted(id, false, QString(), error);
+    else if (op == "finish_fleet_login" || op == "check_fleet") emit fleetConnected(id, false, error);
     else if (op == "run") emit commandError(id, error);
     else if (op == "get_config") {
         setConfigError(error);
@@ -177,6 +183,9 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const QString remoteMode = event.value("remote_mode").toString(QStringLiteral("off"));
     const QString homeAssistantUrl = event.value("home_assistant_url").toString();
     const int homeAssistantControls = event.value("home_assistant_controls").toInt();
+    const QString fleetClientId = event.value("fleet_client_id").toString();
+    const QString fleetRegion = event.value("fleet_region").toString();
+    const QVariantMap keyNames = event.value("key_names").toObject().toVariantMap();
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -190,7 +199,9 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
     const bool updateCheckChanged = m_updateCheck != updateCheck;
     const bool remoteChanged = m_remoteMode != remoteMode || m_homeAssistantUrl != homeAssistantUrl
-        || m_homeAssistantControls != homeAssistantControls;
+        || m_homeAssistantControls != homeAssistantControls || m_fleetClientId != fleetClientId
+        || m_fleetRegion != fleetRegion;
+    const bool keyNamesChanged = m_keyNames != keyNames;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -207,6 +218,9 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_remoteMode = remoteMode;
     m_homeAssistantUrl = homeAssistantUrl;
     m_homeAssistantControls = homeAssistantControls;
+    m_fleetClientId = fleetClientId;
+    m_fleetRegion = fleetRegion;
+    m_keyNames = keyNames;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -217,6 +231,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (phoneMaySleepChanged) emit this->phoneMaySleepChanged();
     if (updateCheckChanged) emit this->updateCheckChanged();
     if (remoteChanged) emit this->remoteChanged();
+    if (keyNamesChanged) emit this->keyNamesChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -292,9 +307,34 @@ void TeslaClient::connectHomeAssistant(const QString &requestId, const QString &
             {"token", token}});
 }
 
-void TeslaClient::setRemote(bool enabled) { submit({{"op", "set_remote"}, {"enabled", enabled}}); }
+void TeslaClient::setRemote(const QString &mode) { submit({{"op", "set_remote"}, {"mode", mode}}); }
+
+void TeslaClient::startFleetLogin(const QString &requestId, const QString &clientId,
+                                  const QString &clientSecret, const QString &redirectUri,
+                                  const QString &region)
+{
+    submit({{"op", "start_fleet_login"}, {"request_id", requestId}, {"client_id", clientId},
+            {"client_secret", clientSecret}, {"redirect_uri", redirectUri}, {"region", region}});
+}
+
+void TeslaClient::finishFleetLogin(const QString &requestId, const QString &url)
+{
+    submit({{"op", "finish_fleet_login"}, {"request_id", requestId}, {"url", url}});
+}
+
+void TeslaClient::checkFleet(const QString &requestId)
+{
+    submit({{"op", "check_fleet"}, {"request_id", requestId}});
+}
+
+void TeslaClient::forgetFleet() { submit({{"op", "forget_fleet"}}); }
 
 void TeslaClient::forgetHomeAssistant() { submit({{"op", "forget_home_assistant"}}); }
+
+void TeslaClient::setKeyName(const QString &publicKey, const QString &name)
+{
+    submit({{"op", "set_key_name"}, {"public_key", publicKey}, {"name", name}});
+}
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }
 

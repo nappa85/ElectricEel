@@ -842,21 +842,25 @@ async fn run(
                     match &connected {
                         Ok(count) => crate::keylog::log(
                             "core",
-                            &format!("Home Assistant connected: {count} entities"),
+                            &format!(
+                                "Home Assistant connected: {} controls, {} telemetry readings",
+                                count.0, count.1
+                            ),
                         ),
                         Err(error) => crate::keylog::log(
                             "core",
                             &format!("Home Assistant not connected: {error}"),
                         ),
                     }
-                    let (ok, controls, error) = match connected {
+                    let (ok, (controls, readings), error) = match connected {
                         Ok(count) => (true, count, String::new()),
-                        Err(error) => (false, 0, error),
+                        Err(error) => (false, (0, 0), error),
                     };
                     sink.send(&Notification::HomeAssistantConnected {
                         request_id,
                         ok,
                         controls,
+                        readings,
                         error,
                     });
                     sink.config_changed(&core);
@@ -1111,7 +1115,8 @@ fn config_loaded(core: &Core) -> Notification {
             };
             if let Some(ha) = remote.home_assistant {
                 view.url = ha.url;
-                view.controls = ha.entities.len();
+                view.controls = crate::ha::controls(&ha.entities);
+                view.readings = crate::ha::readings(&ha.entities);
             }
             if let Some(fleet) = remote.fleet_api {
                 view.fleet_client_id = fleet.client_id;
@@ -1454,10 +1459,12 @@ mod tests {
         assert_eq!(answer["request_id"], "h1");
         assert_eq!(answer["ok"], true, "{}", answer["error"]);
         assert_eq!(answer["controls"], 2);
+        assert_eq!(answer["readings"], 1);
         let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
         assert_eq!(config["remote_mode"], "home_assistant");
         assert_eq!(config["home_assistant_url"], base.as_str());
         assert_eq!(config["home_assistant_controls"], 2);
+        assert_eq!(config["home_assistant_readings"], 1);
         assert!(
             !config.to_string().contains(TOKEN),
             "the token reached the UI"

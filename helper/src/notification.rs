@@ -38,11 +38,12 @@ pub(crate) enum Notification {
     },
     StatusRefreshRequested,
     /// The answer to `ConnectHomeAssistant`: how many of the car's
-    /// entities were found.
+    /// controls (Tesla Fleet) and telemetry readings were found.
     HomeAssistantConnected {
         request_id: String,
         ok: bool,
         controls: usize,
+        readings: usize,
         error: String,
     },
     /// The answer to `StartFleetLogin`: Tesla's login page for the web view.
@@ -166,7 +167,7 @@ fn kind_or_empty<S: serde::Serializer>(
 /// The remote setting as the UI shows it: `remote_mode` `off`,
 /// `home_assistant` or `fleet_api`, and each one's saved settings, kept
 /// while another is chosen (empty when never connected or forgotten): Home
-/// Assistant's address and how many controls it found, the Fleet API's
+/// Assistant's address and how many controls and readings it found, the Fleet API's
 /// client ID and region.
 #[derive(Clone, Default, Serialize)]
 pub(crate) struct RemoteView {
@@ -176,6 +177,9 @@ pub(crate) struct RemoteView {
     pub(crate) url: String,
     #[serde(rename = "home_assistant_controls")]
     pub(crate) controls: usize,
+    /// Tesla Fleet Telemetry's entities, which only read.
+    #[serde(rename = "home_assistant_readings")]
+    pub(crate) readings: usize,
     pub(crate) fleet_client_id: String,
     /// `north_america` or `europe`; `""` when not logged in.
     pub(crate) fleet_region: String,

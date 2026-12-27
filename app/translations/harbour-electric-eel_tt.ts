@@ -1081,7 +1081,7 @@
       <translation>Көйләүләр</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="482" />
+      <location filename="../qml/pages/SettingsPage.qml" line="484" />
       <source>Refresh</source>
       <translation>Яңартырга</translation>
     </message>
@@ -1580,7 +1580,7 @@
     </message>
     <message>
       <location filename="../qml/pages/SettingsPage.qml" line="171" />
-      <location filename="../qml/pages/SettingsPage.qml" line="316" />
+      <location filename="../qml/pages/SettingsPage.qml" line="318" />
       <source>Checking the Tesla login...</source>
       <translation>Tesla-га керү тикшерелә...</translation>
     </message>
@@ -1620,404 +1620,419 @@
       <translation>Саклау уңышсыз: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="298" />
+      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <source>Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.</source>
+      <translation>Тоташкан: Home Assistant'та автомобильнең %1 идарә элементы һәм %2 телеметрия күрсәткече бар.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="301" />
       <source>Connected: Home Assistant has %1 of the car's controls.</source>
       <translation>Тоташкан: Home Assistant'та автомобильнең %1 идарә элементы бар.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="330" />
+      <location filename="../qml/pages/SettingsPage.qml" line="332" />
       <source>Logged in: the car is on this Tesla account.</source>
       <translation>Керелде: машина бу Tesla аккаунтында.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="338" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Done</source>
       <translation>Әзер</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="348" />
+      <location filename="../qml/pages/SettingsPage.qml" line="350" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>%1 урынына экспортланды. Automagic эчендә бу папканы States → Import аша сайлагыз, аннары Reload Daemon кулланыгыз.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="349" />
+      <location filename="../qml/pages/SettingsPage.qml" line="351" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic өчен экспортлау уңышсыз: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="375" />
+      <location filename="../qml/pages/SettingsPage.qml" line="377" />
       <source>Settings</source>
       <translation>Көйләүләр</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="399" />
+      <location filename="../qml/pages/SettingsPage.qml" line="401" />
       <source>Vehicle VIN</source>
       <translation>Автомобиль VIN-ы</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="404" />
+      <location filename="../qml/pages/SettingsPage.qml" line="406" />
       <source>17-character VIN</source>
       <translation>17 символлы VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="424" />
+      <location filename="../qml/pages/SettingsPage.qml" line="426" />
       <source>Front-page car model</source>
       <translation>Баш биттә автомобиль моделе</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="425" />
+      <location filename="../qml/pages/SettingsPage.qml" line="427" />
       <source>Auto selects the model from the VIN</source>
       <translation>Авто модельне VIN буенча сайлый</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="441" />
+      <location filename="../qml/pages/SettingsPage.qml" line="443" />
       <source>Key name</source>
       <translation>Ачкыч исеме</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="442" />
+      <location filename="../qml/pages/SettingsPage.qml" line="444" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="452" />
+      <location filename="../qml/pages/SettingsPage.qml" line="454" />
       <source>Connect timeout</source>
       <translation>Тоташу вакыты</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="459" />
-      <location filename="../qml/pages/SettingsPage.qml" line="473" />
+      <location filename="../qml/pages/SettingsPage.qml" line="461" />
+      <location filename="../qml/pages/SettingsPage.qml" line="475" />
       <source>%1 s</source>
       <translation>%1 с</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="469" />
+      <location filename="../qml/pages/SettingsPage.qml" line="471" />
       <source>Command timeout</source>
       <translation>Боерык вакыты</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="490" />
+      <location filename="../qml/pages/SettingsPage.qml" line="492" />
       <source>Cover actions</source>
       <translation>Тышлык гамәлләре</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="495" />
+      <location filename="../qml/pages/SettingsPage.qml" line="497" />
       <source>Left action</source>
       <translation>Сул гамәл</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="513" />
+      <location filename="../qml/pages/SettingsPage.qml" line="515" />
       <source>Right action</source>
       <translation>Уң гамәл</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="528" />
+      <location filename="../qml/pages/SettingsPage.qml" line="530" />
       <source>Car name</source>
       <translation>Автомобиль исеме</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="533" />
+      <location filename="../qml/pages/SettingsPage.qml" line="535" />
       <source>Name shown in the car</source>
       <translation>Автомобильдә күрсәтелгән исем</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="534" />
+      <location filename="../qml/pages/SettingsPage.qml" line="536" />
       <source>Not read from the car yet</source>
       <translation>Автомобильдән әле укылмаган</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="546" />
+      <location filename="../qml/pages/SettingsPage.qml" line="548" />
       <source>Read from car</source>
       <translation>Автомобильдән укырга</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="550" />
+      <location filename="../qml/pages/SettingsPage.qml" line="552" />
       <source>Reading name...</source>
       <translation>Исем укыла...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="554" />
+      <location filename="../qml/pages/SettingsPage.qml" line="556" />
       <source>Rename car</source>
       <translation>Автомобиль исемен үзгәртергә</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="562" />
+      <location filename="../qml/pages/SettingsPage.qml" line="564" />
       <source>Renaming car...</source>
       <translation>Автомобиль исеме үзгәртелә...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="575" />
+      <location filename="../qml/pages/SettingsPage.qml" line="577" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Автомобиль уяу чакта Bluetooth аша укыла. Исемне үзгәртү аны автомобильдә һәм Tesla кушымтасында үзгәртә.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="578" />
+      <location filename="../qml/pages/SettingsPage.qml" line="580" />
       <source>Phone key</source>
       <translation>Телефон ачкычы</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="582" />
+      <location filename="../qml/pages/SettingsPage.qml" line="584" />
       <source>Let the phone sleep while the car is away</source>
       <translation>Автомобиль ерак чакта телефонга йокларга рөхсәт итү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="588" />
+      <location filename="../qml/pages/SettingsPage.qml" line="590" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>Автомобиль ирешү зонасына кергәнче телефон йоклый: автомобильнең Bluetooth-тоташуы аны уята, һәм тоткычны тартканда автомобиль ачыла. Сүнек: телефон ачкычы кабызылган вакытта телефон йокламый, батарея күпкә күбрәк сарыф ителә.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="589" />
+      <location filename="../qml/pages/SettingsPage.qml" line="591" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Bluetooth-ның эксперименталь режимы кирәк (астарак). Ул кабызылганчы, телефон ачкычы кабызылган вакытта телефон автомобильне таба алсын өчен йокламый.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="602" />
+      <location filename="../qml/pages/SettingsPage.qml" line="604" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Bluetooth-ның эксперименталь режимы сүнек: телефонга автомобильне сканерлап эзләргә туры килә, шуңа күрә телефон ачкычы кабызылган вакытта ул йокламый. Аңа йокларга һәм автомобильне көтәргә мөмкинлек бирү өчен, моны бер тапкыр root (devel-su) буларак башкарыгыз, аннары ElectricEel-ны яңадан ачыгыз. Бу Bluetooth-ны яңадан җибәрә һәм BlueZ-ның башка эксперименталь функцияләрен дә йөкләргә мөмкин.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="612" />
+      <location filename="../qml/pages/SettingsPage.qml" line="614" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>Аны сүндерү өчен, моны root (devel-su) буларак башкарыгыз.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="634" />
+      <location filename="../qml/pages/SettingsPage.qml" line="636" />
       <source>Copied</source>
       <translation>Күчерелде</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="634" />
+      <location filename="../qml/pages/SettingsPage.qml" line="636" />
       <source>Copy command</source>
       <translation>Команданы күчерү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="641" />
+      <location filename="../qml/pages/SettingsPage.qml" line="643" />
       <source>Away from the car</source>
       <translation>Машинадан еракта</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="646" />
+      <location filename="../qml/pages/SettingsPage.qml" line="648" />
       <source>Commands out of range</source>
       <translation>Ара читендәге командалар</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="650" />
+      <location filename="../qml/pages/SettingsPage.qml" line="652" />
       <source>Bluetooth only</source>
       <translation>Бары тик Bluetooth</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="651" />
+      <location filename="../qml/pages/SettingsPage.qml" line="653" />
       <source>Through Home Assistant</source>
       <translation>Home Assistant аша</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="664" />
+      <location filename="../qml/pages/SettingsPage.qml" line="666" />
       <source>Home Assistant address</source>
       <translation>Home Assistant адресы</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="672" />
+      <location filename="../qml/pages/SettingsPage.qml" line="674" />
       <source>Long-lived access token</source>
       <translation>Озак яшәүче керү токены</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="673" />
+      <location filename="../qml/pages/SettingsPage.qml" line="677" />
       <source>Access token</source>
       <translation>Керү токены</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="682" />
+      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <source>Saved: leave empty to keep it</source>
+      <translation>Сакланган: калдыру өчен буш калдырыгыз</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="686" />
       <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
       <translation>Токенны Home Assistant'та булдырыгыз: профилегез, Куркынычсызлык, Озак яшәүче керү токеннары. ElectricEel аны телефонның саклаулы хәтерендә саклый.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="687" />
+      <location filename="../qml/pages/SettingsPage.qml" line="691" />
       <source>Connect again</source>
       <translation>Кабат тоташу</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="687" />
+      <location filename="../qml/pages/SettingsPage.qml" line="691" />
       <source>Connect</source>
       <translation>Тоташу</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="704" />
+      <location filename="../qml/pages/SettingsPage.qml" line="710" />
+      <source>Connected to %1: %2 of the car's controls and %3 telemetry readings.</source>
+      <translation>%1 белән тоташкан: автомобильнең %2 идарә элементы һәм %3 телеметрия күрсәткече.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="711" />
       <source>Connected to %1: %2 of the car's controls.</source>
       <translation>%1 белән тоташкан: автомобильнең %2 идарә элементы.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="796" />
+      <location filename="../qml/pages/SettingsPage.qml" line="802" />
       <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
       <translation>%1 адресындагы Home Assistant токены белән бергә саклана: аны кабат сайлаганда яңадан тоташу кирәкми.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="802" />
+      <location filename="../qml/pages/SettingsPage.qml" line="808" />
       <source>Forget Home Assistant</source>
       <translation>Home Assistant-ны онытырга</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="922" />
+      <location filename="../qml/pages/SettingsPage.qml" line="928" />
       <source>Check for updates</source>
       <translation>Яңартуларны тикшерү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="923" />
+      <location filename="../qml/pages/SettingsPage.qml" line="929" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>Көненә бер тапкыр GitHub'тан соңгы чыгарылышны сорый һәм яңарагы чыкканда хәбәр итә. GitHub сезнең IP-адресны күрә.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="601" />
+      <location filename="../qml/pages/SettingsPage.qml" line="603" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Bluetooth-ның эксперименталь режимы кабызылган: автомобиль ерак чакта телефон аны сканерламыйча көтә, шуңа күрә якындагы башка Bluetooth җайланмалары аны уятмый.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="647" />
+      <location filename="../qml/pages/SettingsPage.qml" line="649" />
       <source>Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.</source>
       <translation>Bluetooth зонасыннан читтә боерыклар Tesla серверлары аша бара ала: Home Assistant-ның Tesla Fleet интеграциясе белән яки үзегезнең Tesla әзерләүче кушымтасы белән. Зонада телефон ачкычы һәрвакыт Bluetooth куллана.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="652" />
+      <location filename="../qml/pages/SettingsPage.qml" line="654" />
       <source>Through Tesla's servers</source>
       <translation>Tesla серверлары аша</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="716" />
+      <location filename="../qml/pages/SettingsPage.qml" line="722" />
       <source>Client ID</source>
       <translation>Client ID</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="717" />
+      <location filename="../qml/pages/SettingsPage.qml" line="723" />
       <source>Your developer app's client ID</source>
       <translation>Әзерләүче кушымтагызның client ID-сы</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="724" />
-      <location filename="../qml/pages/SettingsPage.qml" line="725" />
+      <location filename="../qml/pages/SettingsPage.qml" line="730" />
+      <location filename="../qml/pages/SettingsPage.qml" line="731" />
       <source>Client secret</source>
       <translation>Client secret</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="731" />
+      <location filename="../qml/pages/SettingsPage.qml" line="737" />
       <source>Redirect address</source>
       <translation>Юнәлтү адресы</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="739" />
+      <location filename="../qml/pages/SettingsPage.qml" line="745" />
       <source>Region</source>
       <translation>Төбәк</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="741" />
+      <location filename="../qml/pages/SettingsPage.qml" line="747" />
       <source>Europe, Middle East, Africa</source>
       <translation>Европа, Якын Көнчыгыш, Африка</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="742" />
+      <location filename="../qml/pages/SettingsPage.qml" line="748" />
       <source>North America, Asia-Pacific</source>
       <translation>Төньяк Америка, Азия-Тын океан</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="752" />
+      <location filename="../qml/pages/SettingsPage.qml" line="758" />
       <source>At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.</source>
       <translation>developer.tesla.com сайтында юнәлтү адресын кушымтагызның рөхсәт ителгән redirect URI-ларына өстәгез; анда бернәрсә дә урнаштырырга кирәкми. Secret бер тапкыр, керү өчен генә кулланыла һәм сакланмый. Боерыклар, Bluetooth аша кебек үк, бу телефонның ачкычы белән имзалана.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="757" />
+      <location filename="../qml/pages/SettingsPage.qml" line="763" />
       <source>Log in again</source>
       <translation>Кабат керү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="757" />
+      <location filename="../qml/pages/SettingsPage.qml" line="763" />
       <source>Log in</source>
       <translation>Керү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="768" />
+      <location filename="../qml/pages/SettingsPage.qml" line="774" />
       <source>Check the login</source>
       <translation>Керүне тикшерү</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="783" />
+      <location filename="../qml/pages/SettingsPage.qml" line="789" />
       <source>Logged in with the developer app %1.</source>
       <translation>%1 әзерләүче кушымтасы белән керелде.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="815" />
+      <location filename="../qml/pages/SettingsPage.qml" line="821" />
       <source>The Tesla login is kept: choosing it again needs no logging in.</source>
       <translation>Tesla-га керү саклана: аны кабат сайлаганда яңадан керү кирәкми.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="821" />
+      <location filename="../qml/pages/SettingsPage.qml" line="827" />
       <source>Forget the Tesla login</source>
       <translation>Tesla-га керүне онытырга</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="826" />
+      <location filename="../qml/pages/SettingsPage.qml" line="832" />
       <source>Status notification</source>
       <translation>Халәт белдерүе</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="830" />
+      <location filename="../qml/pages/SettingsPage.qml" line="836" />
       <source>Show status notification</source>
       <translation>Халәт белдерүен күрсәтергә</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="831" />
+      <location filename="../qml/pages/SettingsPage.qml" line="837" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>«Вакыйгалар» күренешендә тоташу, батарея һәм зарядка халәте, шулай ук тиз гамәлләр белән тавышсыз белдерү. ElectricEel эшләгәндә генә.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="841" />
+      <location filename="../qml/pages/SettingsPage.qml" line="847" />
       <source>Quick action %1</source>
       <translation>Тиз гамәл %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="846" />
+      <location filename="../qml/pages/SettingsPage.qml" line="852" />
       <source>None</source>
       <translation>Юк</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="855" />
+      <location filename="../qml/pages/SettingsPage.qml" line="861" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="864" />
+      <location filename="../qml/pages/SettingsPage.qml" line="870" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Керү ноктасы сценарийларын Документлар папкасына экспортлагыз, аннары Automagic эченә импортлагыз. Automagic presence_inside вакыйгасында керү ноктасын кабыза, presence_away_confirmed вакыйгасында сүндерә. ElectricEel соңгы вакыйганы presence_far вакыйгасыннан 3 минут үткәч җибәрә, әгәр presence_inside иртәрәк килмәсә; кабатланган presence_far вакыйгалары таймерны яңадан башламый. ElectricEel эшләп торырга тиеш.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="869" />
+      <location filename="../qml/pages/SettingsPage.qml" line="875" />
       <source>Export Automagic flows</source>
       <translation>Automagic сценарийларын экспортлау</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="872" />
+      <location filename="../qml/pages/SettingsPage.qml" line="878" />
       <source>Exporting Automagic flows...</source>
       <translation>Automagic сценарийлары экспортлана...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="884" />
+      <location filename="../qml/pages/SettingsPage.qml" line="890" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Элекке версиядә Automagic сценарийларын өстәү мөмкинлеген кулланган булсагыз, бу көйләүләрне импортлаганчы иске керү ноктасы сценарийларын сүндерегез. Automagic импорт вакытында бертөрле ID каршылыкларын чишәргә мөмкинлек бирә. Үз сценарийларыгыз өчен, мәсәлән, кушымта җибәрү өчен, өстәмә триггерлар кертелгән.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="889" />
+      <location filename="../qml/pages/SettingsPage.qml" line="895" />
       <source>Save</source>
       <translation>Сакларга</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="903" />
+      <location filename="../qml/pages/SettingsPage.qml" line="909" />
       <source>Pairing &amp; Keys</source>
       <translation>Бәйләү һәм ачкычлар</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="907" />
+      <location filename="../qml/pages/SettingsPage.qml" line="913" />
       <source>About</source>
       <translation>Программа турында</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="916" />
+      <location filename="../qml/pages/SettingsPage.qml" line="922" />
       <source>App: ElectricEel %1   |   core: %2</source>
       <translation>Кушымта: ElectricEel %1   |   үзәк: %2</translation>
     </message>

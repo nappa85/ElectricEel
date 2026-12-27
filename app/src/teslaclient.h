@@ -43,10 +43,12 @@ class TeslaClient : public QObject
     Q_PROPERTY(bool updateCheck READ updateCheck NOTIFY updateCheckChanged)
     // How commands reach the car out of Bluetooth range: "off" or
     // "home_assistant" (Rust's ha.rs), Home Assistant's address and the number
-    // of the car's controls found there. The token never leaves Rust.
+    // of the car's controls (Tesla Fleet) and telemetry readings (Tesla Fleet
+    // Telemetry) found there. The token never leaves Rust.
     Q_PROPERTY(QString remoteMode READ remoteMode NOTIFY remoteChanged)
     Q_PROPERTY(QString homeAssistantUrl READ homeAssistantUrl NOTIFY remoteChanged)
     Q_PROPERTY(int homeAssistantControls READ homeAssistantControls NOTIFY remoteChanged)
+    Q_PROPERTY(int homeAssistantReadings READ homeAssistantReadings NOTIFY remoteChanged)
     // The Fleet API login: its developer app and region ("north_america",
     // "europe"); empty when not logged in.
     Q_PROPERTY(QString fleetClientId READ fleetClientId NOTIFY remoteChanged)
@@ -81,6 +83,7 @@ public:
     QString remoteMode() const { return m_remoteMode; }
     QString homeAssistantUrl() const { return m_homeAssistantUrl; }
     int homeAssistantControls() const { return m_homeAssistantControls; }
+    int homeAssistantReadings() const { return m_homeAssistantReadings; }
     QString fleetClientId() const { return m_fleetClientId; }
     QString fleetRegion() const { return m_fleetRegion; }
     QVariantMap keyNames() const { return m_keyNames; }
@@ -169,7 +172,7 @@ signals:
     // `key`: the hex of the public point, for add-key; empty on failure.
     void appKeyFetched(const QString &requestId, bool ok, const QString &key,
                        const QString &errorMessage);
-    void homeAssistantConnected(const QString &requestId, bool ok, int controls,
+    void homeAssistantConnected(const QString &requestId, bool ok, int controls, int readings,
                                 const QString &errorMessage);
     void fleetLoginStarted(const QString &requestId, bool ok, const QString &url,
                            const QString &errorMessage);
@@ -221,6 +224,7 @@ private:
     QString m_remoteMode = QStringLiteral("off");
     QString m_homeAssistantUrl;
     int m_homeAssistantControls = 0;
+    int m_homeAssistantReadings = 0;
     QString m_fleetClientId;
     QString m_fleetRegion;
     QVariantMap m_keyNames;

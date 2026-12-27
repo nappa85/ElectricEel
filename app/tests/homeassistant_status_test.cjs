@@ -40,3 +40,14 @@ test("a body reply without trunks keeps the trunk reading", () => {
     assert.equal(status.locked, false);
     assert.equal(status.trunkRearOpen, true);
 });
+
+test("telemetry's raw percentages are shown whole", () => {
+    const status = state.mergeChargeState(state.emptyStatus(),
+        JSON.stringify({ chargeState: { batteryLevel: 64.53999999999999, chargeLimitSoc: 79.99999999 } }));
+    assert.equal(status.batteryLevel, 65);
+    assert.equal(status.chargeLimitSoc, 80);
+    // A reading without them leaves them unknown, not zero.
+    const none = state.mergeChargeState(state.emptyStatus(), JSON.stringify({ chargeState: { chargePortDoorOpen: false } }));
+    assert.equal(none.batteryLevel, null);
+    assert.equal(none.chargeLimitSoc, null);
+});

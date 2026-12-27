@@ -277,7 +277,9 @@ function mergeChargeState(status, jsonText) {
         if (!root || !root.chargeState)
             return s
         var obj = root.chargeState
-        s.batteryLevel = obj.batteryLevel !== undefined ? obj.batteryLevel : null
+        // Whole percents: Home Assistant's telemetry sends the raw reading
+        // (64.123456789...).
+        s.batteryLevel = typeof obj.batteryLevel === "number" ? Math.round(obj.batteryLevel) : null
         s.chargingState = oneofVariantName(obj.chargingState)
         s.chargePortOpen = !!obj.chargePortDoorOpen
         // chargeLimitSoc is the car's configured charge limit in % (the
@@ -285,7 +287,7 @@ function mergeChargeState(status, jsonText) {
         // current setting in A (what charging-set-amps writes), preferring
         // the "requested" current that persists when unplugged and falling
         // back to the currently-flowing amps while charging.
-        s.chargeLimitSoc = obj.chargeLimitSoc !== undefined ? obj.chargeLimitSoc : null
+        s.chargeLimitSoc = typeof obj.chargeLimitSoc === "number" ? Math.round(obj.chargeLimitSoc) : null
         s.chargeCurrent = obj.chargeCurrentRequest !== undefined ? obj.chargeCurrentRequest
             : (obj.chargingAmps !== undefined ? obj.chargingAmps : null)
         markUpdated(s, "charge")

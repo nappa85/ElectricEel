@@ -636,25 +636,52 @@ impl Core {
 
     /// Finds the car in Home Assistant at `url` and, once found, keeps the
     /// token in the vault and Home Assistant as the way out of Bluetooth
-    /// range. The number of the car's entities found.
+    /// range. How many of the car's controls (Tesla Fleet) and telemetry
+    /// readings (Tesla Fleet Telemetry) were found.
     #[cfg(feature = "runtime")]
     pub(crate) async fn connect_home_assistant(
         &self,
         url: &str,
         token: &str,
-    ) -> Result<usize, String> {
+    ) -> Result<(usize, usize), String> {
         let vin = self.vin().ok_or("set the car's VIN first")?;
         let url = url.trim().trim_end_matches('/').to_string();
-        let token = token.trim();
+        // Connecting again may keep the stored token.
+        let stored_token = if token.trim().is_empty() {
+            Some(self.home_assistant_token()?)
+        } else {
+            None
+        };
+        let token = stored_token.as_deref().map_or(token.trim(), |t| t.as_str());
         let client = crate::http::client().map_err(|e| e.to_string())?;
         let found = crate::ha::discover(&client, &url, token, vin.as_str())
             .await
             .map_err(|e| e.to_string())?;
+        // Which telemetry readings there are (keys only, no entity names).
+        let telemetry: Vec<&str> = found
+            .by_key
+            .keys()
+            .filter_map(|key| key.strip_prefix(crate::ha::TELEMETRY))
+            .collect();
+        crate::keylog::log(
+            "core",
+            &format!(
+                "Home Assistant telemetry entities: {}",
+                if telemetry.is_empty() {
+                    "none".to_string()
+                } else {
+                    telemetry.join(", ")
+                }
+            ),
+        );
         let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
         let stored = token.to_string();
         rt::blocking(|| vault.store(stored.as_bytes()))?;
         *lock(&self.home_assistant_token) = Some(zeroize::Zeroizing::new(token.to_string()));
-        let count = found.by_key.len();
+        let count = (
+            crate::ha::controls(&found.by_key),
+            crate::ha::readings(&found.by_key),
+        );
         self.update_config(
             |cfg| {
                 cfg.remote.mode = crate::config::RemoteMode::HomeAssistant;

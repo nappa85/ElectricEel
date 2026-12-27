@@ -8,6 +8,13 @@
 //! while the registry's unique IDs are `<VIN>-<key>` with fixed keys
 //! (`vehicle_state_locked`, `charge_state_charge_limit_soc`, ...). Only the
 //! WebSocket API serves the registry; services are called over REST.
+//!
+//! Status reads prefer the Tesla Fleet Telemetry integration's entities
+//! (`tesla_telemetry`, unique IDs `<VIN>_<key>_telemetry`) when Home
+//! Assistant has them: the car pushes those as they change, and they keep
+//! their last value through a Home Assistant restart, where `tesla_fleet`
+//! polls every 10 minutes and knows nothing until the car next wakes. They
+//! are read-only: commands stay with `tesla_fleet`.
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade};
 use serde::Deserialize;
@@ -15,6 +22,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 const PLATFORM: &str = "tesla_fleet";
+const TELEMETRY_PLATFORM: &str = "tesla_telemetry";
+/// Telemetry entities' keys start with it, so they never meet `tesla_fleet`'s.
+pub(crate) const TELEMETRY: &str = "telemetry.";
 
 /// How long a service call may take: see `run`.
 const COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
@@ -42,7 +52,7 @@ pub(crate) enum HaError {
     Status { status: u16, message: String },
     #[error("unexpected answer from Home Assistant: {0}")]
     Protocol(String),
-    #[error("Home Assistant has no Tesla Fleet entities for this car")]
+    #[error("Home Assistant has no Tesla Fleet or Tesla Fleet Telemetry entities for this car")]
     NoCar,
     #[error("Home Assistant has no reading of the car now ({0}): it reads the car when the car is awake")]
     NoReading(String),
@@ -373,27 +383,67 @@ impl Reader<'_> {
         Ok(state_number(self.get(key).await?.as_ref()).map(|n| json!(n)))
     }
 
+    /// A telemetry binary sensor: `on` or `off`, else unknown.
+    async fn telemetry_on(&self, key: &str) -> Result<Option<bool>, HaError> {
+        let value = self.get(&format!("{TELEMETRY}binary_sensor.{key}")).await?;
+        Ok(match value.as_ref().and_then(|v| v["state"].as_str()) {
+            Some("on") => Some(true),
+            Some("off") => Some(false),
+            _ => None,
+        })
+    }
+
+    /// The telemetry sensor `key`, else the Tesla Fleet entity `fleet`.
+    async fn number_of(&self, key: &str, fleet: &str) -> Result<Option<f64>, HaError> {
+        let telemetry = self.get(&format!("{TELEMETRY}sensor.{key}")).await?;
+        if let Some(number) = state_number(telemetry.as_ref()) {
+            return Ok(Some(number));
+        }
+        Ok(state_number(self.get(fleet).await?.as_ref()))
+    }
+
+    async fn locked(&self) -> Result<Option<bool>, HaError> {
+        // Telemetry's lock is a binary sensor of the lock class: on is
+        // unlocked.
+        if let Some(unlocked) = self.telemetry_on("lock").await? {
+            return Ok(Some(!unlocked));
+        }
+        self.is("lock.vehicle_state_locked", "locked").await
+    }
+
+    /// Whether a closure is open: telemetry's binary sensor `key` (on is
+    /// open), else the Tesla Fleet cover `fleet`.
+    async fn open(&self, key: &str, fleet: &str) -> Result<Option<bool>, HaError> {
+        if let Some(open) = self.telemetry_on(key).await? {
+            return Ok(Some(open));
+        }
+        self.is(fleet, "open").await
+    }
+
     async fn body(&self) -> Result<Value, HaError> {
         let mut object = serde_json::Map::new();
         put(
             &mut object,
             "vehicleLockState",
-            self.is("lock.vehicle_state_locked", "locked")
-                .await?
-                .map(|locked| {
-                    json!(if locked {
-                        "VEHICLELOCKSTATE_LOCKED"
-                    } else {
-                        "VEHICLELOCKSTATE_UNLOCKED"
-                    })
-                }),
+            self.locked().await?.map(|locked| {
+                json!(if locked {
+                    "VEHICLELOCKSTATE_LOCKED"
+                } else {
+                    "VEHICLELOCKSTATE_UNLOCKED"
+                })
+            }),
         );
         let mut closures = serde_json::Map::new();
-        for (key, name) in [
-            ("cover.vehicle_state_rt", "rearTrunk"),
-            ("cover.vehicle_state_ft", "frontTrunk"),
+        // The doors only telemetry has: no Tesla Fleet entity ("").
+        for (key, fleet, name) in [
+            ("door_trunk", "cover.vehicle_state_rt", "rearTrunk"),
+            ("door_frunk", "cover.vehicle_state_ft", "frontTrunk"),
+            ("door_front_driver", "", "frontDriverDoor"),
+            ("door_front_passenger", "", "frontPassengerDoor"),
+            ("door_rear_driver", "", "rearDriverDoor"),
+            ("door_rear_passenger", "", "rearPassengerDoor"),
         ] {
-            let open = self.is(key, "open").await?;
+            let open = self.open(key, fleet).await?;
             put(
                 &mut closures,
                 name,
@@ -415,7 +465,7 @@ impl Reader<'_> {
     async fn closures(&self) -> Result<Value, HaError> {
         // The dashboard reads a missing `locked` as unlocked: without it, no
         // reply.
-        let Some(locked) = self.is("lock.vehicle_state_locked", "locked").await? else {
+        let Some(locked) = self.locked().await? else {
             return Err(self.no_reading());
         };
         let mut object = serde_json::Map::new();
@@ -423,29 +473,50 @@ impl Reader<'_> {
         put(
             &mut object,
             "doorOpenTrunkRear",
-            self.is("cover.vehicle_state_rt", "open")
+            self.open("door_trunk", "cover.vehicle_state_rt")
                 .await?
                 .map(Value::Bool),
         );
-        // The dashboard needs any window open: the integration's windows
-        // cover is open when one is.
-        put(
-            &mut object,
-            "windowOpenDriverFront",
-            self.is("cover.windows", "open").await?.map(Value::Bool),
-        );
+        // Telemetry has each window; Tesla Fleet's windows cover is open
+        // when one is, which is what the dashboard needs.
+        let mut windows = serde_json::Map::new();
+        for (key, name) in [
+            ("window_front_driver", "windowOpenDriverFront"),
+            ("window_front_passenger", "windowOpenPassengerFront"),
+            ("window_rear_driver", "windowOpenDriverRear"),
+            ("window_rear_passenger", "windowOpenPassengerRear"),
+        ] {
+            put(
+                &mut windows,
+                name,
+                self.telemetry_on(key).await?.map(Value::Bool),
+            );
+        }
+        if windows.is_empty() {
+            put(
+                &mut windows,
+                "windowOpenDriverFront",
+                self.is("cover.windows", "open").await?.map(Value::Bool),
+            );
+        }
+        object.extend(windows);
         Ok(json!({ "closuresState": object }))
     }
 
     async fn climate(&self) -> Result<Value, HaError> {
         let celsius = self.entities.celsius;
         let mut object = serde_json::Map::new();
-        let inside = state_number(self.get("sensor.climate_state_inside_temp").await?.as_ref());
+        // Home Assistant gives temperatures in its own unit, whichever
+        // integration reads them.
+        let inside = self
+            .number_of("inside_temperature", "sensor.climate_state_inside_temp")
+            .await?;
         put(
             &mut object,
             "insideTempCelsius",
             inside.map(|t| json!(to_celsius(t, celsius))),
         );
+        // Telemetry has no climate setting nor its state.
         let climate = self.get("climate.driver_temp").await?;
         let setting = climate
             .as_ref()
@@ -468,10 +539,17 @@ impl Reader<'_> {
         put(
             &mut object,
             "batteryLevel",
-            self.number("sensor.charge_state_battery_level").await?,
+            self.number_of("battery_level", "sensor.charge_state_battery_level")
+                .await?
+                .map(|n| json!(n)),
         );
-        let charging = self.get("sensor.charge_state_charging_state").await?;
-        // The integration's names for the car's ChargingState variants.
+        // Both integrations name the car's ChargingState variants alike.
+        let mut charging = self
+            .get(&format!("{TELEMETRY}sensor.charging_state"))
+            .await?;
+        if charging.is_none() {
+            charging = self.get("sensor.charge_state_charging_state").await?;
+        }
         let variant = charging
             .as_ref()
             .and_then(|c| c["state"].as_str())
@@ -492,20 +570,37 @@ impl Reader<'_> {
         put(
             &mut object,
             "chargePortDoorOpen",
-            self.is("cover.charge_state_charge_port_door_open", "open")
-                .await?
-                .map(Value::Bool),
+            self.open(
+                "charge_port_door_open",
+                "cover.charge_state_charge_port_door_open",
+            )
+            .await?
+            .map(Value::Bool),
         );
         put(
             &mut object,
             "chargeLimitSoc",
-            self.number("number.charge_state_charge_limit_soc").await?,
+            self.number_of("charge_limit_soc", "number.charge_state_charge_limit_soc")
+                .await?
+                .map(|n| json!(n)),
         );
         put(
             &mut object,
             "chargeCurrentRequest",
             self.number("number.charge_state_charge_current_request")
                 .await?,
+        );
+        // Telemetry's is the current flowing, which the dashboard shows
+        // when there is no setting (off in telemetry's options by default).
+        put(
+            &mut object,
+            "chargingAmps",
+            state_number(
+                self.get(&format!("{TELEMETRY}sensor.charge_amps"))
+                    .await?
+                    .as_ref(),
+            )
+            .map(|n| json!(n)),
         );
         Ok(json!({ "chargeState": object }))
     }
@@ -617,20 +712,46 @@ struct RegistryEntry {
     disabled_by: Option<String>,
 }
 
+/// How many of the car's controls (Tesla Fleet's entities) `by_key` has:
+/// telemetry's only read.
+pub(crate) fn controls(by_key: &BTreeMap<String, String>) -> usize {
+    by_key.len() - readings(by_key)
+}
+
+/// How many Tesla Fleet Telemetry readings `by_key` has.
+pub(crate) fn readings(by_key: &BTreeMap<String, String>) -> usize {
+    by_key
+        .keys()
+        .filter(|key| key.starts_with(TELEMETRY))
+        .count()
+}
+
 /// The car's entities, by key, from the registry entries Home Assistant
-/// lists: the Tesla Fleet ones of `vin`, not disabled.
+/// lists: the Tesla Fleet and Tesla Fleet Telemetry ones of `vin`, not
+/// disabled. Telemetry keys start with `TELEMETRY`.
 fn car_entities(entries: Vec<RegistryEntry>, vin: &str) -> BTreeMap<String, String> {
-    let prefix = format!("{vin}-");
+    let fleet = format!("{vin}-");
+    let telemetry = format!("{vin}_");
     entries
         .into_iter()
-        .filter(|e| e.platform == PLATFORM && e.disabled_by.is_none())
+        .filter(|e| e.disabled_by.is_none())
         .filter_map(|e| {
-            let key = e.unique_id?.strip_prefix(&prefix)?.to_owned();
+            let unique_id = e.unique_id?;
+            let (key, prefix) = match e.platform.as_str() {
+                PLATFORM => (unique_id.strip_prefix(&fleet)?, ""),
+                TELEMETRY_PLATFORM => (
+                    unique_id
+                        .strip_prefix(&telemetry)?
+                        .strip_suffix("_telemetry")?,
+                    TELEMETRY,
+                ),
+                _ => return None,
+            };
             // By type and key: a key may be two entities (the charging
             // sensor and the charging switch are both
             // charge_state_charging_state).
             let (domain, _) = e.entity_id.split_once('.')?;
-            Some((format!("{domain}.{key}"), e.entity_id))
+            Some((format!("{prefix}{domain}.{key}"), e.entity_id))
         })
         .collect()
 }
@@ -740,6 +861,18 @@ pub(crate) mod testing {
             ("number.eel_limite", state("80")),
             ("number.eel_corrente", state("unavailable")),
             ("lock.eel_sconosciuta", state("unknown")),
+            // Tesla Fleet Telemetry's, which differ from Tesla Fleet's.
+            ("binary_sensor.tel_lock", state("on")),
+            ("binary_sensor.tel_trunk", state("off")),
+            ("binary_sensor.tel_door_fd", state("off")),
+            ("binary_sensor.tel_window_rd", state("on")),
+            ("binary_sensor.tel_window_fd", state("off")),
+            ("sensor.tel_inside", state("unknown")),
+            ("sensor.tel_battery", state("64")),
+            ("sensor.tel_charging", state("complete")),
+            ("binary_sensor.tel_port", state("off")),
+            ("sensor.tel_limit", state("90")),
+            ("sensor.tel_amps", state("16")),
             ("sensor.eel_interno", state("71.6")),
             (
                 "climate.eel_clima",
@@ -823,6 +956,7 @@ pub(crate) mod testing {
                 "result": [
                     { "entity_id": "lock.eel_serratura", "unique_id": format!("{VIN}-vehicle_state_locked"), "platform": "tesla_fleet", "disabled_by": null },
                     { "entity_id": "button.eel_clacson", "unique_id": format!("{VIN}-honk"), "platform": "tesla_fleet", "disabled_by": null },
+                    { "entity_id": "binary_sensor.eel_lock", "unique_id": format!("{VIN}_lock_telemetry"), "platform": "tesla_telemetry", "disabled_by": null },
                     { "entity_id": "light.kitchen", "unique_id": "abc", "platform": "hue", "disabled_by": null },
                 ]
             })))
@@ -1001,7 +1135,7 @@ mod tests {
     }
 
     #[test]
-    fn only_this_cars_enabled_tesla_fleet_entities_are_kept() {
+    fn only_this_cars_enabled_entities_are_kept() {
         let entry =
             |entity_id: &str, unique_id: &str, platform: &str, disabled: bool| RegistryEntry {
                 entity_id: entity_id.into(),
@@ -1041,6 +1175,24 @@ mod tests {
                     "tesla_fleet",
                     false,
                 ),
+                entry(
+                    "binary_sensor.eel_window",
+                    &format!("{VIN}_window_front_driver_telemetry"),
+                    "tesla_telemetry",
+                    false,
+                ),
+                entry(
+                    "binary_sensor.other_lock",
+                    "5YJ3E1EA0PF999999_lock_telemetry",
+                    "tesla_telemetry",
+                    false,
+                ),
+                entry(
+                    "sensor.eel_speed",
+                    &format!("{VIN}_vehicle_speed_telemetry"),
+                    "tesla_telemetry",
+                    true,
+                ),
             ],
             VIN,
         );
@@ -1054,6 +1206,10 @@ mod tests {
                 (
                     "cover.vehicle_state_ft".to_string(),
                     "cover.eel_frunk".to_string()
+                ),
+                (
+                    "telemetry.binary_sensor.window_front_driver".to_string(),
+                    "binary_sensor.eel_window".to_string()
                 ),
             ])
         );
@@ -1082,6 +1238,10 @@ mod tests {
                     "lock.eel_serratura".to_string()
                 ),
                 ("button.honk".to_string(), "button.eel_clacson".to_string()),
+                (
+                    "telemetry.binary_sensor.lock".to_string(),
+                    "binary_sensor.eel_lock".to_string()
+                ),
             ])
         );
         // A car Home Assistant does not have.
@@ -1343,6 +1503,73 @@ mod tests {
         assert!(supports("body-controller-state", &[]) && !supports("state", &["drive".into()]));
     }
 
+    /// With Tesla Fleet Telemetry's entities, its readings win over Tesla
+    /// Fleet's; what it does not know comes from Tesla Fleet.
+    #[cfg_attr(miri, ignore = "needs the network stack")]
+    #[test]
+    fn telemetry_readings_come_first() {
+        let replies = rt::test_block_on(async {
+            let (base, _) = fake_home_assistant("200 OK").await;
+            let client = crate::http::client().unwrap();
+            let mut entities = read_entities(false);
+            for (key, entity) in [
+                ("binary_sensor.lock", "binary_sensor.tel_lock"),
+                ("binary_sensor.door_trunk", "binary_sensor.tel_trunk"),
+                (
+                    "binary_sensor.door_front_driver",
+                    "binary_sensor.tel_door_fd",
+                ),
+                (
+                    "binary_sensor.window_rear_driver",
+                    "binary_sensor.tel_window_rd",
+                ),
+                (
+                    "binary_sensor.window_front_driver",
+                    "binary_sensor.tel_window_fd",
+                ),
+                ("sensor.inside_temperature", "sensor.tel_inside"),
+                ("sensor.battery_level", "sensor.tel_battery"),
+                ("sensor.charging_state", "sensor.tel_charging"),
+                (
+                    "binary_sensor.charge_port_door_open",
+                    "binary_sensor.tel_port",
+                ),
+                ("sensor.charge_limit_soc", "sensor.tel_limit"),
+                ("sensor.charge_amps", "sensor.tel_amps"),
+            ] {
+                entities
+                    .by_key
+                    .insert(format!("{TELEMETRY}{key}"), entity.to_string());
+            }
+            let mut replies = Vec::new();
+            for what in [Read::Body, Read::Closures, Read::Climate, Read::Charge] {
+                let reply = read(&client, &base, TOKEN, &entities, what).await.unwrap();
+                replies.push(serde_json::from_str::<Value>(&reply).unwrap());
+            }
+            replies
+        });
+        // Telemetry's lock sensor is on: unlocked.
+        assert_eq!(
+            replies[0],
+            json!({ "vehicleLockState": "VEHICLELOCKSTATE_UNLOCKED", "closureStatuses": {
+                "rearTrunk": "CLOSURESTATE_CLOSED", "frontDriverDoor": "CLOSURESTATE_CLOSED" } })
+        );
+        assert_eq!(
+            replies[1],
+            json!({ "closuresState": { "locked": false, "doorOpenTrunkRear": false,
+                "windowOpenDriverFront": false, "windowOpenDriverRear": true } })
+        );
+        // Telemetry does not know the inside temperature now: Tesla Fleet's.
+        let climate = &replies[2]["climateState"];
+        assert!((climate["insideTempCelsius"].as_f64().unwrap() - 22.0).abs() < 1e-9);
+        assert_eq!(climate["isClimateOn"], true);
+        assert_eq!(
+            replies[3],
+            json!({ "chargeState": { "batteryLevel": 64.0, "chargingState": { "Complete": {} },
+                    "chargePortDoorOpen": false, "chargeLimitSoc": 90.0, "chargingAmps": 16.0 } })
+        );
+    }
+
     /// Without the lock's state there is no closures reply: the dashboard
     /// would read a missing lock as unlocked.
     #[cfg_attr(miri, ignore = "needs the network stack")]
@@ -1411,7 +1638,12 @@ mod tests {
             assert_eq!(
                 core.connect_home_assistant(&format!("{base}/"), TOKEN)
                     .await,
-                Ok(2)
+                Ok((2, 1))
+            );
+            // Connecting again keeps the stored token when none is given.
+            assert_eq!(
+                core.connect_home_assistant(&format!("{base}/"), " ").await,
+                Ok((2, 1))
             );
             let outcome = core.run("unlock", &[]).await.unwrap();
             assert!(outcome.ok, "{}", outcome.stderr);

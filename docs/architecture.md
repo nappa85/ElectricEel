@@ -449,7 +449,8 @@ it starts (and notices it disappearing at the next failed call).
 Settings → **Away from the car** chooses how commands reach the car out of
 Bluetooth range (`remote` in `config.json`): not at all (the default), or
 through Home Assistant's Tesla Fleet integration (`tesla_fleet`), which
-sends them through Tesla's servers. A Fleet API mode of its own is planned.
+sends them through Tesla's servers; or through Tesla's Fleet API directly
+(below).
 
 - **When.** A command goes through Home Assistant when it is set up, the
   phone key has no link to the car at that moment, and Home Assistant can do
@@ -464,7 +465,8 @@ sends them through Tesla's servers. A Fleet API mode of its own is planned.
   fixed keys, from their unique IDs `<VIN>-<key>` (`vehicle_state_locked`,
   `charge_state_charge_limit_soc`, `vehicle_state_ft`, ...). Disabled
   entities and other cars are left out. The map is saved in the config, with
-  Home Assistant's temperature unit; connecting again refreshes it.
+  Home Assistant's temperature unit; connecting again refreshes it, with the
+  saved token when the field is left empty.
 - **The dashboard's status** comes from Home Assistant out of range: the
   same four reads it makes over Bluetooth (`body-controller-state`, `state
   closures/climate/charge`) are answered from the entities' states
@@ -474,6 +476,18 @@ sends them through Tesla's servers. A Fleet API mode of its own is planned.
   Assistant's unit. The dashboard then does not wait for the car: it
   refreshes on opening when its reading is a minute old, and labels it
   "through Home Assistant", since it is Home Assistant's latest reading.
+- **Tesla Fleet Telemetry.** When Home Assistant also has the Tesla Fleet
+  Telemetry integration (`tesla_telemetry`, unique IDs
+  `<VIN>_<key>_telemetry`), connecting keeps its entities too, under keys
+  starting `telemetry.` (`telemetry.binary_sensor.lock`), logs which it
+  found, and Settings counts them apart from the controls. Status reads prefer them: the car pushes them as they change,
+  and they keep their last value through a Home Assistant restart. Each
+  field falls back to Tesla Fleet's when telemetry has no entity for it or
+  does not know it now; climate always comes from Tesla Fleet (telemetry
+  has no climate setting). Telemetry's lock is a binary sensor of the lock
+  class, on when unlocked; its doors, trunks and windows are on when open.
+  It reads only: commands stay with `tesla_fleet`, and a setup with
+  telemetry alone has status but no commands.
 - **Two entities may share a key** (the charging sensor and switch are both
   `charge_state_charging_state`): the map is by type and key
   (`switch.charge_state_charging_state`), the type being the service's.

@@ -112,7 +112,8 @@ void TeslaClient::deliverNotification(const QByteArray &json)
     } else if (type == "share_finished") {
         emit shareFinished(id, ok, event.value("output").toString(), error);
     } else if (type == "home_assistant_connected") {
-        emit homeAssistantConnected(id, ok, event.value("controls").toInt(), error);
+        emit homeAssistantConnected(id, ok, event.value("controls").toInt(),
+                                    event.value("readings").toInt(), error);
     } else if (type == "fleet_login_started") {
         emit fleetLoginStarted(id, ok, event.value("url").toString(), error);
     } else if (type == "fleet_connected") {
@@ -147,7 +148,7 @@ void TeslaClient::submit(const QJsonObject &request)
     else if (op == "preview_destination") emit destinationPreviewed(id, false, QString(), QString(), QString(), error);
     else if (op == "share_destination") emit shareFinished(id, false, QString(), error);
     else if (op == "fetch_app_key") emit appKeyFetched(id, false, QString(), error);
-    else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, error);
+    else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, 0, error);
     else if (op == "start_fleet_login") emit fleetLoginStarted(id, false, QString(), error);
     else if (op == "finish_fleet_login" || op == "check_fleet") emit fleetConnected(id, false, error);
     else if (op == "run") emit commandError(id, error);
@@ -183,6 +184,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const QString remoteMode = event.value("remote_mode").toString(QStringLiteral("off"));
     const QString homeAssistantUrl = event.value("home_assistant_url").toString();
     const int homeAssistantControls = event.value("home_assistant_controls").toInt();
+    const int homeAssistantReadings = event.value("home_assistant_readings").toInt();
     const QString fleetClientId = event.value("fleet_client_id").toString();
     const QString fleetRegion = event.value("fleet_region").toString();
     const QVariantMap keyNames = event.value("key_names").toObject().toVariantMap();
@@ -199,7 +201,8 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
     const bool updateCheckChanged = m_updateCheck != updateCheck;
     const bool remoteChanged = m_remoteMode != remoteMode || m_homeAssistantUrl != homeAssistantUrl
-        || m_homeAssistantControls != homeAssistantControls || m_fleetClientId != fleetClientId
+        || m_homeAssistantControls != homeAssistantControls
+        || m_homeAssistantReadings != homeAssistantReadings || m_fleetClientId != fleetClientId
         || m_fleetRegion != fleetRegion;
     const bool keyNamesChanged = m_keyNames != keyNames;
     m_vin = vin;
@@ -218,6 +221,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_remoteMode = remoteMode;
     m_homeAssistantUrl = homeAssistantUrl;
     m_homeAssistantControls = homeAssistantControls;
+    m_homeAssistantReadings = homeAssistantReadings;
     m_fleetClientId = fleetClientId;
     m_fleetRegion = fleetRegion;
     m_keyNames = keyNames;

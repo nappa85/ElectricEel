@@ -295,8 +295,10 @@ Page {
                 return
             page.homeAssistantRequest = ""
             page.homeAssistantOk = ok
-            page.homeAssistantStatus = ok ? qsTr("Connected: Home Assistant has %1 of the car's controls.").arg(controls)
-                                          : errorMessage
+            page.homeAssistantStatus = !ok ? errorMessage
+                : readings > 0
+                  ? qsTr("Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.").arg(controls).arg(readings)
+                  : qsTr("Connected: Home Assistant has %1 of the car's controls.").arg(controls)
             if (ok)
                 homeAssistantTokenField.text = ""
         }
@@ -670,7 +672,9 @@ Page {
                     id: homeAssistantTokenField
                     width: parent.width
                     label: qsTr("Long-lived access token")
-                    placeholderText: qsTr("Access token")
+                    // Connecting again keeps the saved token when this is empty.
+                    placeholderText: teslaClient.homeAssistantUrl.length > 0
+                                     ? qsTr("Saved: leave empty to keep it") : qsTr("Access token")
                 }
 
                 Label {
@@ -687,7 +691,8 @@ Page {
                     text: teslaClient.homeAssistantUrl.length > 0 ? qsTr("Connect again") : qsTr("Connect")
                     enabled: page.configReady && page.homeAssistantRequest.length === 0
                              && homeAssistantUrlField.text.trim().length > 0
-                             && homeAssistantTokenField.text.trim().length > 0
+                             && (homeAssistantTokenField.text.trim().length > 0
+                                 || teslaClient.homeAssistantUrl.length > 0)
                     onClicked: page.connectHomeAssistant()
                 }
 
@@ -700,9 +705,10 @@ Page {
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: page.homeAssistantOk ? Theme.highlightColor : Theme.errorColor
                     text: page.homeAssistantStatus.length > 0 ? page.homeAssistantStatus
-                          : teslaClient.remoteMode === "home_assistant"
-                            ? qsTr("Connected to %1: %2 of the car's controls.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls)
-                            : ""
+                          : teslaClient.remoteMode !== "home_assistant" ? ""
+                          : teslaClient.homeAssistantReadings > 0
+                            ? qsTr("Connected to %1: %2 of the car's controls and %3 telemetry readings.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls).arg(teslaClient.homeAssistantReadings)
+                            : qsTr("Connected to %1: %2 of the car's controls.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls)
                 }
             }
 

@@ -247,6 +247,12 @@ pub(crate) struct Config {
     /// them from Tesla's servers.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub key_names: std::collections::BTreeMap<String, String>,
+    /// The version whose changes the user has seen ("What's new",
+    /// `changelog.rs`). A new install starts at its own version, so it shows
+    /// none; a file from before this setting has `""`: an upgrade, whose
+    /// version's changes are due.
+    #[serde(default)]
+    pub seen_version: String,
 }
 
 /// How commands reach the car when it is out of Bluetooth range, and Home
@@ -394,6 +400,7 @@ impl Default for Config {
             update_check: UpdateCheck::default(),
             remote: Remote::default(),
             key_names: std::collections::BTreeMap::new(),
+            seen_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
 }
@@ -469,6 +476,8 @@ impl<'de> Deserialize<'de> for Config {
             remote: Option<serde_json::Value>,
             #[serde(default)]
             key_names: Option<serde_json::Value>,
+            #[serde(default)]
+            seen_version: Option<serde_json::Value>,
         }
 
         let raw = LegacyConfig::deserialize(deserializer)?;
@@ -515,6 +524,7 @@ impl<'de> Deserialize<'de> for Config {
             remote: lenient(raw.remote, "remote"),
             update_check: lenient(raw.update_check, "update_check"),
             key_names: lenient(raw.key_names, "key_names"),
+            seen_version: lenient(raw.seen_version, "seen_version"),
         })
     }
 }
@@ -1213,9 +1223,11 @@ mod tests {
                 }),
             },
             key_names: [("04ab".to_string(), "Garage tablet".to_string())].into(),
+            seen_version: "0.7.1".into(),
         };
         cfg.save(&path).expect("save");
         let restored = Config::load(&path).unwrap();
+        assert_eq!(restored.seen_version, "0.7.1");
         assert_eq!(restored.cover_left_action, cfg.cover_left_action);
         assert_eq!(restored.cover_right_action, cfg.cover_right_action);
         assert_eq!(restored.vehicle_name, "Eel");

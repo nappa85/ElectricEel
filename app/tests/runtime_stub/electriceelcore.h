@@ -6,4 +6,3 @@
 struct Runtime;
 bool runtime_submit(struct Runtime *runtime, const char *request);
 void runtime_observe(struct Runtime *runtime, void (*callback)(void *, const char *), void *context);
-const char *core_version(void);

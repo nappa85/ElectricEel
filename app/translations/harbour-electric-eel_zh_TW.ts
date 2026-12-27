@@ -130,6 +130,14 @@
     </message>
   </context>
   <context>
+    <name>ChangelogPage</name>
+    <message>
+      <location filename="../qml/pages/ChangelogPage.qml" line="31" />
+      <source>What's new</source>
+      <translation>新功能</translation>
+    </message>
+  </context>
+  <context>
     <name>CommandCatalog</name>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="34" />
@@ -971,7 +979,7 @@
     <name>FirstPage</name>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="134" />
-      <location filename="../qml/pages/FirstPage.qml" line="362" />
+      <location filename="../qml/pages/FirstPage.qml" line="360" />
       <source>No VIN configured</source>
       <translation>未設定 VIN</translation>
     </message>
@@ -981,112 +989,112 @@
       <translation>沒有金鑰：請先產生並配對金鑰</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>Key ready</source>
       <translation>鑰匙就緒</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>無鑰匙 - 點選進入設定 / 配對</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="420" />
+      <location filename="../qml/pages/FirstPage.qml" line="418" />
       <source> • charging</source>
       <translation> • 充電中</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="429" />
+      <location filename="../qml/pages/FirstPage.qml" line="427" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="454" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updating...</source>
       <translation>更新中...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>狀態無回應（%1）。車輛可能在休眠 - 試試喚醒車輛（注意），然後重新整理狀態。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>正在等待車輛：手機鑰匙連線後狀態將會更新</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="460" />
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
       <source>Updated just now, waiting for the car</source>
       <translation>剛剛更新，正在等待車輛</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="462" />
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>%1 分鐘前更新，正在等待車輛</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="464" />
+      <location filename="../qml/pages/FirstPage.qml" line="462" />
       <source>Pull down to refresh status</source>
       <translation>下拉重新整理狀態</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="466" />
+      <location filename="../qml/pages/FirstPage.qml" line="464" />
       <source>Updated just now, through Home Assistant</source>
       <translation>剛剛更新，透過 Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="468" />
+      <location filename="../qml/pages/FirstPage.qml" line="466" />
       <source>Updated %1m ago, through Home Assistant</source>
       <translation>%1 分鐘前更新，透過 Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="470" />
+      <location filename="../qml/pages/FirstPage.qml" line="468" />
       <source>Updated just now, through Tesla's servers</source>
       <translation>剛剛更新，透過 Tesla 伺服器</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="472" />
+      <location filename="../qml/pages/FirstPage.qml" line="470" />
       <source>Updated %1m ago, through Tesla's servers</source>
       <translation>%1 分鐘前更新，透過 Tesla 伺服器</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="474" />
+      <location filename="../qml/pages/FirstPage.qml" line="472" />
       <source>Updated just now</source>
       <translation>剛剛更新</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="475" />
+      <location filename="../qml/pages/FirstPage.qml" line="473" />
       <source>Updated %1m ago</source>
       <translation>%1 分鐘前更新</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="529" />
+      <location filename="../qml/pages/FirstPage.qml" line="527" />
       <source>Categories</source>
       <translation>分類</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="578" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Send Destination</source>
       <translation>傳送目的地</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="582" />
+      <location filename="../qml/pages/FirstPage.qml" line="580" />
       <source>Pair Vehicle</source>
       <translation>配對車輛</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="586" />
+      <location filename="../qml/pages/FirstPage.qml" line="584" />
       <source>Settings</source>
       <translation>設定</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="484" />
+      <location filename="../qml/pages/SettingsPage.qml" line="492" />
       <source>Refresh</source>
       <translation>重新整理</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="590" />
+      <location filename="../qml/pages/FirstPage.qml" line="588" />
       <source>Refresh Status</source>
       <translation>重新整理狀態</translation>
     </message>
@@ -1579,462 +1587,462 @@
       <translation>正在載入設定...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="171" />
-      <location filename="../qml/pages/SettingsPage.qml" line="318" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
+      <location filename="../qml/pages/SettingsPage.qml" line="326" />
       <source>Checking the Tesla login...</source>
       <translation>正在檢查 Tesla 登入...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="177" />
+      <location filename="../qml/pages/SettingsPage.qml" line="179" />
       <source>Forgetting the Tesla login</source>
       <translation>正在忘記 Tesla 登入</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="190" />
       <source>Forgetting Home Assistant</source>
       <translation>正在忘記 Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="200" />
+      <location filename="../qml/pages/SettingsPage.qml" line="202" />
       <source>Looking for the car in Home Assistant...</source>
       <translation>正在 Home Assistant 中尋找車輛...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Key on file</source>
       <translation>已有鑰匙</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>尚無鑰匙 - 請在主選單使用配對車輛</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Saved</source>
       <translation>已儲存</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Save failed: %1</source>
       <translation>儲存失敗：%1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="308" />
       <source>Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.</source>
       <translation>已連線：Home Assistant 可使用車輛的 %1 項控制和 %2 項遙測讀數。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="301" />
+      <location filename="../qml/pages/SettingsPage.qml" line="309" />
       <source>Connected: Home Assistant has %1 of the car's controls.</source>
       <translation>已連線：Home Assistant 可使用車輛的 %1 項控制。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="332" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Logged in: the car is on this Tesla account.</source>
       <translation>已登入：車輛在此 Tesla 帳戶中。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="348" />
       <source>Done</source>
       <translation>完成</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="350" />
+      <location filename="../qml/pages/SettingsPage.qml" line="358" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>已匯出至 %1。在 Automagic 中使用 States → Import 選取此資料夾，然後使用 Reload Daemon。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="359" />
       <source>Automagic export failed: %1</source>
       <translation>Automagic 匯出失敗：%1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="377" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Settings</source>
       <translation>設定</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="401" />
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Vehicle VIN</source>
       <translation>車輛 VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="406" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>17-character VIN</source>
       <translation>17 位 VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="426" />
+      <location filename="../qml/pages/SettingsPage.qml" line="434" />
       <source>Front-page car model</source>
       <translation>首頁車款</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="427" />
+      <location filename="../qml/pages/SettingsPage.qml" line="435" />
       <source>Auto selects the model from the VIN</source>
       <translation>按 VIN 自動選擇車款</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="443" />
+      <location filename="../qml/pages/SettingsPage.qml" line="451" />
       <source>Key name</source>
       <translation>鑰匙名稱</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="454" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Connect timeout</source>
       <translation>連線逾時</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="461" />
-      <location filename="../qml/pages/SettingsPage.qml" line="475" />
+      <location filename="../qml/pages/SettingsPage.qml" line="469" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>%1 s</source>
       <translation>%1 秒</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="471" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Command timeout</source>
       <translation>指令逾時</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="492" />
+      <location filename="../qml/pages/SettingsPage.qml" line="500" />
       <source>Cover actions</source>
       <translation>封面動作</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="497" />
+      <location filename="../qml/pages/SettingsPage.qml" line="505" />
       <source>Left action</source>
       <translation>左側動作</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="515" />
+      <location filename="../qml/pages/SettingsPage.qml" line="523" />
       <source>Right action</source>
       <translation>右側動作</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="530" />
+      <location filename="../qml/pages/SettingsPage.qml" line="538" />
       <source>Car name</source>
       <translation>車輛名稱</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="535" />
+      <location filename="../qml/pages/SettingsPage.qml" line="543" />
       <source>Name shown in the car</source>
       <translation>車內顯示的名稱</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="536" />
+      <location filename="../qml/pages/SettingsPage.qml" line="544" />
       <source>Not read from the car yet</source>
       <translation>尚未從車輛讀取</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="548" />
+      <location filename="../qml/pages/SettingsPage.qml" line="556" />
       <source>Read from car</source>
       <translation>從車輛讀取</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="552" />
+      <location filename="../qml/pages/SettingsPage.qml" line="560" />
       <source>Reading name...</source>
       <translation>正在讀取名稱...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="556" />
+      <location filename="../qml/pages/SettingsPage.qml" line="564" />
       <source>Rename car</source>
       <translation>重新命名車輛</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="564" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>Renaming car...</source>
       <translation>正在重新命名車輛...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="577" />
+      <location filename="../qml/pages/SettingsPage.qml" line="585" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>在車輛喚醒時透過藍牙讀取。重新命名會變更車內和 Tesla App 中的名稱。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <location filename="../qml/pages/SettingsPage.qml" line="588" />
       <source>Phone key</source>
       <translation>手機鑰匙</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="584" />
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
       <source>Let the phone sleep while the car is away</source>
       <translation>車輛不在附近時讓手機休眠</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="590" />
+      <location filename="../qml/pages/SettingsPage.qml" line="598" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>手機會休眠，直到車輛進入範圍：車輛的藍牙連線會喚醒手機，拉動門把時車輛解鎖。關閉：手機鑰匙開啟期間手機保持喚醒，耗電量高得多。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="591" />
+      <location filename="../qml/pages/SettingsPage.qml" line="599" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>需要藍牙實驗模式（見下方）。開啟之前，手機鑰匙開啟期間手機會保持喚醒，以便找到車輛。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="604" />
+      <location filename="../qml/pages/SettingsPage.qml" line="612" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>藍牙實驗模式已關閉：手機必須掃描才能找到車輛，因此手機鑰匙開啟期間會保持喚醒。要讓手機休眠並等待車輛，請以 root 身分（devel-su）執行一次此指令，然後重新開啟 ElectricEel。這會重新啟動藍牙，也可能載入 BlueZ 的其他實驗功能。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="614" />
+      <location filename="../qml/pages/SettingsPage.qml" line="622" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>若要關閉，請以 root 身分（devel-su）執行此指令。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copied</source>
       <translation>已複製</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copy command</source>
       <translation>複製指令</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="643" />
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
       <source>Away from the car</source>
       <translation>離開車輛時</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="648" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Commands out of range</source>
       <translation>超出範圍時的指令</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="652" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Bluetooth only</source>
       <translation>僅限藍牙</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="653" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>Through Home Assistant</source>
       <translation>透過 Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="666" />
+      <location filename="../qml/pages/SettingsPage.qml" line="674" />
       <source>Home Assistant address</source>
       <translation>Home Assistant 位址</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="674" />
+      <location filename="../qml/pages/SettingsPage.qml" line="682" />
       <source>Long-lived access token</source>
       <translation>長期存取權杖</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Access token</source>
       <translation>存取權杖</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Saved: leave empty to keep it</source>
       <translation>已儲存：留空即保留</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="686" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
       <translation>在 Home Assistant 中建立權杖：個人設定 &gt; 安全性 &gt; 長期存取權杖。ElectricEel 會將其儲存在手機的安全儲存空間中。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect again</source>
       <translation>重新連線</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect</source>
       <translation>連線</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="710" />
+      <location filename="../qml/pages/SettingsPage.qml" line="718" />
       <source>Connected to %1: %2 of the car's controls and %3 telemetry readings.</source>
       <translation>已連線到 %1：車輛的 %2 項控制和 %3 項遙測讀數。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="711" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Connected to %1: %2 of the car's controls.</source>
       <translation>已連線到 %1：車輛的 %2 項控制。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="802" />
+      <location filename="../qml/pages/SettingsPage.qml" line="810" />
       <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
       <translation>%1 上的 Home Assistant 及其權杖會保留：再次選擇時不需重新連線。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="808" />
+      <location filename="../qml/pages/SettingsPage.qml" line="816" />
       <source>Forget Home Assistant</source>
       <translation>忘記 Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="928" />
+      <location filename="../qml/pages/SettingsPage.qml" line="935" />
+      <source>What's new</source>
+      <translation>新功能</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="945" />
       <source>Check for updates</source>
       <translation>檢查更新</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="929" />
+      <location filename="../qml/pages/SettingsPage.qml" line="946" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>每天向 GitHub 查詢一次最新版本，有更新的版本時通知你。GitHub 會看到你的 IP 位址。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="603" />
+      <location filename="../qml/pages/SettingsPage.qml" line="611" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>藍牙實驗模式已開啟：車輛不在附近時，手機無需掃描即可等待車輛，因此附近的其他藍牙裝置不會喚醒手機。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="649" />
+      <location filename="../qml/pages/SettingsPage.qml" line="657" />
       <source>Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.</source>
       <translation>超出藍牙範圍時，指令可以透過 Tesla 的伺服器傳送：使用 Home Assistant 的 Tesla Fleet 整合，或使用你自己的 Tesla 開發者應用程式。在範圍內時，手機鑰匙一律使用藍牙。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="654" />
+      <location filename="../qml/pages/SettingsPage.qml" line="662" />
       <source>Through Tesla's servers</source>
       <translation>透過 Tesla 的伺服器</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="722" />
+      <location filename="../qml/pages/SettingsPage.qml" line="730" />
       <source>Client ID</source>
       <translation>Client ID</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="723" />
+      <location filename="../qml/pages/SettingsPage.qml" line="731" />
       <source>Your developer app's client ID</source>
       <translation>你的開發者應用程式的 Client ID</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="730" />
-      <location filename="../qml/pages/SettingsPage.qml" line="731" />
+      <location filename="../qml/pages/SettingsPage.qml" line="738" />
+      <location filename="../qml/pages/SettingsPage.qml" line="739" />
       <source>Client secret</source>
       <translation>Client secret</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="737" />
+      <location filename="../qml/pages/SettingsPage.qml" line="745" />
       <source>Redirect address</source>
       <translation>重新導向位址</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="745" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Region</source>
       <translation>地區</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="747" />
+      <location filename="../qml/pages/SettingsPage.qml" line="755" />
       <source>Europe, Middle East, Africa</source>
       <translation>歐洲、中東、非洲</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="748" />
+      <location filename="../qml/pages/SettingsPage.qml" line="756" />
       <source>North America, Asia-Pacific</source>
       <translation>北美、亞太</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="758" />
+      <location filename="../qml/pages/SettingsPage.qml" line="766" />
       <source>At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.</source>
       <translation>在 developer.tesla.com 上，將重新導向位址加入應用程式允許的重新導向 URI；該位址不需提供任何內容。密鑰只在登入時使用一次，不會保存。指令會以此手機的鑰匙簽署，與藍牙相同。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in again</source>
       <translation>重新登入</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in</source>
       <translation>登入</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="774" />
+      <location filename="../qml/pages/SettingsPage.qml" line="782" />
       <source>Check the login</source>
       <translation>檢查登入</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="789" />
+      <location filename="../qml/pages/SettingsPage.qml" line="797" />
       <source>Logged in with the developer app %1.</source>
       <translation>已透過開發者應用程式 %1 登入。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="821" />
+      <location filename="../qml/pages/SettingsPage.qml" line="829" />
       <source>The Tesla login is kept: choosing it again needs no logging in.</source>
       <translation>Tesla 登入會保留：再次選擇時不需重新登入。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="827" />
+      <location filename="../qml/pages/SettingsPage.qml" line="835" />
       <source>Forget the Tesla login</source>
       <translation>忘記 Tesla 登入</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="832" />
+      <location filename="../qml/pages/SettingsPage.qml" line="840" />
       <source>Status notification</source>
       <translation>狀態通知</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="836" />
+      <location filename="../qml/pages/SettingsPage.qml" line="844" />
       <source>Show status notification</source>
       <translation>顯示狀態通知</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="837" />
+      <location filename="../qml/pages/SettingsPage.qml" line="845" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>在事件檢視中顯示一則靜音通知，包含連線、電池和充電狀態以及快速動作。僅在 ElectricEel 執行時可用。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="847" />
+      <location filename="../qml/pages/SettingsPage.qml" line="855" />
       <source>Quick action %1</source>
       <translation>快速動作 %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="852" />
+      <location filename="../qml/pages/SettingsPage.qml" line="860" />
       <source>None</source>
       <translation>無</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="861" />
+      <location filename="../qml/pages/SettingsPage.qml" line="869" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="870" />
+      <location filename="../qml/pages/SettingsPage.qml" line="878" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>將熱點流程匯出至文件，然後匯入 Automagic。Automagic 在收到 presence_inside 時開啟熱點，在收到 presence_away_confirmed 時關閉熱點。ElectricEel 會在 presence_far 之後 3 分鐘發出後一個事件，除非先收到 presence_inside；重複的 presence_far 事件不會重新啟動計時器。ElectricEel 必須保持執行。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="875" />
+      <location filename="../qml/pages/SettingsPage.qml" line="883" />
       <source>Export Automagic flows</source>
       <translation>匯出 Automagic 流程</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="878" />
+      <location filename="../qml/pages/SettingsPage.qml" line="886" />
       <source>Exporting Automagic flows...</source>
       <translation>正在匯出 Automagic 流程...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="890" />
+      <location filename="../qml/pages/SettingsPage.qml" line="898" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>如果您在舊版本中使用過「新增 Automagic 流程」，請在匯入此預設組態前停用舊的熱點流程。Automagic 允許您在匯入時解決相同 ID 的衝突。另含可供您自訂流程使用的額外觸發條件，例如啟動應用程式。</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="895" />
+      <location filename="../qml/pages/SettingsPage.qml" line="903" />
       <source>Save</source>
       <translation>儲存</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="909" />
+      <location filename="../qml/pages/SettingsPage.qml" line="917" />
       <source>Pairing &amp; Keys</source>
       <translation>配對與鑰匙</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="913" />
+      <location filename="../qml/pages/SettingsPage.qml" line="921" />
       <source>About</source>
       <translation>關於</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="922" />
-      <source>App: ElectricEel %1   |   core: %2</source>
-      <translation>應用：ElectricEel %1   |   核心：%2</translation>
     </message>
   </context>
   <context>
@@ -2149,14 +2157,6 @@
       <location filename="../qml/js/VehicleState.js" line="51" />
       <source>Cybertruck</source>
       <translation>Cybertruck</translation>
-    </message>
-  </context>
-  <context>
-    <name>VersionWarning</name>
-    <message>
-      <location filename="../qml/pages/VersionWarning.qml" line="16" />
-      <source>Version mismatch: core %1 vs app %2 - reinstall the app.</source>
-      <translation>不符：核心 %1 vs 應用 %2 - 請重新安裝應用程式。</translation>
     </message>
   </context>
 </TS>

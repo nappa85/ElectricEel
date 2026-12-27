@@ -25,6 +25,15 @@ helper_dir="$repo_root/helper"
 app_dir="$repo_root/app"
 target_triple="aarch64-unknown-linux-gnu"
 
+# The core is linked into the app, which shows one version: the .pro's.
+# Cargo.toml must agree, as the core reports it (update check, user agent).
+app_version="$(sed -n 's/^VERSION *= *//p' "$app_dir/harbour-electric-eel.pro" | head -1 | tr -d '[:space:]')"
+core_version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$helper_dir/Cargo.toml" | head -1)"
+if [ "$app_version" != "$core_version" ]; then
+    echo "Version mismatch: app/harbour-electric-eel.pro has $app_version, helper/Cargo.toml has $core_version" >&2
+    exit 1
+fi
+
 mkdir -p "$app_dir/thirdparty" "$app_dir/lib"
 
 if ! rustup target list --installed | grep -q "^$target_triple$"; then

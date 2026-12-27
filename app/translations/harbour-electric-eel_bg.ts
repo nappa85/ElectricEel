@@ -130,6 +130,14 @@
     </message>
   </context>
   <context>
+    <name>ChangelogPage</name>
+    <message>
+      <location filename="../qml/pages/ChangelogPage.qml" line="31" />
+      <source>What's new</source>
+      <translation>Какво ново</translation>
+    </message>
+  </context>
+  <context>
     <name>CommandCatalog</name>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="34" />
@@ -971,7 +979,7 @@
     <name>FirstPage</name>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="134" />
-      <location filename="../qml/pages/FirstPage.qml" line="362" />
+      <location filename="../qml/pages/FirstPage.qml" line="360" />
       <source>No VIN configured</source>
       <translation>Няма конфигуриран VIN</translation>
     </message>
@@ -981,112 +989,112 @@
       <translation>Няма ключ: първо генерирайте и сдвоете ключ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>Key ready</source>
       <translation>Ключът е готов</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Няма ключ – докосни за Настройки / Сдвояване</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="420" />
+      <location filename="../qml/pages/FirstPage.qml" line="418" />
       <source> • charging</source>
       <translation> • зарежда се</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="429" />
+      <location filename="../qml/pages/FirstPage.qml" line="427" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="454" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updating...</source>
       <translation>Обновяване...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>Състоянието е недостъпно (%1). Автомобилът може да спи – пробвай Събуди автомобила (Внимание), после Обнови състоянието.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>Чакане на колата: състоянието се обновява, когато телефонният ключ се свърже</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="460" />
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
       <source>Updated just now, waiting for the car</source>
       <translation>Обновено току-що, чакане на колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="462" />
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>Обновено преди %1 мин, чакане на колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="464" />
+      <location filename="../qml/pages/FirstPage.qml" line="462" />
       <source>Pull down to refresh status</source>
       <translation>Дръпни надолу, за да обновиш състоянието</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="466" />
+      <location filename="../qml/pages/FirstPage.qml" line="464" />
       <source>Updated just now, through Home Assistant</source>
       <translation>Обновено току-що, чрез Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="468" />
+      <location filename="../qml/pages/FirstPage.qml" line="466" />
       <source>Updated %1m ago, through Home Assistant</source>
       <translation>Обновено преди %1 мин, чрез Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="470" />
+      <location filename="../qml/pages/FirstPage.qml" line="468" />
       <source>Updated just now, through Tesla's servers</source>
       <translation>Обновено току-що, чрез сървърите на Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="472" />
+      <location filename="../qml/pages/FirstPage.qml" line="470" />
       <source>Updated %1m ago, through Tesla's servers</source>
       <translation>Обновено преди %1 мин, чрез сървърите на Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="474" />
+      <location filename="../qml/pages/FirstPage.qml" line="472" />
       <source>Updated just now</source>
       <translation>Обновено току-що</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="475" />
+      <location filename="../qml/pages/FirstPage.qml" line="473" />
       <source>Updated %1m ago</source>
       <translation>Обновено преди %1 мин</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="529" />
+      <location filename="../qml/pages/FirstPage.qml" line="527" />
       <source>Categories</source>
       <translation>Категории</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="578" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Send Destination</source>
       <translation>Изпрати дестинация</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="582" />
+      <location filename="../qml/pages/FirstPage.qml" line="580" />
       <source>Pair Vehicle</source>
       <translation>Сдвои автомобил</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="586" />
+      <location filename="../qml/pages/FirstPage.qml" line="584" />
       <source>Settings</source>
       <translation>Настройки</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="484" />
+      <location filename="../qml/pages/SettingsPage.qml" line="492" />
       <source>Refresh</source>
       <translation>Обнови</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="590" />
+      <location filename="../qml/pages/FirstPage.qml" line="588" />
       <source>Refresh Status</source>
       <translation>Обнови състоянието</translation>
     </message>
@@ -1579,462 +1587,462 @@
       <translation>Зареждане на конфигурация...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="171" />
-      <location filename="../qml/pages/SettingsPage.qml" line="318" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
+      <location filename="../qml/pages/SettingsPage.qml" line="326" />
       <source>Checking the Tesla login...</source>
       <translation>Проверка на входа в Tesla...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="177" />
+      <location filename="../qml/pages/SettingsPage.qml" line="179" />
       <source>Forgetting the Tesla login</source>
       <translation>Забравяне на входа в Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="190" />
       <source>Forgetting Home Assistant</source>
       <translation>Забравяне на Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="200" />
+      <location filename="../qml/pages/SettingsPage.qml" line="202" />
       <source>Looking for the car in Home Assistant...</source>
       <translation>Търсене на колата в Home Assistant...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Key on file</source>
       <translation>Ключът съществува</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Все още няма ключ – използвай Сдвои автомобил от главното меню</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Saved</source>
       <translation>Запазено</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Save failed: %1</source>
       <translation>Запазването се провали: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="308" />
       <source>Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.</source>
       <translation>Свързано: Home Assistant има %1 управления на колата и %2 показания от телеметрията.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="301" />
+      <location filename="../qml/pages/SettingsPage.qml" line="309" />
       <source>Connected: Home Assistant has %1 of the car's controls.</source>
       <translation>Свързано: Home Assistant има %1 управления на колата.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="332" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Logged in: the car is on this Tesla account.</source>
       <translation>Влязъл си: колата е в този акаунт в Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="348" />
       <source>Done</source>
       <translation>Готово</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="350" />
+      <location filename="../qml/pages/SettingsPage.qml" line="358" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Експортирано в %1. В Automagic използвайте States → Import, за да изберете тази папка, след което Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="359" />
       <source>Automagic export failed: %1</source>
       <translation>Неуспешно експортиране за Automagic: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="377" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Settings</source>
       <translation>Настройки</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="401" />
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Vehicle VIN</source>
       <translation>VIN на автомобила</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="406" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>17-character VIN</source>
       <translation>17-символен VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="426" />
+      <location filename="../qml/pages/SettingsPage.qml" line="434" />
       <source>Front-page car model</source>
       <translation>Модел на колата на първа страница</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="427" />
+      <location filename="../qml/pages/SettingsPage.qml" line="435" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto избира модела от VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="443" />
+      <location filename="../qml/pages/SettingsPage.qml" line="451" />
       <source>Key name</source>
       <translation>Име на ключ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="454" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Connect timeout</source>
       <translation>Таймаут на връзка</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="461" />
-      <location filename="../qml/pages/SettingsPage.qml" line="475" />
+      <location filename="../qml/pages/SettingsPage.qml" line="469" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>%1 s</source>
       <translation>%1 сек</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="471" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Command timeout</source>
       <translation>Таймаут на команда</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="492" />
+      <location filename="../qml/pages/SettingsPage.qml" line="500" />
       <source>Cover actions</source>
       <translation>Действия на корицата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="497" />
+      <location filename="../qml/pages/SettingsPage.qml" line="505" />
       <source>Left action</source>
       <translation>Ляво действие</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="515" />
+      <location filename="../qml/pages/SettingsPage.qml" line="523" />
       <source>Right action</source>
       <translation>Дясно действие</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="530" />
+      <location filename="../qml/pages/SettingsPage.qml" line="538" />
       <source>Car name</source>
       <translation>Име на колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="535" />
+      <location filename="../qml/pages/SettingsPage.qml" line="543" />
       <source>Name shown in the car</source>
       <translation>Име, показвано в колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="536" />
+      <location filename="../qml/pages/SettingsPage.qml" line="544" />
       <source>Not read from the car yet</source>
       <translation>Още не е прочетено от колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="548" />
+      <location filename="../qml/pages/SettingsPage.qml" line="556" />
       <source>Read from car</source>
       <translation>Прочети от колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="552" />
+      <location filename="../qml/pages/SettingsPage.qml" line="560" />
       <source>Reading name...</source>
       <translation>Четене на името...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="556" />
+      <location filename="../qml/pages/SettingsPage.qml" line="564" />
       <source>Rename car</source>
       <translation>Преименувай колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="564" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>Renaming car...</source>
       <translation>Преименуване на колата...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="577" />
+      <location filename="../qml/pages/SettingsPage.qml" line="585" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Чете се през Bluetooth, докато колата е будна. Преименуването променя името в колата и в приложението Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <location filename="../qml/pages/SettingsPage.qml" line="588" />
       <source>Phone key</source>
       <translation>Телефонен ключ</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="584" />
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
       <source>Let the phone sleep while the car is away</source>
       <translation>Телефонът да заспива, докато колата е далеч</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="590" />
+      <location filename="../qml/pages/SettingsPage.qml" line="598" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>Телефонът спи, докато колата не влезе в обхват: Bluetooth връзката на колата го събужда и колата се отключва, когато дръпнете дръжката. Изключено: телефонът остава буден, докато телефонният ключ е включен, с много по-голям разход на батерия.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="591" />
+      <location filename="../qml/pages/SettingsPage.qml" line="599" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Изисква експерименталния режим на Bluetooth (по-долу). Докато той не е включен, телефонът остава буден, докато телефонният ключ е включен, за да може да намери колата.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="604" />
+      <location filename="../qml/pages/SettingsPage.qml" line="612" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Експерименталният режим на Bluetooth е изключен: телефонът трябва да сканира за колата, затова остава буден, докато телефонният ключ е включен. За да може да заспива и да чака колата, изпълнете това веднъж като root (devel-su), след което отворете отново ElectricEel. Това рестартира Bluetooth и може да зареди и други експериментални функции на BlueZ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="614" />
+      <location filename="../qml/pages/SettingsPage.qml" line="622" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>За да го изключите, изпълнете това като root (devel-su).</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copied</source>
       <translation>Копирано</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copy command</source>
       <translation>Копирай командата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="643" />
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
       <source>Away from the car</source>
       <translation>Далеч от колата</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="648" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Commands out of range</source>
       <translation>Команди извън обхват</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="652" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Bluetooth only</source>
       <translation>Само Bluetooth</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="653" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>Through Home Assistant</source>
       <translation>Чрез Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="666" />
+      <location filename="../qml/pages/SettingsPage.qml" line="674" />
       <source>Home Assistant address</source>
       <translation>Адрес на Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="674" />
+      <location filename="../qml/pages/SettingsPage.qml" line="682" />
       <source>Long-lived access token</source>
       <translation>Дългосрочен токен за достъп</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Access token</source>
       <translation>Токен за достъп</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Saved: leave empty to keep it</source>
       <translation>Запазен: оставете празно, за да остане същият</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="686" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
       <translation>Създай токена в Home Assistant: твоят профил, Сигурност, Дългосрочни токени за достъп. ElectricEel го пази в защитеното хранилище на телефона.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect again</source>
       <translation>Свържи отново</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect</source>
       <translation>Свържи</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="710" />
+      <location filename="../qml/pages/SettingsPage.qml" line="718" />
       <source>Connected to %1: %2 of the car's controls and %3 telemetry readings.</source>
       <translation>Свързано с %1: %2 управления на колата и %3 показания от телеметрията.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="711" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Connected to %1: %2 of the car's controls.</source>
       <translation>Свързано с %1: %2 управления на колата.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="802" />
+      <location filename="../qml/pages/SettingsPage.qml" line="810" />
       <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
       <translation>Home Assistant на %1 се запазва заедно с токена си: при повторен избор не е нужно ново свързване.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="808" />
+      <location filename="../qml/pages/SettingsPage.qml" line="816" />
       <source>Forget Home Assistant</source>
       <translation>Забрави Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="928" />
+      <location filename="../qml/pages/SettingsPage.qml" line="935" />
+      <source>What's new</source>
+      <translation>Какво ново</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="945" />
       <source>Check for updates</source>
       <translation>Проверка за обновления</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="929" />
+      <location filename="../qml/pages/SettingsPage.qml" line="946" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>Веднъж дневно пита GitHub за последното издание и ви уведомява, когато излезе по-ново. GitHub вижда вашия IP адрес.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="603" />
+      <location filename="../qml/pages/SettingsPage.qml" line="611" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Експерименталният режим на Bluetooth е включен: докато колата е далеч, телефонът я чака без сканиране, така че другите Bluetooth устройства наблизо не го събуждат.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="649" />
+      <location filename="../qml/pages/SettingsPage.qml" line="657" />
       <source>Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.</source>
       <translation>Извън обхвата на Bluetooth командите могат да минават през сървърите на Tesla: чрез интеграцията Tesla Fleet на Home Assistant или чрез собственото ти приложение за разработчици на Tesla. В обхват телефонният ключ винаги използва Bluetooth.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="654" />
+      <location filename="../qml/pages/SettingsPage.qml" line="662" />
       <source>Through Tesla's servers</source>
       <translation>Чрез сървърите на Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="722" />
+      <location filename="../qml/pages/SettingsPage.qml" line="730" />
       <source>Client ID</source>
       <translation>ID на клиента</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="723" />
+      <location filename="../qml/pages/SettingsPage.qml" line="731" />
       <source>Your developer app's client ID</source>
       <translation>ID на клиента на приложението ти за разработчици</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="730" />
-      <location filename="../qml/pages/SettingsPage.qml" line="731" />
+      <location filename="../qml/pages/SettingsPage.qml" line="738" />
+      <location filename="../qml/pages/SettingsPage.qml" line="739" />
       <source>Client secret</source>
       <translation>Тайна на клиента</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="737" />
+      <location filename="../qml/pages/SettingsPage.qml" line="745" />
       <source>Redirect address</source>
       <translation>Адрес за пренасочване</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="745" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Region</source>
       <translation>Регион</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="747" />
+      <location filename="../qml/pages/SettingsPage.qml" line="755" />
       <source>Europe, Middle East, Africa</source>
       <translation>Европа, Близкият изток, Африка</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="748" />
+      <location filename="../qml/pages/SettingsPage.qml" line="756" />
       <source>North America, Asia-Pacific</source>
       <translation>Северна Америка, Азиатско-тихоокеански регион</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="758" />
+      <location filename="../qml/pages/SettingsPage.qml" line="766" />
       <source>At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.</source>
       <translation>В developer.tesla.com добави адреса за пренасочване към разрешените redirect URI на приложението си; там не е нужно нищо да се обслужва. Тайната се използва веднъж, за вход, и не се запазва. Командите се подписват с ключа на този телефон, както през Bluetooth.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in again</source>
       <translation>Влез отново</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in</source>
       <translation>Вход</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="774" />
+      <location filename="../qml/pages/SettingsPage.qml" line="782" />
       <source>Check the login</source>
       <translation>Провери входа</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="789" />
+      <location filename="../qml/pages/SettingsPage.qml" line="797" />
       <source>Logged in with the developer app %1.</source>
       <translation>Влязъл си с приложението за разработчици %1.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="821" />
+      <location filename="../qml/pages/SettingsPage.qml" line="829" />
       <source>The Tesla login is kept: choosing it again needs no logging in.</source>
       <translation>Входът в Tesla се запазва: при повторен избор не е нужно ново влизане.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="827" />
+      <location filename="../qml/pages/SettingsPage.qml" line="835" />
       <source>Forget the Tesla login</source>
       <translation>Забрави входа в Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="832" />
+      <location filename="../qml/pages/SettingsPage.qml" line="840" />
       <source>Status notification</source>
       <translation>Известие за състоянието</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="836" />
+      <location filename="../qml/pages/SettingsPage.qml" line="844" />
       <source>Show status notification</source>
       <translation>Показвай известие за състоянието</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="837" />
+      <location filename="../qml/pages/SettingsPage.qml" line="845" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Безшумно известие в изгледа Събития със състоянието на връзката, батерията и зареждането, плюс бързи действия. Налично, докато ElectricEel работи.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="847" />
+      <location filename="../qml/pages/SettingsPage.qml" line="855" />
       <source>Quick action %1</source>
       <translation>Бързо действие %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="852" />
+      <location filename="../qml/pages/SettingsPage.qml" line="860" />
       <source>None</source>
       <translation>Няма</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="861" />
+      <location filename="../qml/pages/SettingsPage.qml" line="869" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="870" />
+      <location filename="../qml/pages/SettingsPage.qml" line="878" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Експортирайте потоците за точката за достъп в Документи, след което ги импортирайте в Automagic. Automagic включва точката за достъп при presence_inside и я изключва при presence_away_confirmed. ElectricEel изпраща второто събитие 3 минути след presence_far, освен ако presence_inside не пристигне по-рано; повторните събития presence_far не рестартират таймера. ElectricEel трябва да продължи да работи.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="875" />
+      <location filename="../qml/pages/SettingsPage.qml" line="883" />
       <source>Export Automagic flows</source>
       <translation>Експортиране на потоци за Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="878" />
+      <location filename="../qml/pages/SettingsPage.qml" line="886" />
       <source>Exporting Automagic flows...</source>
       <translation>Експортиране на потоци за Automagic...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="890" />
+      <location filename="../qml/pages/SettingsPage.qml" line="898" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Ако сте използвали Добавяне на потоци за Automagic в предишна версия, деактивирайте старите потоци за точката за достъп, преди да импортирате тази настройка. Automagic позволява разрешаване на конфликти между еднакви идентификатори при импортиране. Включени са допълнителни тригери за ваши потоци, например за стартиране на приложение.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="895" />
+      <location filename="../qml/pages/SettingsPage.qml" line="903" />
       <source>Save</source>
       <translation>Запази</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="909" />
+      <location filename="../qml/pages/SettingsPage.qml" line="917" />
       <source>Pairing &amp; Keys</source>
       <translation>Сдвояване и ключове</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="913" />
+      <location filename="../qml/pages/SettingsPage.qml" line="921" />
       <source>About</source>
       <translation>Относно</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="922" />
-      <source>App: ElectricEel %1   |   core: %2</source>
-      <translation>Приложение: ElectricEel %1   |   ядро: %2</translation>
     </message>
   </context>
   <context>
@@ -2149,14 +2157,6 @@
       <location filename="../qml/js/VehicleState.js" line="51" />
       <source>Cybertruck</source>
       <translation>Cybertruck</translation>
-    </message>
-  </context>
-  <context>
-    <name>VersionWarning</name>
-    <message>
-      <location filename="../qml/pages/VersionWarning.qml" line="16" />
-      <source>Version mismatch: core %1 vs app %2 - reinstall the app.</source>
-      <translation>Несъответствие: ядро %1 срещу приложение %2 – преинсталирай приложението.</translation>
     </message>
   </context>
 </TS>

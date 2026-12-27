@@ -41,6 +41,7 @@ DISTFILES += \
     qml/PhoneKeyEvents.qml \
     qml/StatusNotification.qml \
     qml/UpdateNotification.qml \
+    qml/ChangelogLauncher.qml \
     qml/cover/CoverPage.qml \
     qml/pages/*.qml \
     qml/js/*.js \

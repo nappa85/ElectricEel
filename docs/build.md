@@ -155,8 +155,9 @@ git push origin v<version>
 ```
 
 The build job fails unless the tag (leading `v` stripped) equals all of these
-committed versions, so the Settings page versions and `core_version()` always
-match the release. It runs with read-only repository access, rebuilds the
+committed versions, so the version on the Settings page always matches the
+release (`helper/make-app-bundle.sh` also refuses a local build whose `.pro`
+and `Cargo.toml` versions differ). It runs with read-only repository access, rebuilds the
 bundle (staticlib + `libteslable.so`) on the runner, Harbour-checks the RPM and
 uploads it with `SHA256SUMS` as a workflow artifact. A separate publish job,
 the only one with `contents: write`, attaches those files to the tag's GitHub

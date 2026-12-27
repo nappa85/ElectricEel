@@ -130,6 +130,14 @@
     </message>
   </context>
   <context>
+    <name>ChangelogPage</name>
+    <message>
+      <location filename="../qml/pages/ChangelogPage.qml" line="31" />
+      <source>What's new</source>
+      <translation>Co je nového</translation>
+    </message>
+  </context>
+  <context>
     <name>CommandCatalog</name>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="34" />
@@ -971,7 +979,7 @@
     <name>FirstPage</name>
     <message>
       <location filename="../qml/pages/FirstPage.qml" line="134" />
-      <location filename="../qml/pages/FirstPage.qml" line="362" />
+      <location filename="../qml/pages/FirstPage.qml" line="360" />
       <source>No VIN configured</source>
       <translation>Nenakonfigurováno VIN</translation>
     </message>
@@ -981,112 +989,112 @@
       <translation>Chybí klíč: nejprve vygenerujte a spárujte klíč</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>Key ready</source>
       <translation>Klíč připraven</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="366" />
+      <location filename="../qml/pages/FirstPage.qml" line="364" />
       <source>No key - tap for Settings / Pairing</source>
       <translation>Žádný klíč – klepni pro Nastavení / Párování</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="420" />
+      <location filename="../qml/pages/FirstPage.qml" line="418" />
       <source> • charging</source>
       <translation> • nabíjí se</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="429" />
+      <location filename="../qml/pages/FirstPage.qml" line="427" />
       <source>• %1°C</source>
       <translation>• %1 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="454" />
+      <location filename="../qml/pages/FirstPage.qml" line="452" />
       <source>Updating...</source>
       <translation>Aktualizuje se...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="456" />
+      <location filename="../qml/pages/FirstPage.qml" line="454" />
       <source>Status unavailable (%1). Vehicle may be asleep - try Wake Vehicle (Attention), then Refresh Status.</source>
       <translation>Stav nedostupný (%1). Vozidlo možná spí – zkus Probudit vozidlo (Pozornost) a pak Obnovit stav.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="458" />
+      <location filename="../qml/pages/FirstPage.qml" line="456" />
       <source>Waiting for the car: the status updates when the phone key connects</source>
       <translation>Čekání na auto: stav se aktualizuje, jakmile se telefonní klíč připojí</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="460" />
+      <location filename="../qml/pages/FirstPage.qml" line="458" />
       <source>Updated just now, waiting for the car</source>
       <translation>Aktualizováno právě teď, čekání na auto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="462" />
+      <location filename="../qml/pages/FirstPage.qml" line="460" />
       <source>Updated %1m ago, waiting for the car</source>
       <translation>Aktualizováno před %1 min, čekání na auto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="464" />
+      <location filename="../qml/pages/FirstPage.qml" line="462" />
       <source>Pull down to refresh status</source>
       <translation>Tažením dolů obnovíš stav</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="466" />
+      <location filename="../qml/pages/FirstPage.qml" line="464" />
       <source>Updated just now, through Home Assistant</source>
       <translation>Aktualizováno právě teď, přes Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="468" />
+      <location filename="../qml/pages/FirstPage.qml" line="466" />
       <source>Updated %1m ago, through Home Assistant</source>
       <translation>Aktualizováno před %1 min, přes Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="470" />
+      <location filename="../qml/pages/FirstPage.qml" line="468" />
       <source>Updated just now, through Tesla's servers</source>
       <translation>Aktualizováno právě teď, přes servery Tesly</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="472" />
+      <location filename="../qml/pages/FirstPage.qml" line="470" />
       <source>Updated %1m ago, through Tesla's servers</source>
       <translation>Aktualizováno před %1 min, přes servery Tesly</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="474" />
+      <location filename="../qml/pages/FirstPage.qml" line="472" />
       <source>Updated just now</source>
       <translation>Aktualizováno právě teď</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="475" />
+      <location filename="../qml/pages/FirstPage.qml" line="473" />
       <source>Updated %1m ago</source>
       <translation>Aktualizováno před %1 min</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="529" />
+      <location filename="../qml/pages/FirstPage.qml" line="527" />
       <source>Categories</source>
       <translation>Kategorie</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="578" />
+      <location filename="../qml/pages/FirstPage.qml" line="576" />
       <source>Send Destination</source>
       <translation>Odeslat cíl</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="582" />
+      <location filename="../qml/pages/FirstPage.qml" line="580" />
       <source>Pair Vehicle</source>
       <translation>Spárovat vozidlo</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="586" />
+      <location filename="../qml/pages/FirstPage.qml" line="584" />
       <source>Settings</source>
       <translation>Nastavení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="484" />
+      <location filename="../qml/pages/SettingsPage.qml" line="492" />
       <source>Refresh</source>
       <translation>Obnovit</translation>
     </message>
     <message>
-      <location filename="../qml/pages/FirstPage.qml" line="590" />
+      <location filename="../qml/pages/FirstPage.qml" line="588" />
       <source>Refresh Status</source>
       <translation>Obnovit stav</translation>
     </message>
@@ -1579,462 +1587,462 @@
       <translation>Načítá se konfigurace...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="171" />
-      <location filename="../qml/pages/SettingsPage.qml" line="318" />
+      <location filename="../qml/pages/SettingsPage.qml" line="173" />
+      <location filename="../qml/pages/SettingsPage.qml" line="326" />
       <source>Checking the Tesla login...</source>
       <translation>Kontrola přihlášení k Tesla...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="177" />
+      <location filename="../qml/pages/SettingsPage.qml" line="179" />
       <source>Forgetting the Tesla login</source>
       <translation>Zapomínání přihlášení k Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="188" />
+      <location filename="../qml/pages/SettingsPage.qml" line="190" />
       <source>Forgetting Home Assistant</source>
       <translation>Zapomínání Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="200" />
+      <location filename="../qml/pages/SettingsPage.qml" line="202" />
       <source>Looking for the car in Home Assistant...</source>
       <translation>Hledání auta v Home Assistant...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>Key on file</source>
       <translation>Klíč existuje</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="260" />
+      <location filename="../qml/pages/SettingsPage.qml" line="262" />
       <source>No key yet - use Pair Vehicle from the main menu</source>
       <translation>Zatím žádný klíč – použij Spárovat vozidlo v hlavní nabídce</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Saved</source>
       <translation>Uloženo</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="268" />
+      <location filename="../qml/pages/SettingsPage.qml" line="270" />
       <source>Save failed: %1</source>
       <translation>Uložení selhalo: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="300" />
+      <location filename="../qml/pages/SettingsPage.qml" line="308" />
       <source>Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.</source>
       <translation>Připojeno: Home Assistant má %1 ovládacích prvků auta a %2 údajů telemetrie.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="301" />
+      <location filename="../qml/pages/SettingsPage.qml" line="309" />
       <source>Connected: Home Assistant has %1 of the car's controls.</source>
       <translation>Připojeno: Home Assistant má %1 ovládacích prvků auta.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="332" />
+      <location filename="../qml/pages/SettingsPage.qml" line="340" />
       <source>Logged in: the car is on this Tesla account.</source>
       <translation>Přihlášeno: auto je na tomto účtu Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="340" />
+      <location filename="../qml/pages/SettingsPage.qml" line="348" />
       <source>Done</source>
       <translation>Hotovo</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="350" />
+      <location filename="../qml/pages/SettingsPage.qml" line="358" />
       <source>Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.</source>
       <translation>Exportováno do %1. V Automagic vyberte tuto složku pomocí States → Import a poté použijte Reload Daemon.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="351" />
+      <location filename="../qml/pages/SettingsPage.qml" line="359" />
       <source>Automagic export failed: %1</source>
       <translation>Export Automagic se nezdařil: %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="377" />
+      <location filename="../qml/pages/SettingsPage.qml" line="385" />
       <source>Settings</source>
       <translation>Nastavení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="401" />
+      <location filename="../qml/pages/SettingsPage.qml" line="409" />
       <source>Vehicle VIN</source>
       <translation>VIN vozidla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="406" />
+      <location filename="../qml/pages/SettingsPage.qml" line="414" />
       <source>17-character VIN</source>
       <translation>17znakové VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="426" />
+      <location filename="../qml/pages/SettingsPage.qml" line="434" />
       <source>Front-page car model</source>
       <translation>Model auta na úvodní stránce</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="427" />
+      <location filename="../qml/pages/SettingsPage.qml" line="435" />
       <source>Auto selects the model from the VIN</source>
       <translation>Auto vybere model podle VIN</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="443" />
+      <location filename="../qml/pages/SettingsPage.qml" line="451" />
       <source>Key name</source>
       <translation>Název klíče</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="444" />
+      <location filename="../qml/pages/SettingsPage.qml" line="452" />
       <source>harbour-electric-eel</source>
       <translation>harbour-electric-eel</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="454" />
+      <location filename="../qml/pages/SettingsPage.qml" line="462" />
       <source>Connect timeout</source>
       <translation>Timeout připojení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="461" />
-      <location filename="../qml/pages/SettingsPage.qml" line="475" />
+      <location filename="../qml/pages/SettingsPage.qml" line="469" />
+      <location filename="../qml/pages/SettingsPage.qml" line="483" />
       <source>%1 s</source>
       <translation>%1 s</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="471" />
+      <location filename="../qml/pages/SettingsPage.qml" line="479" />
       <source>Command timeout</source>
       <translation>Timeout příkazu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="492" />
+      <location filename="../qml/pages/SettingsPage.qml" line="500" />
       <source>Cover actions</source>
       <translation>Akce na obálce</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="497" />
+      <location filename="../qml/pages/SettingsPage.qml" line="505" />
       <source>Left action</source>
       <translation>Levá akce</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="515" />
+      <location filename="../qml/pages/SettingsPage.qml" line="523" />
       <source>Right action</source>
       <translation>Pravá akce</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="530" />
+      <location filename="../qml/pages/SettingsPage.qml" line="538" />
       <source>Car name</source>
       <translation>Název vozu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="535" />
+      <location filename="../qml/pages/SettingsPage.qml" line="543" />
       <source>Name shown in the car</source>
       <translation>Název zobrazený ve voze</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="536" />
+      <location filename="../qml/pages/SettingsPage.qml" line="544" />
       <source>Not read from the car yet</source>
       <translation>Zatím nenačteno z vozu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="548" />
+      <location filename="../qml/pages/SettingsPage.qml" line="556" />
       <source>Read from car</source>
       <translation>Načíst z vozu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="552" />
+      <location filename="../qml/pages/SettingsPage.qml" line="560" />
       <source>Reading name...</source>
       <translation>Načítání názvu...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="556" />
+      <location filename="../qml/pages/SettingsPage.qml" line="564" />
       <source>Rename car</source>
       <translation>Přejmenovat vůz</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="564" />
+      <location filename="../qml/pages/SettingsPage.qml" line="572" />
       <source>Renaming car...</source>
       <translation>Přejmenování vozu...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="577" />
+      <location filename="../qml/pages/SettingsPage.qml" line="585" />
       <source>Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.</source>
       <translation>Načítá se přes Bluetooth, když je vůz probuzený. Přejmenování změní název ve voze i v aplikaci Tesla.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="580" />
+      <location filename="../qml/pages/SettingsPage.qml" line="588" />
       <source>Phone key</source>
       <translation>Telefonní klíč</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="584" />
+      <location filename="../qml/pages/SettingsPage.qml" line="592" />
       <source>Let the phone sleep while the car is away</source>
       <translation>Nechat telefon spát, když je auto daleko</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="590" />
+      <location filename="../qml/pages/SettingsPage.qml" line="598" />
       <source>The phone sleeps until the car comes into range: the car's Bluetooth connection wakes it, and the car unlocks when you pull the handle. Off: the phone stays awake while the phone key is on, at a much higher battery cost.</source>
       <translation>Telefon spí, dokud se auto nedostane do dosahu: probudí ho připojení Bluetooth z auta a auto se odemkne, když zatáhnete za kliku. Vypnuto: telefon zůstává vzhůru, dokud je telefonní klíč zapnutý, za cenu mnohem vyšší spotřeby baterie.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="591" />
+      <location filename="../qml/pages/SettingsPage.qml" line="599" />
       <source>Needs Bluetooth experimental mode (below). Until it is on, the phone stays awake while the phone key is on, so that it can find the car.</source>
       <translation>Vyžaduje experimentální režim Bluetooth (níže). Dokud není zapnutý, telefon zůstává vzhůru, dokud je telefonní klíč zapnutý, aby mohl auto najít.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="604" />
+      <location filename="../qml/pages/SettingsPage.qml" line="612" />
       <source>Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.</source>
       <translation>Experimentální režim Bluetooth je vypnutý: telefon musí auto hledat skenováním, proto zůstává vzhůru, dokud je telefonní klíč zapnutý. Aby mohl spát a čekat na auto, spusťte jednou toto jako root (devel-su) a pak znovu otevřete ElectricEel. Restartuje to Bluetooth a může to načíst i další experimentální funkce BlueZ.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="614" />
+      <location filename="../qml/pages/SettingsPage.qml" line="622" />
       <source>To turn it off, run this as root (devel-su).</source>
       <translation>Pro vypnutí spusťte toto jako root (devel-su).</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copied</source>
       <translation>Zkopírováno</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="636" />
+      <location filename="../qml/pages/SettingsPage.qml" line="644" />
       <source>Copy command</source>
       <translation>Kopírovat příkaz</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="643" />
+      <location filename="../qml/pages/SettingsPage.qml" line="651" />
       <source>Away from the car</source>
       <translation>Mimo auto</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="648" />
+      <location filename="../qml/pages/SettingsPage.qml" line="656" />
       <source>Commands out of range</source>
       <translation>Příkazy mimo dosah</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="652" />
+      <location filename="../qml/pages/SettingsPage.qml" line="660" />
       <source>Bluetooth only</source>
       <translation>Pouze Bluetooth</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="653" />
+      <location filename="../qml/pages/SettingsPage.qml" line="661" />
       <source>Through Home Assistant</source>
       <translation>Přes Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="666" />
+      <location filename="../qml/pages/SettingsPage.qml" line="674" />
       <source>Home Assistant address</source>
       <translation>Adresa Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="674" />
+      <location filename="../qml/pages/SettingsPage.qml" line="682" />
       <source>Long-lived access token</source>
       <translation>Dlouhodobý přístupový token</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Access token</source>
       <translation>Přístupový token</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="677" />
+      <location filename="../qml/pages/SettingsPage.qml" line="685" />
       <source>Saved: leave empty to keep it</source>
       <translation>Uloženo: ponechte prázdné pro zachování</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="686" />
+      <location filename="../qml/pages/SettingsPage.qml" line="694" />
       <source>Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.</source>
       <translation>Vytvoř token v Home Assistant: tvůj profil, Zabezpečení, Dlouhodobé přístupové tokeny. ElectricEel ho uchovává v zabezpečeném úložišti telefonu.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect again</source>
       <translation>Připojit znovu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="691" />
+      <location filename="../qml/pages/SettingsPage.qml" line="699" />
       <source>Connect</source>
       <translation>Připojit</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="710" />
+      <location filename="../qml/pages/SettingsPage.qml" line="718" />
       <source>Connected to %1: %2 of the car's controls and %3 telemetry readings.</source>
       <translation>Připojeno k %1: %2 ovládacích prvků auta a %3 údajů telemetrie.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="711" />
+      <location filename="../qml/pages/SettingsPage.qml" line="719" />
       <source>Connected to %1: %2 of the car's controls.</source>
       <translation>Připojeno k %1: %2 ovládacích prvků auta.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="802" />
+      <location filename="../qml/pages/SettingsPage.qml" line="810" />
       <source>Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.</source>
       <translation>Home Assistant na %1 zůstává uložen i s tokenem: po opětovném výběru není třeba se znovu připojovat.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="808" />
+      <location filename="../qml/pages/SettingsPage.qml" line="816" />
       <source>Forget Home Assistant</source>
       <translation>Zapomenout Home Assistant</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="928" />
+      <location filename="../qml/pages/SettingsPage.qml" line="935" />
+      <source>What's new</source>
+      <translation>Co je nového</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SettingsPage.qml" line="945" />
       <source>Check for updates</source>
       <translation>Kontrolovat aktualizace</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="929" />
+      <location filename="../qml/pages/SettingsPage.qml" line="946" />
       <source>Once a day, asks GitHub for the latest release and notifies you when a newer one is out. GitHub sees your IP address.</source>
       <translation>Jednou denně se zeptá GitHubu na nejnovější vydání a upozorní vás, když vyjde novější. GitHub uvidí vaši IP adresu.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="603" />
+      <location filename="../qml/pages/SettingsPage.qml" line="611" />
       <source>Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.</source>
       <translation>Experimentální režim Bluetooth je zapnutý: když je auto daleko, telefon na něj čeká bez skenování, takže ho ostatní zařízení Bluetooth v okolí neprobouzejí.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="649" />
+      <location filename="../qml/pages/SettingsPage.qml" line="657" />
       <source>Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.</source>
       <translation>Mimo dosah Bluetooth mohou příkazy jít přes servery Tesla: přes integraci Tesla Fleet v Home Assistant, nebo přes tvou vlastní vývojářskou aplikaci Tesla. V dosahu telefonní klíč vždy používá Bluetooth.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="654" />
+      <location filename="../qml/pages/SettingsPage.qml" line="662" />
       <source>Through Tesla's servers</source>
       <translation>Přes servery Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="722" />
+      <location filename="../qml/pages/SettingsPage.qml" line="730" />
       <source>Client ID</source>
       <translation>ID klienta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="723" />
+      <location filename="../qml/pages/SettingsPage.qml" line="731" />
       <source>Your developer app's client ID</source>
       <translation>ID klienta tvé vývojářské aplikace</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="730" />
-      <location filename="../qml/pages/SettingsPage.qml" line="731" />
+      <location filename="../qml/pages/SettingsPage.qml" line="738" />
+      <location filename="../qml/pages/SettingsPage.qml" line="739" />
       <source>Client secret</source>
       <translation>Tajný klíč klienta</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="737" />
+      <location filename="../qml/pages/SettingsPage.qml" line="745" />
       <source>Redirect address</source>
       <translation>Adresa přesměrování</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="745" />
+      <location filename="../qml/pages/SettingsPage.qml" line="753" />
       <source>Region</source>
       <translation>Oblast</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="747" />
+      <location filename="../qml/pages/SettingsPage.qml" line="755" />
       <source>Europe, Middle East, Africa</source>
       <translation>Evropa, Blízký východ, Afrika</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="748" />
+      <location filename="../qml/pages/SettingsPage.qml" line="756" />
       <source>North America, Asia-Pacific</source>
       <translation>Severní Amerika, Asie a Tichomoří</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="758" />
+      <location filename="../qml/pages/SettingsPage.qml" line="766" />
       <source>At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.</source>
       <translation>Na developer.tesla.com přidej adresu přesměrování mezi povolené URI přesměrování své aplikace; nic tam nemusí běžet. Tajný klíč se použije jednou, k přihlášení, a neukládá se. Příkazy se podepisují klíčem tohoto telefonu, stejně jako přes Bluetooth.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in again</source>
       <translation>Přihlásit znovu</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="763" />
+      <location filename="../qml/pages/SettingsPage.qml" line="771" />
       <source>Log in</source>
       <translation>Přihlásit</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="774" />
+      <location filename="../qml/pages/SettingsPage.qml" line="782" />
       <source>Check the login</source>
       <translation>Zkontrolovat přihlášení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="789" />
+      <location filename="../qml/pages/SettingsPage.qml" line="797" />
       <source>Logged in with the developer app %1.</source>
       <translation>Přihlášeno přes vývojářskou aplikaci %1.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="821" />
+      <location filename="../qml/pages/SettingsPage.qml" line="829" />
       <source>The Tesla login is kept: choosing it again needs no logging in.</source>
       <translation>Přihlášení k Tesla zůstává uloženo: po opětovném výběru není třeba se znovu přihlašovat.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="827" />
+      <location filename="../qml/pages/SettingsPage.qml" line="835" />
       <source>Forget the Tesla login</source>
       <translation>Zapomenout přihlášení k Tesla</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="832" />
+      <location filename="../qml/pages/SettingsPage.qml" line="840" />
       <source>Status notification</source>
       <translation>Stavové oznámení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="836" />
+      <location filename="../qml/pages/SettingsPage.qml" line="844" />
       <source>Show status notification</source>
       <translation>Zobrazit stavové oznámení</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="837" />
+      <location filename="../qml/pages/SettingsPage.qml" line="845" />
       <source>A silent notification in the Events view with the connection, battery and charging state, plus quick actions. Available while ElectricEel is running.</source>
       <translation>Tiché oznámení v zobrazení Události se stavem připojení, baterie a nabíjení a s rychlými akcemi. Dostupné, dokud ElectricEel běží.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="847" />
+      <location filename="../qml/pages/SettingsPage.qml" line="855" />
       <source>Quick action %1</source>
       <translation>Rychlá akce %1</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="852" />
+      <location filename="../qml/pages/SettingsPage.qml" line="860" />
       <source>None</source>
       <translation>Žádná</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="861" />
+      <location filename="../qml/pages/SettingsPage.qml" line="869" />
       <source>Automagic</source>
       <translation>Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="870" />
+      <location filename="../qml/pages/SettingsPage.qml" line="878" />
       <source>Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.</source>
       <translation>Exportujte postupy hotspotu do Dokumentů a poté je importujte do Automagic. Automagic zapíná hotspot při presence_inside a vypíná jej při presence_away_confirmed. ElectricEel vyšle druhou událost 3 minuty po presence_far, pokud dříve nepřijde presence_inside; opakované události presence_far časovač nespouštějí znovu. ElectricEel musí zůstat spuštěný.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="875" />
+      <location filename="../qml/pages/SettingsPage.qml" line="883" />
       <source>Export Automagic flows</source>
       <translation>Exportovat postupy Automagic</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="878" />
+      <location filename="../qml/pages/SettingsPage.qml" line="886" />
       <source>Exporting Automagic flows...</source>
       <translation>Exportování postupů Automagic...</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="890" />
+      <location filename="../qml/pages/SettingsPage.qml" line="898" />
       <source>If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.</source>
       <translation>Pokud jste ve starší verzi použili Přidat postupy Automagic, před importem této předvolby vypněte staré postupy hotspotu. Automagic umožňuje při importu vyřešit konflikty shodných ID. Součástí jsou další spouštěče pro vlastní postupy, například pro spuštění aplikace.</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="895" />
+      <location filename="../qml/pages/SettingsPage.qml" line="903" />
       <source>Save</source>
       <translation>Uložit</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="909" />
+      <location filename="../qml/pages/SettingsPage.qml" line="917" />
       <source>Pairing &amp; Keys</source>
       <translation>Párování a klíče</translation>
     </message>
     <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="913" />
+      <location filename="../qml/pages/SettingsPage.qml" line="921" />
       <source>About</source>
       <translation>O aplikaci</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/SettingsPage.qml" line="922" />
-      <source>App: ElectricEel %1   |   core: %2</source>
-      <translation>Aplikace: ElectricEel %1   |   jádro: %2</translation>
     </message>
   </context>
   <context>
@@ -2149,14 +2157,6 @@
       <location filename="../qml/js/VehicleState.js" line="51" />
       <source>Cybertruck</source>
       <translation>Cybertruck</translation>
-    </message>
-  </context>
-  <context>
-    <name>VersionWarning</name>
-    <message>
-      <location filename="../qml/pages/VersionWarning.qml" line="16" />
-      <source>Version mismatch: core %1 vs app %2 - reinstall the app.</source>
-      <translation>Nesoulad verzí: jádro %1 vs aplikace %2 – přeinstaluj aplikaci.</translation>
     </message>
   </context>
 </TS>

@@ -239,6 +239,14 @@ pub(crate) enum ControlRequest {
     },
     /// Deletes the Fleet API's refresh token and settings.
     ForgetFleet,
+    /// "What's new": the versions not seen yet (`unseen`), or all of them.
+    /// Answered by `Changelog`.
+    Changelog {
+        request_id: String,
+        unseen: bool,
+    },
+    /// "What's new" was shown: it is not due again until the next version.
+    ChangelogSeen,
     /// Names a key of the car (an empty name forgets it).
     SetKeyName {
         public_key: String,
@@ -919,6 +927,18 @@ async fn run(
                     fleet_connected(&sink, &core, request_id, "Tesla login check", done);
                 }));
             }
+            Wake::Request(Some(ControlRequest::Changelog { request_id, unseen })) => {
+                sink.send(&Notification::Changelog {
+                    request_id,
+                    releases: core.changelog(unseen),
+                });
+            }
+            Wake::Request(Some(ControlRequest::ChangelogSeen)) => {
+                if let Err(error) = core.mark_changelog_seen() {
+                    crate::keylog::log("core", &format!("changelog not marked seen: {error}"));
+                }
+                sink.config_changed(core);
+            }
             Wake::Request(Some(ControlRequest::ForgetFleet)) => {
                 match core.forget_fleet().await {
                     Ok(()) => crate::keylog::log("core", "Tesla login forgotten"),
@@ -1128,6 +1148,7 @@ fn config_loaded(core: &Core) -> Notification {
             view
         },
         key_names: core.key_names(),
+        changelog_pending: core.changelog_pending(),
     }
 }
 
@@ -1346,7 +1367,7 @@ mod tests {
         }
     }
 
-    use crate::core::testing::fake_core;
+    use crate::core::testing::{fake_core, fake_core_with};
 
     use crate::core::testing::eventually;
 
@@ -1430,6 +1451,48 @@ mod tests {
         assert!(
             serde_json::from_str::<Request>(r#"{"op":"skip_update","version":"next"}"#).is_err()
         );
+    }
+
+    /// After an update, "What's new" is due: the versions not seen are
+    /// sent, and once shown it is not due again; all versions stay
+    /// readable from Settings.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn whats_new_is_due_once_per_version() {
+        let dir = tempfile::tempdir().unwrap();
+        // A configuration from before "What's new": an update.
+        let core = fake_core_with(
+            dir.path(),
+            &crate::config::Config {
+                seen_version: String::new(),
+                ..crate::config::Config::default()
+            },
+        );
+        let runtime = Runtime::launch(core, false);
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        assert!(runtime.submit(r#"{"op":"get_config"}"#));
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["changelog_pending"], true);
+        assert!(runtime.submit(r#"{"op":"changelog","request_id":"c1","unseen":true}"#));
+        let unseen = receive(&receiver, "changelog", Duration::from_secs(2));
+        assert_eq!(unseen["request_id"], "c1");
+        let releases = unseen["releases"].as_array().unwrap();
+        assert_eq!(releases.len(), 1);
+        assert_eq!(releases[0]["version"], env!("CARGO_PKG_VERSION"));
+        assert!(runtime.submit(r#"{"op":"changelog_seen"}"#));
+        let config = receive(&receiver, "config_loaded", Duration::from_secs(2));
+        assert_eq!(config["changelog_pending"], false);
+        assert!(runtime.submit(r#"{"op":"changelog","request_id":"c2","unseen":true}"#));
+        let unseen = receive(&receiver, "changelog", Duration::from_secs(2));
+        assert_eq!(unseen["releases"].as_array().unwrap().len(), 0);
+        assert!(runtime.submit(r#"{"op":"changelog","request_id":"c3","unseen":false}"#));
+        let all = receive(&receiver, "changelog", Duration::from_secs(2));
+        assert!(all["releases"].as_array().unwrap().len() > 1);
+        // A new install has nothing to show.
+        let fresh = tempfile::tempdir().unwrap();
+        let core = fake_core_with(fresh.path(), &crate::config::Config::default());
+        assert!(!core.changelog_pending());
     }
 
     /// What Settings submits to connect Home Assistant: answered with the

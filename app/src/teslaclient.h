@@ -15,9 +15,6 @@ class TeslaClient : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
-    // core_version() from the statically linked core; equal to APP_VERSION
-    // for a matched build, so the UI's "version mismatch" warning stays quiet.
-    Q_PROPERTY(QString helperVersion READ helperVersion CONSTANT)
     // The persisted configuration, owned here so pages bind to one copy
     // instead of each caching broadcast replies. Change signals fire only
     // when a value actually changes; configLoaded still reports every reply.
@@ -56,6 +53,8 @@ class TeslaClient : public QObject
     // The names the user gave the car's keys, by public key (lowercase hex
     // point): the car keeps none.
     Q_PROPERTY(QVariantMap keyNames READ keyNames NOTIFY keyNamesChanged)
+    // This version's "What's new" has not been shown yet.
+    Q_PROPERTY(bool changelogPending READ changelogPending NOTIFY changelogPendingChanged)
     Q_PROPERTY(QString phoneKeyStatus READ phoneKeyStatus NOTIFY phoneKeyStatusChanged)
     Q_PROPERTY(bool phoneKeyActive READ phoneKeyActive NOTIFY phoneKeyActiveChanged)
     Q_PROPERTY(QString phoneKeyLink READ phoneKeyLink NOTIFY phoneKeyLinkChanged)
@@ -66,7 +65,6 @@ public:
     ~TeslaClient() override;
 
     QString appVersion() const;
-    QString helperVersion() const { return m_helperVersion; }
     QString vin() const { return m_vin; }
     QString model() const { return m_model; }
     bool hasKey() const { return m_hasKey; }
@@ -87,6 +85,7 @@ public:
     QString fleetClientId() const { return m_fleetClientId; }
     QString fleetRegion() const { return m_fleetRegion; }
     QVariantMap keyNames() const { return m_keyNames; }
+    bool changelogPending() const { return m_changelogPending; }
     QString phoneKeyStatus() const;
     bool phoneKeyActive() const { return m_phoneKeyActive; }
     QString phoneKeyLink() const { return m_phoneKeyLink; }
@@ -140,6 +139,11 @@ public slots:
     // Names a key (hex, PEM or a .pem file, as add-key takes it); an empty
     // name forgets it. keyNamesChanged follows.
     void setKeyName(const QString &publicKey, const QString &name);
+    // "What's new": the versions not seen yet (unseen), or all of them;
+    // answered by changelogReceived.
+    void requestChangelog(const QString &requestId, bool unseen);
+    // "What's new" was shown: changelogPending turns false.
+    void markChangelogSeen();
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -179,6 +183,10 @@ signals:
     void fleetConnected(const QString &requestId, bool ok, const QString &errorMessage);
     void remoteChanged();
     void keyNamesChanged();
+    void changelogPendingChanged();
+    // Each release: {version, date ("2026-12-27"), changes: [text]}, newest
+    // first.
+    void changelogReceived(const QString &requestId, const QVariantList &releases);
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();
@@ -207,7 +215,6 @@ private:
     void setConfigError(const QString &error);
     static void notification(void *context, const char *json);
     Runtime *m_runtime;
-    QString m_helperVersion;
     QString m_vin;
     QString m_model;
     bool m_hasKey = false;
@@ -228,6 +235,7 @@ private:
     QString m_fleetClientId;
     QString m_fleetRegion;
     QVariantMap m_keyNames;
+    bool m_changelogPending = false;
     // Detects system suspend between application-state changes: the
     // monotonic clock stops during suspend while wall time keeps running.
     QElapsedTimer m_monotonic;

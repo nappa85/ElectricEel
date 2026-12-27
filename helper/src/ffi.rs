@@ -2,10 +2,13 @@
 //! `electriceelcore.h` is generated from this module by `build.rs` (cbindgen).
 //!
 //! The Rust application entrypoint (`app.rs`) owns the runtime; Qt only queues
-//! JSON actions with `runtime_submit`, receives pushed notifications through
-//! `runtime_observe`, and reads the build version with `core_version`.
+//! JSON actions with `runtime_submit` and receives pushed notifications through
+//! `runtime_observe`. The app has one version: the core is linked into it,
+//! built from the same checkout (`make-app-bundle.sh` checks the versions).
 
+#[cfg(feature = "runtime")]
 use std::ffi::CStr;
+#[cfg(feature = "runtime")]
 use std::os::raw::c_char;
 
 /// Queue one typed JSON UI action without blocking on vehicle work.
@@ -46,29 +49,9 @@ pub unsafe extern "C" fn runtime_observe(
     }
 }
 
-/// The build version of the core, stamped from `CARGO_PKG_VERSION` (same git
-/// tag as `APP_VERSION` in harbour-electric-eel.pro). Static storage - do not
-/// free.
-#[no_mangle]
-pub extern "C" fn core_version() -> *const c_char {
-    const VERSION: &CStr =
-        match CStr::from_bytes_with_nul(concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes()) {
-            Ok(version) => version,
-            Err(_) => panic!("CARGO_PKG_VERSION contains a NUL byte"),
-        };
-    VERSION.as_ptr()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_version_is_c_string() {
-        // SAFETY: static, never freed.
-        let v = unsafe { CStr::from_ptr(core_version()) }.to_str().unwrap();
-        assert_eq!(v, env!("CARGO_PKG_VERSION"));
-    }
 
     #[cfg(feature = "runtime")]
     #[test]

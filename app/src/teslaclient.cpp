@@ -16,7 +16,7 @@ extern "C" {
 }
 
 TeslaClient::TeslaClient(Runtime *runtime, QObject *parent)
-    : QObject(parent), m_runtime(runtime), m_helperVersion(QString::fromUtf8(core_version()))
+    : QObject(parent), m_runtime(runtime)
 {
     m_monotonic.start();
     m_wallMinusMonotonic = QDateTime::currentMSecsSinceEpoch();
@@ -116,6 +116,8 @@ void TeslaClient::deliverNotification(const QByteArray &json)
                                     event.value("readings").toInt(), error);
     } else if (type == "fleet_login_started") {
         emit fleetLoginStarted(id, ok, event.value("url").toString(), error);
+    } else if (type == "changelog") {
+        emit changelogReceived(id, event.value("releases").toArray().toVariantList());
     } else if (type == "fleet_connected") {
         emit fleetConnected(id, ok, error);
     } else if (type == "app_key_fetched") {
@@ -188,6 +190,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     const QString fleetClientId = event.value("fleet_client_id").toString();
     const QString fleetRegion = event.value("fleet_region").toString();
     const QVariantMap keyNames = event.value("key_names").toObject().toVariantMap();
+    const bool changelogPending = event.value("changelog_pending").toBool();
     const bool vinChanged = m_vin != vin;
     const bool modelChanged = m_model != model;
     const bool hasKeyChanged = m_hasKey != hasKey;
@@ -205,6 +208,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
         || m_homeAssistantReadings != homeAssistantReadings || m_fleetClientId != fleetClientId
         || m_fleetRegion != fleetRegion;
     const bool keyNamesChanged = m_keyNames != keyNames;
+    const bool changelogPendingChanged = m_changelogPending != changelogPending;
     m_vin = vin;
     m_model = model;
     m_hasKey = hasKey;
@@ -225,6 +229,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     m_fleetClientId = fleetClientId;
     m_fleetRegion = fleetRegion;
     m_keyNames = keyNames;
+    m_changelogPending = changelogPending;
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -236,6 +241,7 @@ void TeslaClient::applyConfig(const QJsonObject &event)
     if (updateCheckChanged) emit this->updateCheckChanged();
     if (remoteChanged) emit this->remoteChanged();
     if (keyNamesChanged) emit this->keyNamesChanged();
+    if (changelogPendingChanged) emit this->changelogPendingChanged();
     if (errorChanged) emit configErrorChanged();
     if (readyChanged) emit configReadyChanged();
 }
@@ -334,6 +340,13 @@ void TeslaClient::checkFleet(const QString &requestId)
 void TeslaClient::forgetFleet() { submit({{"op", "forget_fleet"}}); }
 
 void TeslaClient::forgetHomeAssistant() { submit({{"op", "forget_home_assistant"}}); }
+
+void TeslaClient::requestChangelog(const QString &requestId, bool unseen)
+{
+    submit({{"op", "changelog"}, {"request_id", requestId}, {"unseen", unseen}});
+}
+
+void TeslaClient::markChangelogSeen() { submit({{"op", "changelog_seen"}}); }
 
 void TeslaClient::setKeyName(const QString &publicKey, const QString &name)
 {

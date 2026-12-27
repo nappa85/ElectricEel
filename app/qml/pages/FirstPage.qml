@@ -338,8 +338,6 @@ Page {
                 title: "ElectricEel"
             }
 
-            VersionWarning { client: teslaClient }
-
             ConfigErrorBanner {
                 client: teslaClient
             }

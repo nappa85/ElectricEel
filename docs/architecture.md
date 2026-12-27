@@ -74,7 +74,7 @@ alone).
   (`bluetooth-off`) that the UI shows persistently.
 - **Control core** (`helper/src`, Rust staticlib `libelectriceelcore.a`,
   C ABI via cbindgen `electriceelcore.h`: `runtime_submit`,
-  `runtime_observe`, `core_version` and `electric_eel_app_main` only):
+  `runtime_observe` and `electric_eel_app_main` only):
   config and public key (`config.json`, `public_key.pem` under the app data
   dir; `config.json` also keeps the car's Bluetooth address, learned on the
   first connection and cleared with the VIN), the private key (Sailfish Secrets, held in memory; see
@@ -647,6 +647,29 @@ phone's IP address.
   the core reported, since any session process can call them. The release page
   is built from the version, not taken from GitHub's answer.
 
+## What's new
+
+`helper/src/changelog.rs`, `ChangelogPage.qml`. The changes shown are the
+RPM spec's `%changelog`, built into the core (`include_str!`), so the
+changelog is written once, in English, and the release job's check that its
+newest entry is the tagged version also covers what the app shows. The
+packager's name and address are not kept.
+
+- **Once per version.** The config's `seen_version` is the version whose
+  changes were shown. A new install starts at its own version, so it shows
+  nothing; a config from before this setting reads as `""`, an update, which
+  shows the running version's changes. When it differs from the running
+  version, `config_loaded` says `changelog_pending`, and the window
+  (`ChangelogLauncher.qml`) asks for the versions after it (`changelog`,
+  `unseen`), then shows them the first time it is in the foreground (the
+  phone key may start the app in the background), and marks them seen
+  (`changelog_seen`). It shows them at most once per run: `changelog_pending`
+  turns false only with the next `config_loaded`.
+- **Any time** from Settings → About, under the version: all versions.
+- **One version.** The core is linked into the app and built from the same
+  checkout, so Settings shows a single version; `make-app-bundle.sh` refuses
+  a build whose `.pro` and `Cargo.toml` versions differ.
+
 ## Source layout
 
 ```
@@ -656,6 +679,7 @@ helper/src/ble.rs                 a session: the radio and the protocol library
 helper/src/bluez/                 org.bluez D-Bus transport (tests: a fake BlueZ)
 helper/src/unlock.rs              asks for a locked key after the phone unlock
 helper/src/update.rs              the once-a-day update check (GitHub releases)
+helper/src/changelog.rs           "What's new", from the RPM spec's %changelog
 helper/src/vault.rs               private key storage (Sailfish Secrets / tests)
 app/src/keyvault.c                Sailfish Secrets C API client for vault.rs
 helper/src/cover_action.rs        cover quick-action allow-list

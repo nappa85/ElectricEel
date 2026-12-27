@@ -7,6 +7,7 @@ QtObject {
     property real itemSizeMedium: 80
     property real itemSizeLarge: 110
     property real fontSizeExtraSmall: 20
+    property real fontSizeSmall: 24
     property color secondaryColor: "gray"
     property color primaryColor: "white"
     property color highlightColor: "cyan"

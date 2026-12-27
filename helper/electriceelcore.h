@@ -22,13 +22,6 @@ bool runtime_submit(struct Runtime *runtime, const char *request);
 void runtime_observe(struct Runtime *runtime, void (*callback)(void*, const char*), void *context);
 
 /**
- * The build version of the core, stamped from `CARGO_PKG_VERSION` (same git
- * tag as `APP_VERSION` in harbour-electric-eel.pro). Static storage - do not
- * free.
- */
-const char *core_version(void);
-
-/**
  * Run the application lifecycle from the executable's forwarding entrypoint.
  *
  * # Safety

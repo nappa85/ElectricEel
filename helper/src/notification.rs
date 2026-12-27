@@ -134,6 +134,13 @@ pub(crate) enum Notification {
         remote: RemoteView,
         /// See `Config::key_names`.
         key_names: std::collections::BTreeMap<String, String>,
+        /// This version's changes are not seen yet: "What's new" is due.
+        changelog_pending: bool,
+    },
+    /// The answer to `Changelog`: versions' changes, newest first.
+    Changelog {
+        request_id: String,
+        releases: Vec<crate::changelog::Release>,
     },
     DestinationPreviewed {
         request_id: String,

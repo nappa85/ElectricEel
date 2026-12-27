@@ -14,6 +14,8 @@ Page {
     // field updates are not mistaken for user edits.
     property bool loadingConfig: false
     property string homeAssistantRequest: ""
+    // "What's new" asked for from About.
+    property string changelogRequest: ""
     property string homeAssistantStatus: ""
     property bool homeAssistantOk: true
     // The Fleet API login or check under way, and what it said.
@@ -290,6 +292,12 @@ Page {
         onPhoneMaySleepChanged: page.loadKeepAwake()
         onUpdateCheckChanged: page.loadUpdateCheck()
         onRemoteChanged: page.loadRemote()
+        onChangelogReceived: {
+            if (requestId !== page.changelogRequest)
+                return
+            page.changelogRequest = ""
+            pageStack.push(Qt.resolvedUrl("ChangelogPage.qml"), { releases: releases })
+        }
         onHomeAssistantConnected: {
             if (requestId !== page.homeAssistantRequest)
                 return
@@ -919,8 +927,17 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: qsTr("App: ElectricEel %1   |   core: %2")
-                    .arg(teslaClient.appVersion).arg(teslaClient.helperVersion)
+                text: "ElectricEel " + teslaClient.appVersion
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("What's new")
+                enabled: page.changelogRequest.length === 0
+                onClicked: {
+                    page.changelogRequest = teslaClient.newRequestId("settings:changelog")
+                    teslaClient.requestChangelog(page.changelogRequest, false)
+                }
             }
 
             TextSwitch {
@@ -931,7 +948,6 @@ Page {
                 onCheckedChanged: page.applyUpdateCheck()
             }
 
-            VersionWarning { client: teslaClient }
         }
     }
 }

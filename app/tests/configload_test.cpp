@@ -14,7 +14,6 @@ bool runtime_submit(Runtime *, const char *json) {
     return acceptRequests;
 }
 void runtime_observe(Runtime *, void (*)(void *, const char *), void *) {}
-const char *core_version() { return "test"; }
 }
 
 int main(int argc, char **argv)
@@ -57,6 +56,12 @@ int main(int argc, char **argv)
     assert(submitted.value("op").toString() == "set_notification");
     assert(submitted.value("enabled").toBool());
     assert(submitted.value("actions").toArray() == QJsonArray({"lock", "honk"}));
+    client.requestChangelog("c1", true);
+    assert(submitted.value("op").toString() == "changelog");
+    assert(submitted.value("request_id").toString() == "c1");
+    assert(submitted.value("unseen").toBool());
+    client.markChangelogSeen();
+    assert(submitted.value("op").toString() == "changelog_seen");
 
     QString leftAction, rightAction;
     QObject::connect(&client, &TeslaClient::configLoaded,

@@ -1808,6 +1808,34 @@ impl Core {
         }
     }
 
+    /// "What's new": the versions not seen yet, or all of them.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn changelog(&self, unseen: bool) -> Vec<crate::changelog::Release> {
+        if unseen {
+            crate::changelog::unseen(&lock(&self.cfg).seen_version)
+        } else {
+            crate::changelog::releases()
+        }
+    }
+
+    #[cfg(feature = "runtime")]
+    pub(crate) fn changelog_pending(&self) -> bool {
+        !self.changelog(true).is_empty()
+    }
+
+    /// This version's changes were shown.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn mark_changelog_seen(&self) -> Result<(), String> {
+        self.update_config(
+            |cfg| {
+                env!("CARGO_PKG_VERSION").clone_into(&mut cfg.seen_version);
+                Ok(())
+            },
+            |error| error.to_string(),
+        )
+        .map(drop)
+    }
+
     #[cfg(feature = "runtime")]
     pub(crate) fn vehicle_name(&self) -> String {
         lock(&self.cfg).vehicle_name.clone()

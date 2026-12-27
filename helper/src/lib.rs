@@ -40,6 +40,8 @@ mod automagic;
 #[cfg(feature = "runtime")]
 mod bluez;
 #[cfg(feature = "runtime")]
+mod changelog;
+#[cfg(feature = "runtime")]
 mod cpukeepalive;
 #[cfg(feature = "runtime")]
 mod dbus;

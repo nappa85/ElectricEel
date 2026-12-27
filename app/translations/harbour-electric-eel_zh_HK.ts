@@ -1,6 +1,89 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="zh_HK">
   <context>
+    <name>AppKeyPage</name>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="48" />
+      <source>The key of %1 could not be read: %2</source>
+      <translation>讀唔到 %1 嘅鎖匙：%2</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="57" />
+      <source>Key added. The car lists it under Locks.</source>
+      <translation>鎖匙加咗。架車會喺「鎖」入面列出佢。</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="81" />
+      <source>Add App Key</source>
+      <translation>加入 App 鎖匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="89" />
+      <source>%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla's servers. Add it only if you set up that app yourself.</source>
+      <translation>%1 要求一條你架車嘅鎖匙。加咗之後，嗰個 app 就可以經 Tesla 嘅伺服器向架車發指令。只有係你自己設定嗰個 app 先好加。</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="93" />
+      <source>App</source>
+      <translation>App</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="97" />
+      <source>Key</source>
+      <translation>鎖匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="99" />
+      <source>Reading...</source>
+      <translation>讀緊...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="104" />
+      <source>Role</source>
+      <translation>角色</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="106" />
+      <source>Full control, including adding and removing keys.</source>
+      <translation>完全控制，包括加入同移除鎖匙。</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="107" />
+      <source>Drives and controls the car, but cannot manage keys.</source>
+      <translation>可以揸車同控制架車，但唔可以管理鎖匙。</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="110" />
+      <source>Owner</source>
+      <translation>車主</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="111" />
+      <source>Driver</source>
+      <translation>司機</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Add to the car</source>
+      <translation>加入架車</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Try again</source>
+      <translation>再試</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="137" />
+      <source>Adding the key...</source>
+      <translation>加緊鎖匙...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="147" />
+      <source>The phone adds the key over Bluetooth: the phone key must be connected to the car.</source>
+      <translation>電話會經藍牙加入鎖匙：電話鎖匙一定要連住架車。</translation>
+    </message>
+  </context>
+  <context>
     <name>ArgumentDialog</name>
     <message>
       <location filename="../qml/pages/ArgumentDialog.qml" line="122" />

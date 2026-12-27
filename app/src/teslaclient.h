@@ -90,6 +90,9 @@ public slots:
     void setUpdateCheck(bool enabled);
     // Only a release newer than this one notifies again.
     void skipUpdate(const QString &version);
+    // Downloads the public key `domain` publishes for its app (a
+    // tesla.com/_ak/<domain> link); answered by appKeyFetched.
+    void fetchAppKey(const QString &requestId, const QString &domain);
     void refreshConfig();
     void logPowerState(const QString &state);
     void exportAutomagicFlows();
@@ -119,6 +122,9 @@ signals:
     void updateCheckChanged();
     // A release newer than this build, not skipped; url is its release page.
     void updateAvailable(const QString &version, const QString &url);
+    // `key`: the hex of the public point, for add-key; empty on failure.
+    void appKeyFetched(const QString &requestId, bool ok, const QString &key,
+                       const QString &errorMessage);
     void phoneKeyStatusChanged();
     void phoneKeyActiveChanged();
     void phoneKeyLinkChanged();

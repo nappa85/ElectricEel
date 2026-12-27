@@ -2,6 +2,89 @@
 <!DOCTYPE TS>
 <TS version="2.1">
 <context>
+    <name>AppKeyPage</name>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="48"/>
+        <source>The key of %1 could not be read: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="57"/>
+        <source>Key added. The car lists it under Locks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="81"/>
+        <source>Add App Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="89"/>
+        <source>%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla&apos;s servers. Add it only if you set up that app yourself.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="93"/>
+        <source>App</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="97"/>
+        <source>Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="99"/>
+        <source>Reading...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="104"/>
+        <source>Role</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="106"/>
+        <source>Full control, including adding and removing keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="107"/>
+        <source>Drives and controls the car, but cannot manage keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="110"/>
+        <source>Owner</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="111"/>
+        <source>Driver</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="117"/>
+        <source>Add to the car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="117"/>
+        <source>Try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="137"/>
+        <source>Adding the key...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AppKeyPage.qml" line="147"/>
+        <source>The phone adds the key over Bluetooth: the phone key must be connected to the car.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ArgumentDialog</name>
     <message>
         <location filename="../qml/pages/ArgumentDialog.qml" line="122"/>

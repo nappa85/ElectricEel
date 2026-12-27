@@ -1,6 +1,89 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="bg">
   <context>
+    <name>AppKeyPage</name>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="48" />
+      <source>The key of %1 could not be read: %2</source>
+      <translation>Ключът на %1 не може да бъде прочетен: %2</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="57" />
+      <source>Key added. The car lists it under Locks.</source>
+      <translation>Ключът е добавен. Колата го показва в „Ключалки“.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="81" />
+      <source>Add App Key</source>
+      <translation>Добавяне на ключ на приложение</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="89" />
+      <source>%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla's servers. Add it only if you set up that app yourself.</source>
+      <translation>%1 иска ключ за колата ти. След добавянето това приложение може да изпраща команди към колата чрез сървърите на Tesla. Добави го само ако сам си настроил това приложение.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="93" />
+      <source>App</source>
+      <translation>Приложение</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="97" />
+      <source>Key</source>
+      <translation>Ключ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="99" />
+      <source>Reading...</source>
+      <translation>Четене...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="104" />
+      <source>Role</source>
+      <translation>Роля</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="106" />
+      <source>Full control, including adding and removing keys.</source>
+      <translation>Пълен контрол, включително добавяне и премахване на ключове.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="107" />
+      <source>Drives and controls the car, but cannot manage keys.</source>
+      <translation>Кара и управлява колата, но не може да управлява ключовете.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="110" />
+      <source>Owner</source>
+      <translation>Собственик</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="111" />
+      <source>Driver</source>
+      <translation>Шофьор</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Add to the car</source>
+      <translation>Добави в колата</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Try again</source>
+      <translation>Опитай отново</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="137" />
+      <source>Adding the key...</source>
+      <translation>Добавяне на ключа...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="147" />
+      <source>The phone adds the key over Bluetooth: the phone key must be connected to the car.</source>
+      <translation>Телефонът добавя ключа през Bluetooth: телефонният ключ трябва да е свързан с колата.</translation>
+    </message>
+  </context>
+  <context>
     <name>ArgumentDialog</name>
     <message>
       <location filename="../qml/pages/ArgumentDialog.qml" line="122" />

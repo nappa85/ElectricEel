@@ -1,6 +1,89 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="tr">
   <context>
+    <name>AppKeyPage</name>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="48" />
+      <source>The key of %1 could not be read: %2</source>
+      <translation>%1 anahtarı okunamadı: %2</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="57" />
+      <source>Key added. The car lists it under Locks.</source>
+      <translation>Anahtar eklendi. Araç onu Kilitler altında listeler.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="81" />
+      <source>Add App Key</source>
+      <translation>Uygulama Anahtarı Ekle</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="89" />
+      <source>%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla's servers. Add it only if you set up that app yourself.</source>
+      <translation>%1, aracınız için bir anahtar istiyor. Eklendikten sonra bu uygulama Tesla'nın sunucuları üzerinden araca komut gönderebilir. Yalnızca bu uygulamayı kendiniz kurduysanız ekleyin.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="93" />
+      <source>App</source>
+      <translation>Uygulama</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="97" />
+      <source>Key</source>
+      <translation>Anahtar</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="99" />
+      <source>Reading...</source>
+      <translation>Okunuyor...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="104" />
+      <source>Role</source>
+      <translation>Rol</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="106" />
+      <source>Full control, including adding and removing keys.</source>
+      <translation>Anahtar ekleme ve kaldırma dahil tam denetim.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="107" />
+      <source>Drives and controls the car, but cannot manage keys.</source>
+      <translation>Aracı sürer ve kontrol eder ancak anahtarları yönetemez.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="110" />
+      <source>Owner</source>
+      <translation>Sahip</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="111" />
+      <source>Driver</source>
+      <translation>Sürücü</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Add to the car</source>
+      <translation>Araca ekle</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Try again</source>
+      <translation>Yeniden dene</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="137" />
+      <source>Adding the key...</source>
+      <translation>Anahtar ekleniyor...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="147" />
+      <source>The phone adds the key over Bluetooth: the phone key must be connected to the car.</source>
+      <translation>Telefon anahtarı Bluetooth üzerinden ekler: telefon anahtarı araca bağlı olmalıdır.</translation>
+    </message>
+  </context>
+  <context>
     <name>ArgumentDialog</name>
     <message>
       <location filename="../qml/pages/ArgumentDialog.qml" line="122" />

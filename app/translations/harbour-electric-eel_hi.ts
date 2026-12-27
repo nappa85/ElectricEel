@@ -1,6 +1,89 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="hi">
   <context>
+    <name>AppKeyPage</name>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="48" />
+      <source>The key of %1 could not be read: %2</source>
+      <translation>%1 की चाबी पढ़ी नहीं जा सकी: %2</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="57" />
+      <source>Key added. The car lists it under Locks.</source>
+      <translation>चाबी जोड़ी गई। कार इसे Locks में दिखाती है।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="81" />
+      <source>Add App Key</source>
+      <translation>ऐप की चाबी जोड़ें</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="89" />
+      <source>%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla's servers. Add it only if you set up that app yourself.</source>
+      <translation>%1 आपकी कार के लिए एक चाबी मांग रहा है। जोड़ने के बाद, वह ऐप Tesla के सर्वर के ज़रिए कार को कमांड भेज सकेगा। इसे तभी जोड़ें जब आपने वह ऐप खुद सेट किया हो।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="93" />
+      <source>App</source>
+      <translation>ऐप</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="97" />
+      <source>Key</source>
+      <translation>चाबी</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="99" />
+      <source>Reading...</source>
+      <translation>पढ़ा जा रहा है...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="104" />
+      <source>Role</source>
+      <translation>भूमिका</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="106" />
+      <source>Full control, including adding and removing keys.</source>
+      <translation>पूरा नियंत्रण, चाबियाँ जोड़ना और हटाना भी शामिल।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="107" />
+      <source>Drives and controls the car, but cannot manage keys.</source>
+      <translation>कार चलाता और नियंत्रित करता है, लेकिन चाबियाँ प्रबंधित नहीं कर सकता।</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="110" />
+      <source>Owner</source>
+      <translation>मालिक</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="111" />
+      <source>Driver</source>
+      <translation>ड्राइवर</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Add to the car</source>
+      <translation>कार में जोड़ें</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="117" />
+      <source>Try again</source>
+      <translation>फिर से कोशिश करें</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="137" />
+      <source>Adding the key...</source>
+      <translation>चाबी जोड़ी जा रही है...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/AppKeyPage.qml" line="147" />
+      <source>The phone adds the key over Bluetooth: the phone key must be connected to the car.</source>
+      <translation>फ़ोन Bluetooth से चाबी जोड़ता है: फ़ोन चाबी का कार से जुड़ा होना ज़रूरी है।</translation>
+    </message>
+  </context>
+  <context>
     <name>ArgumentDialog</name>
     <message>
       <location filename="../qml/pages/ArgumentDialog.qml" line="122" />

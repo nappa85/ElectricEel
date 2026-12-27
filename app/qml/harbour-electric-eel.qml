@@ -5,6 +5,7 @@ import Nemo.DBus 2.0
 import Nemo.KeepAlive 1.2
 import "cover" as CoverDir
 import "pages"
+import "js/Links.js" as Links
 
 ApplicationWindow
 {
@@ -30,6 +31,7 @@ ApplicationWindow
         // The single startup configuration read. TeslaClient publishes the
         // result as properties; pages bind to them instead of re-reading.
         teslaClientInstance.refreshConfig()
+        earlyLinks.start()
     }
 
     PhoneKeyEvents { client: teslaClientInstance }
@@ -75,6 +77,46 @@ ApplicationWindow
             teslaClient: teslaClientInstance,
             initialText: text
         })
+    }
+
+    // Links the system hands the app (src/linkreceiver.h): app keys, map
+    // links; other tesla.com pages go back to the browser.
+    function openLink(link) {
+        var route = Links.route(link)
+        if (route === "browser") {
+            // Through the system again: the sandbox does not let the app
+            // call the browser itself (its D-Bus interface is for Jolla's
+            // apps), so the chooser shows once more.
+            Qt.openUrlExternally(link)
+            return
+        }
+        appWindow.activate()
+        if (route === "appKey")
+            pageStack.push(Qt.resolvedUrl("pages/AppKeyPage.qml"), {
+                teslaClient: teslaClientInstance,
+                domain: Links.appKeyDomain(link)
+            })
+        else
+            appWindow.openNavigation(link)
+    }
+
+    function openLinks() {
+        var links = electricEelLinks.takeLinks()
+        for (var i = 0; i < links.length; i++)
+            appWindow.openLink(links[i])
+    }
+
+    Connections {
+        target: electricEelLinks
+        onLinksReceived: appWindow.openLinks()
+    }
+
+    // Links that came before the window was up (D-Bus started the app for
+    // one): taken once it is, after the first page.
+    Timer {
+        id: earlyLinks
+        interval: 0
+        onTriggered: appWindow.openLinks()
     }
 
     // Well-formed shares (Maps/Notes/... sending text/plain with name+data).

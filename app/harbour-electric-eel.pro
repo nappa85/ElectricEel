@@ -2,6 +2,8 @@ TARGET = harbour-electric-eel
 
 CONFIG += sailfishapp
 CONFIG += c++11
+# Links handed to the app by the system (src/linkreceiver.h).
+QT += dbus
 
 # Single source of the app version, surfaced on the Settings page and
 # compared against the core's GetVersion. The release workflow stamps
@@ -24,10 +26,12 @@ PKGCONFIG += sailfishsecretscrypto
 SOURCES += \
     src/harbour-electric-eel.cpp \
     src/keyvault.c \
+    src/linkreceiver.cpp \
     src/teslaclient.cpp
 
 HEADERS += \
     src/commandarguments.h \
+    src/linkreceiver.h \
     src/teslaclient.h
 
 DISTFILES += \

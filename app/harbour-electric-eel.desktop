@@ -1,4 +1,13 @@
 [Desktop Entry]
+# Links the app opens (src/linkreceiver.h): tesla.com/_ak/<domain> app keys,
+# and map links for the car's navigation. Whole hosts only (Sailfish cannot
+# match a path), so only hosts that serve maps or Tesla: not www.google.com,
+# whose every link would then offer ElectricEel. Lipstick calls openUrl over
+# D-Bus; ExecDBus (below) lets Sailjail start the app for it.
+MimeType=x-url-handler/tesla.com;x-url-handler/www.tesla.com;x-url-handler/maps.google.com;x-url-handler/maps.app.goo.gl;x-url-handler/maps.apple.com;x-url-handler/www.openstreetmap.org;x-url-handler/openstreetmap.org;x-url-handler/osm.org;x-url-handler/waze.com;x-url-handler/www.waze.com;x-scheme-handler/geo;
+X-Maemo-Service=org.electriceel.harbour-electric-eel
+X-Maemo-Object-Path=/org/electriceel/Link
+X-Maemo-Method=org.electriceel.Link1.openUrl
 Type=Application
 X-Nemo-Application-Type=silica-qt5
 Icon=harbour-electric-eel
@@ -15,7 +24,12 @@ Comment[en]=Control your Tesla over Bluetooth
 X-Share-Methods=destination
 
 [X-Sailjail]
-# Internet: the update check (Settings → "Check for updates").
+# Started by D-Bus for a link: no arguments (the Harbour validator allows
+# the bare name only), or Sailfish Secrets would take
+# the app for another one (it identifies apps by their command line).
+ExecDBus=harbour-electric-eel
+# Internet: the update check (Settings → "Check for updates") and the keys
+# apps publish (tesla.com/_ak links, AppKeyPage.qml).
 Permissions=Bluetooth;Documents;Internet;Secrets
 OrganizationName=org.electriceel
 ApplicationName=harbour-electric-eel

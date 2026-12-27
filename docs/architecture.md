@@ -442,6 +442,47 @@ Undo by deleting the drop-in and restarting Bluetooth. ElectricEel must be
 reopened after either change: the watcher probes for `ConnectDevice` when
 it starts (and notices it disappearing at the next failed call).
 
+## Links
+
+ElectricEel opens two kinds of links: `https://tesla.com/_ak/<domain>`, with
+which an app such as Home Assistant's Tesla Fleet asks for a key to the car
+(Tesla's own app handles the same link from a QR code), and map links, which
+go to the navigation page and on to the car. Its `.desktop` entry declares
+them, and other apps' links offer ElectricEel next to the browser. How the
+system hands them over was found by testing on the phone (Sailfish 5.2), as
+the documentation does not say:
+
+- **Hosts, not paths.** `MimeType=x-url-handler/<host>` claims every link
+  of that host (`libcontentaction`'s `actionsForUrl`), so only hosts that
+  serve maps or Tesla are listed: not `www.google.com`, which would offer
+  ElectricEel for every Google link. `x-scheme-handler/geo` adds `geo:`
+  URIs. Other `tesla.com` pages are handed back with `Qt.openUrlExternally`,
+  so the chooser shows once more: the sandbox does not let a Harbour app
+  call the browser's D-Bus interface (Sailjail's permissions keep it for
+  Jolla's apps), and the call is dropped without an error.
+- **A D-Bus call, with Sailjail's activation.** Lipstick calls
+  `org.electriceel.Link1.openUrl(as)` on `/org/electriceel/Link`
+  (`X-Maemo-Service/Object-Path/Method`). When ElectricEel is not running,
+  Sailjail starts it for the call (`ExecDBus=harbour-electric-eel` in
+  `[X-Sailjail]`, the bare name the Harbour validator allows; Sailjail
+  generates the D-Bus service file at run time), and the call waits until
+  the app owns its name. The receiver (`src/linkreceiver.h`) is registered
+  from C++ before QML loads, as QML's adaptors claim the name: a call
+  arriving first would find no object.
+- **Not `Exec=… %u`.** That starts the app with the link as an argument, and
+  Sailfish Secrets identifies apps by their command line: the key storage
+  then refused the app as another one, and the phone key did not start.
+  With the app running, `invoker --single-instance` only raises its window,
+  and the link is lost.
+- **A reboot** (or a lipstick restart) makes lipstick see a changed entry.
+
+The key an app publishes is at
+`https://<domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
+(`appkey.rs`: a host name only, https, at most 8 KiB, a P-256 public key).
+`AppKeyPage.qml` shows the domain and the key's fingerprint, and adds it as
+a `cloud_key`, owner or driver, with `add-key` signed by this phone's owner
+key over Bluetooth: the phone key must be connected to the car.
+
 ## Update check
 
 `helper/src/update.rs`. Settings → **Check for updates**, on by default. Once a

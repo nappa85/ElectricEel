@@ -34,6 +34,8 @@ mod update;
 mod vault;
 
 #[cfg(feature = "runtime")]
+mod appkey;
+#[cfg(feature = "runtime")]
 mod automagic;
 #[cfg(feature = "runtime")]
 mod bluez;
@@ -41,6 +43,8 @@ mod bluez;
 mod cpukeepalive;
 #[cfg(feature = "runtime")]
 mod dbus;
+#[cfg(feature = "runtime")]
+mod http;
 #[cfg(feature = "runtime")]
 mod notification;
 #[cfg(feature = "runtime")]

@@ -201,6 +201,12 @@ pub(crate) enum ControlRequest {
     SetUpdateCheck {
         enabled: bool,
     },
+    /// A `tesla.com/_ak/<domain>` link: fetch that app's public key, to
+    /// add to the car (AppKeyPage.qml). Answered by `AppKeyFetched`.
+    FetchAppKey {
+        request_id: String,
+        domain: String,
+    },
     /// The update notification's "Skip this version": only a newer release
     /// notifies again.
     SkipUpdate {
@@ -661,10 +667,13 @@ async fn run(
     core: &Core,
     mut receiver: mpsc::Receiver<ControlRequest>,
     mut completions: mpsc::UnboundedReceiver<Completion>,
-    sink: &Notifications,
+    sink: &Arc<Notifications>,
     shutdown: &CancellationToken,
     lifecycle: &Lifecycle,
 ) {
+    // Shared with the tasks it starts (app key downloads).
+    let shared = sink;
+    let sink: &Notifications = sink;
     let mut phone = PhoneState::default();
     let mut refresh_at = None;
     let mut suspended = false;
@@ -775,6 +784,26 @@ async fn run(
                     (true, on) => on,
                 };
                 save_update_check(core, check, sink);
+            }
+            Wake::Request(Some(ControlRequest::FetchAppKey { request_id, domain })) => {
+                // A download: its own task, so the control loop goes on.
+                let sink = Arc::clone(shared);
+                drop(rt::spawn(async move {
+                    let fetched = crate::appkey::fetch_for(&domain).await;
+                    if let Err(error) = &fetched {
+                        crate::keylog::log("core", &format!("app key not fetched: {error}"));
+                    }
+                    let (ok, key, error) = match fetched {
+                        Ok(key) => (true, key, String::new()),
+                        Err(error) => (false, String::new(), error.to_string()),
+                    };
+                    sink.send(&Notification::AppKeyFetched {
+                        request_id,
+                        ok,
+                        key,
+                        error,
+                    });
+                }));
             }
             Wake::Request(Some(ControlRequest::SkipUpdate { version })) => {
                 save_update_check(
@@ -1207,6 +1236,26 @@ mod tests {
         assert!(
             serde_json::from_str::<Request>(r#"{"op":"skip_update","version":"next"}"#).is_err()
         );
+    }
+
+    /// What `TeslaClient::fetchAppKey` submits is answered by the control
+    /// loop, not the executor: a link that names no domain fails at once.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn an_app_key_request_is_answered_with_its_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = Runtime::launch(Core::new(dir.path(), None).unwrap(), false);
+        let (receiver, _sender) = observe(&runtime);
+        receive(&receiver, "initialized", Duration::from_secs(2));
+        assert!(
+            runtime.submit(r#"{"op":"fetch_app_key","request_id":"k1","domain":"example.com/x"}"#)
+        );
+        let answer = receive(&receiver, "app_key_fetched", Duration::from_secs(5));
+        assert_eq!(answer["request_id"], "k1");
+        assert_eq!(answer["ok"], false);
+        assert_eq!(answer["key"], "");
+        assert_eq!(answer["error"], "not a domain name");
+        drop(runtime);
     }
 
     #[test]

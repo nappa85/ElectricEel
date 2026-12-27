@@ -111,6 +111,8 @@ void TeslaClient::deliverNotification(const QByteArray &json)
                                   event.value("value1").toString(), event.value("value2").toString(), error);
     } else if (type == "share_finished") {
         emit shareFinished(id, ok, event.value("output").toString(), error);
+    } else if (type == "app_key_fetched") {
+        emit appKeyFetched(id, ok, event.value("key").toString(), error);
     } else if (type == "update_available") {
         emit updateAvailable(event.value("version").toString(), event.value("url").toString());
     } else if (type == "status_refresh_requested") {
@@ -138,6 +140,7 @@ void TeslaClient::submit(const QJsonObject &request)
     else if (op == "set_config") emit configSaved(false, error);
     else if (op == "preview_destination") emit destinationPreviewed(id, false, QString(), QString(), QString(), error);
     else if (op == "share_destination") emit shareFinished(id, false, QString(), error);
+    else if (op == "fetch_app_key") emit appKeyFetched(id, false, QString(), error);
     else if (op == "run") emit commandError(id, error);
     else if (op == "get_config") {
         setConfigError(error);
@@ -263,6 +266,11 @@ void TeslaClient::setUpdateCheck(bool enabled)
 void TeslaClient::skipUpdate(const QString &version)
 {
     submit({{"op", "skip_update"}, {"version", version}});
+}
+
+void TeslaClient::fetchAppKey(const QString &requestId, const QString &domain)
+{
+    submit({{"op", "fetch_app_key"}, {"request_id", requestId}, {"domain", domain}});
 }
 
 void TeslaClient::refreshConfig() { submit({{"op", "get_config"}}); }

@@ -37,6 +37,14 @@ pub(crate) enum Notification {
         generation: u64,
     },
     StatusRefreshRequested,
+    /// The public key a third-party app publishes (`appkey.rs`), as the
+    /// hex of its point; empty when it could not be fetched.
+    AppKeyFetched {
+        request_id: String,
+        ok: bool,
+        key: String,
+        error: String,
+    },
     /// A release newer than this build, not skipped (`update.rs`).
     UpdateAvailable {
         version: String,

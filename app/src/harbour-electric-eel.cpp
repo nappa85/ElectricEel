@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 #include <memory>
 
+#include "linkreceiver.h"
 #include "teslaclient.h"
 
 extern "C" {
@@ -64,8 +65,13 @@ extern "C" const char *electric_eel_ui_prepare(int argc, char *argv[])
 extern "C" int electric_eel_ui_run(Runtime *runtime)
 {
     TeslaClient client(runtime);
+    // Before QML, whose DBusAdaptors claim the bus name (linkreceiver.h).
+    LinkReceiver links;
+    if (!links.registerObject())
+        qWarning() << "electric-eel: links cannot be received";
     std::unique_ptr<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("electricEelClient"), &client);
+    view->rootContext()->setContextProperty(QStringLiteral("electricEelLinks"), &links);
 
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-electric-eel.qml")));
     if (view->status() == QQuickView::Error) {

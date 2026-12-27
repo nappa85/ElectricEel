@@ -160,7 +160,6 @@ mod check {
     /// Between two looks, of the phone being awake: the runtime's clock
     /// stops while the phone sleeps, so this never wakes it.
     const LOOK_EVERY: Duration = Duration::from_hours(1);
-    const TIMEOUT: Duration = Duration::from_secs(30);
     /// When the last check succeeded, in seconds since the epoch.
     const LAST_CHECK_FILE: &str = "update-checked";
 
@@ -189,20 +188,10 @@ mod check {
         first_look: Duration,
         notify: &(impl Fn(&Notification) + Sync),
     ) {
-        if !cpu_supported() {
-            keylog::log(
-                "update",
-                "this CPU lacks the crypto instructions TLS needs here: no update check",
-            );
-            return;
-        }
-        let client = match client() {
+        let client = match crate::http::client() {
             Ok(client) => client,
             Err(error) => {
-                keylog::log(
-                    "update",
-                    &format!("no HTTP client, no update check: {error}"),
-                );
+                keylog::log("update", &format!("no update check: {error}"));
                 return;
             }
         };
@@ -239,47 +228,6 @@ mod check {
                 }
             }
         }
-    }
-
-    /// Whether graviola, the TLS crypto, runs on this CPU: it asserts its
-    /// CPU features at first use, and a panic would end the app (`panic =
-    /// "abort"`). Its documented requirements; any other architecture has
-    /// none of its code.
-    fn cpu_supported() -> bool {
-        #[cfg(target_arch = "aarch64")]
-        {
-            std::arch::is_aarch64_feature_detected!("neon")
-                && std::arch::is_aarch64_feature_detected!("aes")
-                && std::arch::is_aarch64_feature_detected!("pmull")
-                && std::arch::is_aarch64_feature_detected!("sha2")
-        }
-        #[cfg(target_arch = "x86_64")]
-        {
-            std::arch::is_x86_feature_detected!("aes")
-                && std::arch::is_x86_feature_detected!("ssse3")
-                && std::arch::is_x86_feature_detected!("avx")
-                && std::arch::is_x86_feature_detected!("avx2")
-                && std::arch::is_x86_feature_detected!("adx")
-                && std::arch::is_x86_feature_detected!("bmi2")
-                && std::arch::is_x86_feature_detected!("pclmulqdq")
-        }
-        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-        {
-            false
-        }
-    }
-
-    /// Only once [`cpu_supported`] said yes.
-    fn client() -> Result<reqwest::Client, reqwest::Error> {
-        // TLS crypto in Rust and assembly (graviola, by rustls' author): no
-        // C compiler for the phone's build, post-quantum key exchange
-        // included. Already installed by an earlier client: fine.
-        let _ = rustls_graviola::default_provider().install_default();
-        reqwest::Client::builder()
-            // GitHub refuses requests without one.
-            .user_agent(concat!("ElectricEel/", env!("CARGO_PKG_VERSION")))
-            .timeout(TIMEOUT)
-            .build()
     }
 
     async fn latest(client: &reqwest::Client, url: &str) -> Result<Version, CheckError> {
@@ -416,7 +364,8 @@ mod check {
                 eprintln!("skipped: set ELECTRICEEL_TEST_GITHUB=1 to ask GitHub");
                 return;
             }
-            let latest = rt::test_block_on(async { latest(&client().unwrap(), LATEST).await });
+            let latest =
+                rt::test_block_on(async { latest(&crate::http::client().unwrap(), LATEST).await });
             assert!(latest.unwrap() >= "0.6.0".parse().unwrap());
         }
 

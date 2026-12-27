@@ -224,6 +224,13 @@ jobs:
             app/tests/commandarguments_test.cpp -o "$RUNNER_TEMP/commandarguments_test" \
             $(pkg-config --libs Qt5Core)
           "$RUNNER_TEMP/commandarguments_test"
+      - name: Qt link receiver test (which links are kept, how many)
+        run: |
+          /usr/lib/qt5/bin/moc app/src/linkreceiver.h -o "$RUNNER_TEMP/moc_linkreceiver.cpp"
+          g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Core Qt5DBus) \
+            app/tests/linkreceiver_test.cpp app/src/linkreceiver.cpp "$RUNNER_TEMP/moc_linkreceiver.cpp" \
+            -o "$RUNNER_TEMP/linkreceiver_test" $(pkg-config --libs Qt5Core Qt5DBus)
+          "$RUNNER_TEMP/linkreceiver_test"
       - name: Qt configuration admission regression test
         run: |
           /usr/lib/qt5/bin/moc app/src/teslaclient.h -o "$RUNNER_TEMP/moc_teslaclient.cpp"

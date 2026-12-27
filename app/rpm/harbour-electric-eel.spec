@@ -1,6 +1,6 @@
 Name:       harbour-electric-eel
 Summary:    Control your Tesla over Bluetooth
-Version:    0.7.1
+Version:    0.8.0
 Release:    1
 License:    ASL 2.0
 URL:        https://github.com/nappa85/ElectricEel
@@ -61,6 +61,14 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Sun Dec 27 2026 Marco Napetti <marco.napetti@proton.me> - 0.8.0-1
+- Control the car out of Bluetooth range through Tesla's servers, chosen in Settings: with Home Assistant's Tesla Fleet integration, or by logging in to Tesla with your own Tesla developer app. Commands and the main page's status work away from the car; a sleeping car is woken only when you choose Wake Vehicle. In range, the phone key always uses Bluetooth
+- With Home Assistant, the main page's status comes from the Tesla Fleet Telemetry integration too when Home Assistant has it: lock, doors, trunks, each window, battery and charging as the car last sent them, also after Home Assistant restarts. Settings shows how many of its readings were found, and connecting again keeps the saved token when the field is left empty
+- Add another app's key to the car from its tesla.com/_ak link, which now opens in ElectricEel: the key is added as Tesla's app adds it, as a fleet manager key
+- Open map links in ElectricEel to send the place to the car's navigation
+- Name the car's keys on the phone, when adding them or later with Rename, to tell them apart
+- Command results are now readable instead of raw data, and the car's keys and charging schedules have their own pages
+- After an update, ElectricEel shows what changed the first time you open it; Settings shows every version's changes under What's new, next to the version, which is now a single one for the whole app
 * Sat Dec 26 2026 Marco Napetti <marco.napetti@proton.me> - 0.7.1-1
 - Fix the car's first request for the key failing on each connection, which showed a brief phone key error and could delay a handle-pull unlock by a second
 - Record the battery level in the phone-key log at each wake-up, to measure the phone key's battery use

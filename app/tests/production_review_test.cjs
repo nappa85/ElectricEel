@@ -57,7 +57,7 @@ test("slider initialization and changes send exactly the displayed precision", (
         context.dialog.sliderDecimals = context.sliderDecimals;
         const displayed = vm.runInContext(label[1], context);
         vm.runInContext(handler[1], context);
-        assert.equal(context.argSpec.__value, displayed + "C");
+        assert.equal(context.argValue, displayed + "C");
         assert.equal(Number(displayed), 48.8584);
     }
 });

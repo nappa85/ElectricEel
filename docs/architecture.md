@@ -42,9 +42,17 @@ alone).
   new state. QML retains only the dashboard's label-age timer, which updates
   presentation without touching the car. QML pages: FirstPage (dashboard +
   categories), CategoryPage (generic command list, following the live
-  dashboard status), ArgumentDialog (per-command form), PairingPage,
-  SettingsPage, NavigationPage, with shared `ConfigErrorBanner.qml`,
-  `VersionWarning.qml` and `js/CommandText.js`. Configuration-load failures
+  dashboard status), ArgumentDialog (per-command form: translated field
+  names and choices, time and file pickers), ResultPage (a reply as
+  label/value rows), KeysPage (the car's keys, added and removed there),
+  SchedulesPage and ScheduleDialog (charge and preconditioning schedules:
+  days, times, the car's location), PairingPage, SettingsPage,
+  NavigationPage, with shared `ConfigErrorBanner.qml`, `VersionWarning.qml`,
+  `js/CommandText.js` and `js/CommandResult.js` (the car's protojson replies
+  made readable). The dialog's fields keep their own values: a Repeater
+  hands each delegate a copy of its model element, so values written there
+  never reached the dialog. `app/tests/qml` runs the dialogs in a real QML
+  engine, with stand-ins for the Sailfish components. Configuration-load failures
   are explicit errors rather than fabricated empty data. The dashboard
   refreshes when the VIN or key changes, when Rust requests it, and on
   pull-down; a refresh requested while a chain is running is re-run after it.
@@ -367,9 +375,10 @@ car appeared, and the phone was asleep 78–92% of the time while the car was
 away. After every resume
 the phone-key log gets a `suspend` line with the time asleep and the Bluetooth
 driver's wakeup-source event counts (`suspendlog.rs`), then the battery:
-percentage, remaining charge in mAh (finer than the percentage, so one
-sleep's drain shows) and whether it is charging, from
-`/sys/class/power_supply/battery`. The suspend count and wakeup IRQ read `?`
+percentage, remaining charge in mAh and whether it is charging, from
+`/sys/class/power_supply/battery`. The charge is not always finer than the
+percentage: on the test phone (MediaTek) it moves in 1% steps (37.6 mAh), so
+drain is measured over hours, not over one sleep. The suspend count and wakeup IRQ read `?`
 inside Sailjail. Daily phone-key logs record the granted period, first
 successful hold, every D-Bus failure, and display status (`0` unknown, `1` off,
 `2` dimmed, `3` on), separately from Qt app lifecycle. Periodic wakeups cannot

@@ -228,6 +228,17 @@ fn days(text: &str) -> Result<u64, String> {
     }
     Ok(mask)
 }
+/// A public key given inline, as the app's key list and its own key do (PEM,
+/// or the 65-byte point in hex), or else the path of a file holding one.
+fn public_key(text: &str) -> Result<Vec<u8>, String> {
+    let inline = text.trim();
+    let hex = inline.len() == 130 && inline.bytes().all(|b| b.is_ascii_hexdigit());
+    if hex || inline.starts_with("-----BEGIN") {
+        crate::keys::parse_public(inline.as_bytes())
+    } else {
+        crate::keys::public_bytes(std::path::Path::new(text))
+    }
+}
 fn arity(args: &[String], min: usize, max: usize) -> Result<(), String> {
     if (min..=max).contains(&args.len()) {
         Ok(())
@@ -366,21 +377,19 @@ pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> 
         Command::AddKey | Command::AddKeyRequest => {
             arity(args, 3, 3)?;
             vec![
-                Value::Bytes(crate::keys::public_bytes(std::path::Path::new(&args[0]))?),
+                Value::Bytes(public_key(&args[0])?),
                 named::<KeyRole>(&args[1])?,
                 named::<KeyFormFactor>(&args[2])?,
             ]
         }
         Command::RemoveKey => {
             arity(args, 1, 1)?;
-            vec![Value::Bytes(crate::keys::public_bytes(
-                std::path::Path::new(&args[0]),
-            )?)]
+            vec![Value::Bytes(public_key(&args[0])?)]
         }
         Command::SessionInfo => {
             arity(args, 2, 2)?;
             vec![
-                Value::Bytes(crate::keys::public_bytes(std::path::Path::new(&args[0]))?),
+                Value::Bytes(public_key(&args[0])?),
                 named::<SessionDomain>(&args[1])?,
             ]
         }
@@ -475,6 +484,110 @@ mod proofs;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `ScheduleDialog` sends (`CommandResult.scheduleArgs`; the same
+    /// lists are in `app/tests/commandresult_test.cjs`) reads as the
+    /// schedule it shows: days, times, place, repeat, ID and state.
+    #[test]
+    fn the_schedule_dialogs_arguments_read_as_shown() {
+        let read = |cmd, args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| (*a).into()).collect();
+            let Operation::Command { values, .. } = parse(cmd, &args).unwrap() else {
+                panic!("not a command")
+            };
+            format!("{values:?}")
+        };
+        let i = |n: u64| format!("{:?}", Value::Integer(n));
+        let f = |n: f64| format!("{:?}", Value::Number(n));
+        let list = |items: &[String]| format!("[{}]", items.join(", "));
+        assert_eq!(
+            read(
+                Command::ChargingScheduleAdd,
+                &[
+                    "mon,tue,wed,thu,fri",
+                    "22:00-06:00",
+                    "45.464211",
+                    "9.191383",
+                    "",
+                    "1735000000123456789",
+                    "true"
+                ]
+            ),
+            // ID, days (Monday-Friday), start, end, start on, end on, place,
+            // once, enabled.
+            list(&[
+                i(1_735_000_000_123_456_789),
+                i(62),
+                i(1320),
+                i(360),
+                i(1),
+                i(1),
+                f(45.464_211),
+                f(9.191_383),
+                i(0),
+                i(1)
+            ])
+        );
+        assert_eq!(
+            read(
+                Command::ChargingScheduleAdd,
+                &["all", "-07:00", "0", "0", "once", "7", "false"]
+            ),
+            list(&[
+                i(7),
+                i(127),
+                i(0),
+                i(420),
+                i(0),
+                i(1),
+                f(0.0),
+                f(0.0),
+                i(1),
+                i(0)
+            ])
+        );
+        assert_eq!(
+            read(
+                Command::PreconditionScheduleAdd,
+                &["sun,sat", "07:30", "-33.5", "151.25", "", "3", "true"]
+            ),
+            list(&[i(3), i(65), i(450), i(0), f(-33.5), f(151.25), i(0), i(1)])
+        );
+    }
+
+    /// The app's key list hands a key over as hex, and Session Info this
+    /// phone's own key as PEM; Add Key still takes a file.
+    #[test]
+    fn a_public_key_is_given_inline_or_as_a_file() {
+        let key = crate::keys::PrivateKey::generate();
+        let point = key.public_point();
+        let hex = point.iter().fold(String::new(), |mut hex, b| {
+            use std::fmt::Write;
+            let _ = write!(hex, "{b:02x}");
+            hex
+        });
+        let pem = key.public_pem().unwrap();
+        assert_eq!(public_key(&hex).unwrap(), point);
+        assert_eq!(
+            public_key(&format!(" {} ", hex.to_uppercase())).unwrap(),
+            point
+        );
+        assert_eq!(public_key(&pem).unwrap(), point);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("key.pem");
+        std::fs::write(&file, &pem).unwrap();
+        assert_eq!(public_key(file.to_str().unwrap()).unwrap(), point);
+        assert!(public_key(&hex[..128]).is_err());
+        assert!(
+            public_key("-----BEGIN PUBLIC KEY-----\nnot a key\n-----END PUBLIC KEY-----").is_err()
+        );
+        let values = |cmd, args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| (*a).into()).collect();
+            parse(cmd, &args).is_ok()
+        };
+        assert!(values(Command::RemoveKey, &[&hex]));
+        assert!(values(Command::SessionInfo, &[&pem, "vcsec"]));
+    }
     #[test]
     fn optional_schedule_slots_preserve_end_only_time_and_existing_id() {
         let args = ["weekdays", "-06:00", "-33.4", "151.2", "", "123", "false"].map(str::to_string);

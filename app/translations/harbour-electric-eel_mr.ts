@@ -3,66 +3,65 @@
   <context>
     <name>ArgumentDialog</name>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="87" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="122" />
       <source>Run</source>
       <translation>चालवा</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="157" />
-      <location filename="../qml/pages/ArgumentDialog.qml" line="239" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="84" />
       <source> (optional)</source>
       <translation> (पर्यायी)</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="161" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="88" />
       <source>(not set)</source>
       <translation>(सेट केलेले नाही)</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ArgumentDialog.qml" line="355" />
+      <source>Choose file</source>
+      <translation>फाइल निवडा</translation>
     </message>
   </context>
   <context>
     <name>CategoryPage</name>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="43" />
+      <location filename="../qml/pages/CategoryPage.qml" line="50" />
       <source>%1 • %2°C inside</source>
       <translation>%1 • आतमध्ये %2 °C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate on</source>
       <translation>हवामान चालू</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate off</source>
       <translation>हवामान बंद</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="50" />
+      <location filename="../qml/pages/CategoryPage.qml" line="57" />
       <source>%1% battery%2</source>
       <translation>%1% बॅटरी%2</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="53" />
+      <location filename="../qml/pages/CategoryPage.qml" line="60" />
       <source> • Charging</source>
       <translation> • चार्ज होत आहे</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors locked</source>
       <translation>दारे बंद</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors unlocked</source>
       <translation>दारे उघडी</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="77" />
-      <source>OK</source>
-      <translation>ठीक</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="181" />
+      <location filename="../qml/pages/CategoryPage.qml" line="208" />
       <source>Running %1...</source>
       <translation>%1 चालू आहे...</translation>
     </message>
@@ -91,6 +90,7 @@
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="44" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Climate</source>
       <translation>हवामान</translation>
     </message>
@@ -110,14 +110,14 @@
       <translation>तापमान सेट करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="59" />
-      <source>Seat Heater</source>
-      <translation>सीट हीटर</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="53" />
+      <source>Temperature</source>
+      <translation>तापमान</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="63" />
-      <source>Steering Wheel Heater</source>
-      <translation>स्टीयरिंग हीटर</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="57" />
+      <source>Seat Heater</source>
+      <translation>सीट हीटर</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="68" />
@@ -125,289 +125,725 @@
       <translation>ऑटो सीट व हवामान</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="72" />
+      <location filename="../qml/js/CommandCatalog.js" line="74" />
       <source>Add Preconditioning Schedule</source>
       <translation>प्रीकंडिशनिंग शेड्यूल जोडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <location filename="../qml/js/CommandCatalog.js" line="75" />
       <source>Remove Preconditioning Schedule</source>
       <translation>प्रीकंडिशनिंग शेड्यूल काढा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="78" />
+      <location filename="../qml/js/CommandCatalog.js" line="80" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Charging</source>
       <translation>चार्जिंग</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="81" />
+      <location filename="../qml/js/CommandCatalog.js" line="83" />
       <source>Start Charging</source>
       <translation>चार्जिंग सुरू करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="82" />
+      <location filename="../qml/js/CommandCatalog.js" line="84" />
       <source>Stop Charging</source>
       <translation>चार्जिंग थांबवा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="83" />
+      <location filename="../qml/js/CommandCatalog.js" line="85" />
       <source>Open Charge Port</source>
       <translation>चार्ज पोर्ट उघडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="84" />
+      <location filename="../qml/js/CommandCatalog.js" line="86" />
       <source>Close Charge Port</source>
       <translation>चार्ज पोर्ट बंद करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="85" />
+      <location filename="../qml/js/CommandCatalog.js" line="87" />
       <source>Set Charge Limit</source>
       <translation>चार्ज मर्यादा सेट करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <location filename="../qml/js/CommandCatalog.js" line="90" />
       <source>Set Charge Current</source>
       <translation>चार्ज करंट सेट करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <location filename="../qml/js/CommandCatalog.js" line="94" />
       <source>Schedule Charging</source>
       <translation>चार्जिंग शेड्यूल करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="94" />
+      <location filename="../qml/js/CommandCatalog.js" line="97" />
       <source>Cancel Scheduled Charging</source>
       <translation>शेड्यूल्ड चार्जिंग रद्द करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <location filename="../qml/js/CommandCatalog.js" line="99" />
       <source>Add Charge Schedule</source>
       <translation>चार्ज शेड्यूल जोडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="96" />
+      <location filename="../qml/js/CommandCatalog.js" line="100" />
       <source>Remove Charge Schedule</source>
       <translation>चार्ज शेड्यूल काढा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="101" />
+      <location filename="../qml/js/CommandCatalog.js" line="105" />
       <source>Locks &amp; Security</source>
       <translation>लॉक व सुरक्षा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="104" />
+      <location filename="../qml/js/CommandCatalog.js" line="108" />
       <source>Lock</source>
       <translation>लॉक करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="105" />
+      <location filename="../qml/js/CommandCatalog.js" line="109" />
       <source>Unlock</source>
       <translation>अनलॉक करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="111" />
+      <location filename="../qml/js/CommandCatalog.js" line="115" />
       <source>Remote Start (Keyless Drive)</source>
       <translation>रिमोट स्टार्ट (चावीशिवाय ड्राइव्ह)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="112" />
-      <source>Sentry Mode</source>
-      <translation>सेंट्री मोड</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="58" />
+      <source>Seat</source>
+      <translation>सीट</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="114" />
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front left</source>
+      <translation>पुढे डावीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front right</source>
+      <translation>पुढे उजवीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear left</source>
+      <translation>मागे डावीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear centre</source>
+      <translation>मागे मध्यभागी</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear right</source>
+      <translation>मागे उजवीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row left</source>
+      <translation>तिसरी रांग डावीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row right</source>
+      <translation>तिसरी रांग उजवीकडे</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="61" />
+      <source>Heat level</source>
+      <translation>हीट पातळी</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Off</source>
+      <translation>बंद</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Low</source>
+      <translation>कमी</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Medium</source>
+      <translation>मध्यम</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>High</source>
+      <translation>जास्त</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="64" />
+      <source>Steering Wheel Heater On</source>
+      <translation>स्टीयरिंग हीटर चालू</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="65" />
+      <source>Steering Wheel Heater Off</source>
+      <translation>स्टीयरिंग हीटर बंद</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="69" />
+      <source>Seats</source>
+      <translation>सीट्स</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Left front seat</source>
+      <translation>डावी पुढची सीट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Right front seat</source>
+      <translation>उजवी पुढची सीट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Both front seats</source>
+      <translation>दोन्ही पुढच्या सीट्स</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Automatic</source>
+      <translation>ऑटोमॅटिक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>On</source>
+      <translation>चालू</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <source>Preconditioning Schedules</source>
+      <translation>प्रीकंडिशनिंग शेड्यूल</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <source>Charge limit</source>
+      <translation>चार्ज मर्यादा</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <source>Charging current</source>
+      <translation>चार्जिंग करंट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <source>Start charging at</source>
+      <translation>चार्जिंग सुरू होण्याची वेळ</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="98" />
+      <source>Charge Schedules</source>
+      <translation>चार्ज शेड्यूल</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <source>Sentry Mode On</source>
+      <translation>सेंट्री मोड चालू</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <source>Sentry Mode Off</source>
+      <translation>सेंट्री मोड बंद</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
       <source>Valet Mode On</source>
       <translation>व्हॅले मोड चालू</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="115" />
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>PIN</source>
+      <translation>पिन</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>4 digits</source>
+      <translation>4 अंक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="120" />
       <source>Valet Mode Off</source>
       <translation>व्हॅले मोड बंद</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <location filename="../qml/js/CommandCatalog.js" line="121" />
       <source>Guest Mode On</source>
       <translation>गेस्ट मोड चालू</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <location filename="../qml/js/CommandCatalog.js" line="122" />
       <source>Guest Mode Off</source>
       <translation>गेस्ट मोड बंद</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="118" />
+      <location filename="../qml/js/CommandCatalog.js" line="123" />
       <source>Erase Guest Data</source>
       <translation>गेस्ट डेटा पुसा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <location filename="../qml/js/CommandCatalog.js" line="124" />
       <source>Auto-Secure (Model X)</source>
       <translation>ऑटो-सिक्युअर (Model X)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="129" />
+      <location filename="../qml/js/CommandCatalog.js" line="134" />
       <source>Trunk, Frunk &amp; Windows</source>
       <translation>डिक्या व खिडक्या</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="132" />
+      <location filename="../qml/js/CommandCatalog.js" line="137" />
       <source>Open Rear Trunk</source>
       <translation>मागची डिकी उघडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="133" />
+      <location filename="../qml/js/CommandCatalog.js" line="138" />
       <source>Move Rear Trunk</source>
       <translation>मागची डिकी चालवा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="134" />
+      <location filename="../qml/js/CommandCatalog.js" line="139" />
       <source>Close Rear Trunk</source>
       <translation>मागची डिकी बंद करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="135" />
+      <location filename="../qml/js/CommandCatalog.js" line="140" />
       <source>Open Front Trunk</source>
       <translation>पुढची डिकी उघडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="136" />
+      <location filename="../qml/js/CommandCatalog.js" line="141" />
       <source>Open Tonneau (Cybertruck)</source>
       <translation>टोनो उघडा (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="137" />
+      <location filename="../qml/js/CommandCatalog.js" line="142" />
       <source>Close Tonneau (Cybertruck)</source>
       <translation>टोनो बंद करा (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="138" />
+      <location filename="../qml/js/CommandCatalog.js" line="143" />
       <source>Stop Tonneau (Cybertruck)</source>
       <translation>टोनो थांबवा (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="139" />
+      <location filename="../qml/js/CommandCatalog.js" line="144" />
       <source>Vent Windows</source>
       <translation>खिडक्या उघडा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="140" />
+      <location filename="../qml/js/CommandCatalog.js" line="145" />
       <source>Close Windows</source>
       <translation>खिडक्या बंद करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="145" />
+      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Media</source>
       <translation>मीडिया</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="148" />
+      <location filename="../qml/js/CommandCatalog.js" line="153" />
       <source>Play / Pause</source>
       <translation>वाजवा / थांबवा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="149" />
+      <location filename="../qml/js/CommandCatalog.js" line="154" />
       <source>Next Track</source>
       <translation>पुढचा ट्रॅक</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="155" />
       <source>Previous Track</source>
       <translation>मागचा ट्रॅक</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="151" />
+      <location filename="../qml/js/CommandCatalog.js" line="156" />
       <source>Next Favorite</source>
       <translation>पुढचा आवडता</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="152" />
+      <location filename="../qml/js/CommandCatalog.js" line="157" />
       <source>Previous Favorite</source>
       <translation>मागचा आवडता</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="153" />
+      <location filename="../qml/js/CommandCatalog.js" line="158" />
       <source>Volume Up</source>
       <translation>आवाज वाढवा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="154" />
+      <location filename="../qml/js/CommandCatalog.js" line="159" />
       <source>Volume Down</source>
       <translation>आवाज कमी करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="155" />
+      <location filename="../qml/js/CommandCatalog.js" line="160" />
       <source>Set Volume</source>
       <translation>आवाज सेट करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="162" />
+      <location filename="../qml/js/CommandCatalog.js" line="161" />
+      <source>Volume</source>
+      <translation>आवाज</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="167" />
       <source>Software</source>
       <translation>सॉफ्टवेअर</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="169" />
+      <location filename="../qml/js/CommandCatalog.js" line="172" />
       <source>Start Software Update</source>
       <translation>सॉफ्टवेअर अपडेट सुरू करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="172" />
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>Start in</source>
+      <translation>सुरू होण्यास</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>min</source>
+      <translation>मि</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="175" />
       <source>Cancel Software Update</source>
       <translation>सॉफ्टवेअर अपडेट रद्द करा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="177" />
+      <location filename="../qml/js/CommandCatalog.js" line="180" />
       <source>Keys</source>
       <translation>चाव्या</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="180" />
+      <location filename="../qml/js/CommandCatalog.js" line="183" />
+      <source>Keys in the Car</source>
+      <translation>कारमधील चाव्या</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="184" />
       <source>List Enrolled Keys</source>
       <translation>नोंदणीकृत चाव्यांची यादी</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="187" />
+      <location filename="../qml/js/CommandCatalog.js" line="191" />
       <source>Add Key</source>
       <translation>चावी जोडा</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Public key file</source>
+      <translation>सार्वजनिक की फाइल</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Choose a .pem file</source>
+      <translation>.pem फाइल निवडा</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Role</source>
+      <translation>भूमिका</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Owner</source>
+      <translation>मालक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Driver</source>
+      <translation>ड्रायव्हर</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="194" />
+      <source>Key type</source>
+      <translation>चावीचा प्रकार</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>App or service (cloud key)</source>
+      <translation>ॲप किंवा सेवा (क्लाउड चावी)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Android phone</source>
+      <translation>Android फोन</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Key card</source>
+      <translation>की कार्ड</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="198" />
       <source>Remove Key</source>
       <translation>चावी काढा</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="199" />
+      <source>Public key</source>
+      <translation>सार्वजनिक की</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="206" />
       <source>Session Info</source>
       <translation>सत्र माहिती</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="207" />
+      <location filename="../qml/js/CommandCatalog.js" line="208" />
+      <source>System</source>
+      <translation>सिस्टम</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Vehicle security</source>
+      <translation>वाहन सुरक्षा</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Infotainment</source>
+      <translation>इन्फोटेनमेंट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="215" />
       <source>Diagnostics</source>
       <translation>डायग्नोस्टिक्स</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="210" />
+      <location filename="../qml/js/CommandCatalog.js" line="218" />
       <source>Ping Vehicle</source>
       <translation>वाहन पिंग</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="218" />
+      <location filename="../qml/js/CommandCatalog.js" line="224" />
       <source>Get Vehicle State</source>
       <translation>वाहन स्थिती वाचा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="221" />
+      <location filename="../qml/js/CommandCatalog.js" line="225" />
+      <source>Information</source>
+      <translation>माहिती</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Driving</source>
+      <translation>ड्रायव्हिंग</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Location</source>
+      <translation>स्थान</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Doors, trunks and windows</source>
+      <translation>दरवाजे, डिक्या व खिडक्या</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Charge schedules</source>
+      <translation>चार्ज शेड्यूल</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Preconditioning schedules</source>
+      <translation>प्रीकंडिशनिंग शेड्यूल</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Tire pressure</source>
+      <translation>टायर प्रेशर</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Media details</source>
+      <translation>मीडिया तपशील</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Software update</source>
+      <translation>सॉफ्टवेअर अपडेट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Parental controls</source>
+      <translation>पालक नियंत्रण</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="229" />
       <source>Body Controller State</source>
       <translation>बॉडी कंट्रोलर स्थिती</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="225" />
-      <source>Keep Accessory Power</source>
-      <translation>अ‍ॅक्सेसरी पॉवर ठेवा</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="233" />
+      <source>Keep Accessory Power On</source>
+      <translation>ॲक्सेसरी पॉवर चालू ठेवा</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="226" />
-      <source>Low Power Mode</source>
-      <translation>लो पॉवर मोड</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="234" />
+      <source>Keep Accessory Power Off</source>
+      <translation>ॲक्सेसरी पॉवर बंद</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="235" />
+      <source>Low Power Mode On</source>
+      <translation>लो पॉवर मोड चालू</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="236" />
+      <source>Low Power Mode Off</source>
+      <translation>लो पॉवर मोड बंद</translation>
+    </message>
+  </context>
+  <context>
+    <name>CommandResult</name>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="9" />
+      <source>Owner</source>
+      <translation>मालक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="10" />
+      <source>Driver</source>
+      <translation>ड्रायव्हर</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="11" />
+      <source>Service</source>
+      <translation>सर्व्हिस</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="12" />
+      <source>Fleet manager</source>
+      <translation>फ्लीट व्यवस्थापक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="13" />
+      <source>Vehicle monitor</source>
+      <translation>वाहन मॉनिटर</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="14" />
+      <source>Charging manager</source>
+      <translation>चार्जिंग व्यवस्थापक</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="15" />
+      <source>Guest</source>
+      <translation>गेस्ट</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="16" />
+      <source>No role</source>
+      <translation>भूमिका नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="20" />
+      <source>Key card</source>
+      <translation>की कार्ड</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="21" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="22" />
+      <source>Android phone</source>
+      <translation>Android फोन</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="23" />
+      <source>App or service (cloud key)</source>
+      <translation>ॲप किंवा सेवा (क्लाउड चावी)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="24" />
+      <source>Unknown type</source>
+      <translation>अज्ञात प्रकार</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>Yes</source>
+      <translation>होय</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>No</source>
+      <translation>नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="125" />
+      <source>None</source>
+      <translation>काहीही नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="165" />
+      <source>Done</source>
+      <translation>झाले</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="177" />
+      <source>this phone</source>
+      <translation>हा फोन</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="181" />
+      <source>Keys in the car: %1</source>
+      <translation>कारमधील चाव्या: %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="188" />
+      <source>Tap to show the details</source>
+      <translation>तपशील पाहण्यासाठी टॅप करा</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="187" />
+      <source>The car reported nothing</source>
+      <translation>कारने काहीही कळवले नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="195" />
+      <source>Every day</source>
+      <translation>दररोज</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="197" />
+      <source>Weekdays</source>
+      <translation>कामकाजाचे दिवस</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="205" />
+      <source>No days</source>
+      <translation>एकही दिवस नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="249" />
+      <source>Ready at %1</source>
+      <translation>%1 पर्यंत तयार</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="253" />
+      <source>From %1</source>
+      <translation>%1 पासून</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="254" />
+      <source>Until %1</source>
+      <translation>%1 पर्यंत</translation>
     </message>
   </context>
   <context>
@@ -570,6 +1006,79 @@
       <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>स्थिती रिफ्रेश करा</translation>
+    </message>
+  </context>
+  <context>
+    <name>KeysPage</name>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="54" />
+      <source>The car's answer could not be read</source>
+      <translation>कारचे उत्तर वाचता आले नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key added</source>
+      <translation>चावी जोडली</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key removed</source>
+      <translation>चावी काढली</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="91" />
+      <source>Add key</source>
+      <translation>चावी जोडा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="96" />
+      <source>Refresh</source>
+      <translation>रिफ्रेश करा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="112" />
+      <source>Reading the car's keys...</source>
+      <translation>कारच्या चाव्या वाचत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="113" />
+      <source>Adding the key...</source>
+      <translation>चावी जोडत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="114" />
+      <source>Removing the key...</source>
+      <translation>चावी काढत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="126" />
+      <source>Removing key</source>
+      <translation>चावी काढत आहे</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="144" />
+      <source>This phone · %1</source>
+      <translation>हा फोन · %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="153" />
+      <source>Remove</source>
+      <translation>काढा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>No keys</source>
+      <translation>चाव्या नाहीत</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>Keys not read</source>
+      <translation>चाव्या वाचल्या नाहीत</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="164" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>फोन चावी कारशी जोडल्यावर पुन्हा प्रयत्न करण्यासाठी खाली खेचा</translation>
     </message>
   </context>
   <context>
@@ -741,6 +1250,220 @@
       <location filename="../qml/pages/PairingPage.qml" line="199" />
       <source>List Enrolled Keys</source>
       <translation>नोंदणीकृत चाव्यांची यादी</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResultPage</name>
+    <message>
+      <location filename="../qml/pages/ResultPage.qml" line="22" />
+      <source>Nothing to show</source>
+      <translation>दाखवण्यासाठी काही नाही</translation>
+    </message>
+  </context>
+  <context>
+    <name>ScheduleDialog</name>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="51" />
+      <source>Asking the car where it is...</source>
+      <translation>कारला तिचे स्थान विचारत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="73" />
+      <source>The car's location</source>
+      <translation>कारचे स्थान</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="75" />
+      <source>The car did not report its location</source>
+      <translation>कारने तिचे स्थान कळवले नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>Change schedule</source>
+      <translation>शेड्यूल बदला</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>New schedule</source>
+      <translation>नवीन शेड्यूल</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="117" />
+      <source>Save</source>
+      <translation>जतन करा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="120" />
+      <source>Days</source>
+      <translation>दिवस</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Charging</source>
+      <translation>चार्जिंग</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Time</source>
+      <translation>वेळ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="138" />
+      <source>Start charging</source>
+      <translation>चार्जिंग सुरू करा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="144" />
+      <source>Start at</source>
+      <translation>सुरू होण्याची वेळ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="150" />
+      <source>Stop charging</source>
+      <translation>चार्जिंग थांबवा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="156" />
+      <source>Stop at</source>
+      <translation>थांबण्याची वेळ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="162" />
+      <source>Ready at</source>
+      <translation>तयार होण्याची वेळ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="169" />
+      <source>Repeat</source>
+      <translation>पुनरावृत्ती</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="172" />
+      <source>Every week</source>
+      <translation>दर आठवड्याला</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="173" />
+      <source>Only once</source>
+      <translation>फक्त एकदा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="179" />
+      <source>Enabled</source>
+      <translation>सक्रिय</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="183" />
+      <source>Location</source>
+      <translation>स्थान</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="191" />
+      <source>The schedule applies only when the car is at this place.</source>
+      <translation>कार या ठिकाणी असतानाच हे शेड्यूल लागू होते.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="197" />
+      <source>Latitude</source>
+      <translation>अक्षांश</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="204" />
+      <source>Longitude</source>
+      <translation>रेखांश</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="211" />
+      <source>Use the car's location</source>
+      <translation>कारचे स्थान वापरा</translation>
+    </message>
+  </context>
+  <context>
+    <name>SchedulesPage</name>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="62" />
+      <source>The car's answer could not be read</source>
+      <translation>कारचे उत्तर वाचता आले नाही</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule saved</source>
+      <translation>शेड्यूल जतन केले</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule removed</source>
+      <translation>शेड्यूल काढले</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="99" />
+      <source>Add schedule</source>
+      <translation>शेड्यूल जोडा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="104" />
+      <source>Refresh</source>
+      <translation>रिफ्रेश करा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="120" />
+      <source>Reading the car's schedules...</source>
+      <translation>कारचे शेड्यूल वाचत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="121" />
+      <source>Saving the schedule...</source>
+      <translation>शेड्यूल जतन करत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="122" />
+      <source>Removing the schedule...</source>
+      <translation>शेड्यूल काढत आहे...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="135" />
+      <source>Remove</source>
+      <translation>काढा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="138" />
+      <source>Removing schedule</source>
+      <translation>शेड्यूल काढत आहे</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Once</source>
+      <translation>एकदा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Every week</source>
+      <translation>दर आठवड्याला</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="162" />
+      <source>Off</source>
+      <translation>बंद</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>No schedules</source>
+      <translation>शेड्यूल नाहीत</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>Schedules not read</source>
+      <translation>शेड्यूल वाचले नाहीत</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="171" />
+      <source>Pull down to add one</source>
+      <translation>जोडण्यासाठी खाली खेचा</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="172" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>फोन चावी कारशी जोडल्यावर पुन्हा प्रयत्न करण्यासाठी खाली खेचा</translation>
     </message>
   </context>
   <context>

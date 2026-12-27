@@ -3,66 +3,65 @@
   <context>
     <name>ArgumentDialog</name>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="87" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="122" />
       <source>Run</source>
       <translation>Эшләтергә</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="157" />
-      <location filename="../qml/pages/ArgumentDialog.qml" line="239" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="84" />
       <source> (optional)</source>
       <translation> (өстәмә)</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="161" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="88" />
       <source>(not set)</source>
       <translation>(билгеләнмәгән)</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ArgumentDialog.qml" line="355" />
+      <source>Choose file</source>
+      <translation>Файлны сайларга</translation>
     </message>
   </context>
   <context>
     <name>CategoryPage</name>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="43" />
+      <location filename="../qml/pages/CategoryPage.qml" line="50" />
       <source>%1 • %2°C inside</source>
       <translation>%1 • %2 °C эчтә</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate on</source>
       <translation>Климат кабынган</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate off</source>
       <translation>Климат сүнгән</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="50" />
+      <location filename="../qml/pages/CategoryPage.qml" line="57" />
       <source>%1% battery%2</source>
       <translation>%1% заряд%2</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="53" />
+      <location filename="../qml/pages/CategoryPage.qml" line="60" />
       <source> • Charging</source>
       <translation> • Зарядлана</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors locked</source>
       <translation>Ишекләр бикле</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors unlocked</source>
       <translation>Ишекләр ачык</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="77" />
-      <source>OK</source>
-      <translation>OK</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="181" />
+      <location filename="../qml/pages/CategoryPage.qml" line="208" />
       <source>Running %1...</source>
       <translation>%1 эшләтелә...</translation>
     </message>
@@ -91,6 +90,7 @@
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="44" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Climate</source>
       <translation>Климат</translation>
     </message>
@@ -110,14 +110,14 @@
       <translation>Температураны көйләргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="59" />
-      <source>Seat Heater</source>
-      <translation>Утыргычларны җылыту</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="53" />
+      <source>Temperature</source>
+      <translation>Температура</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="63" />
-      <source>Steering Wheel Heater</source>
-      <translation>Рульне җылыту</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="57" />
+      <source>Seat Heater</source>
+      <translation>Утыргычларны җылыту</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="68" />
@@ -125,289 +125,725 @@
       <translation>Утыргычлар һәм климат автомат</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="72" />
+      <location filename="../qml/js/CommandCatalog.js" line="74" />
       <source>Add Preconditioning Schedule</source>
       <translation>Планлы әзерлекне өстәргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <location filename="../qml/js/CommandCatalog.js" line="75" />
       <source>Remove Preconditioning Schedule</source>
       <translation>Планлы әзерлекне бетерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="78" />
+      <location filename="../qml/js/CommandCatalog.js" line="80" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Charging</source>
       <translation>Зарядка</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="81" />
+      <location filename="../qml/js/CommandCatalog.js" line="83" />
       <source>Start Charging</source>
       <translation>Зарядканы башларга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="82" />
+      <location filename="../qml/js/CommandCatalog.js" line="84" />
       <source>Stop Charging</source>
       <translation>Зарядканы туктатырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="83" />
+      <location filename="../qml/js/CommandCatalog.js" line="85" />
       <source>Open Charge Port</source>
       <translation>Зарядка портын ачарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="84" />
+      <location filename="../qml/js/CommandCatalog.js" line="86" />
       <source>Close Charge Port</source>
       <translation>Зарядка портын ябарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="85" />
+      <location filename="../qml/js/CommandCatalog.js" line="87" />
       <source>Set Charge Limit</source>
       <translation>Зарядка лимитын көйләргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <location filename="../qml/js/CommandCatalog.js" line="90" />
       <source>Set Charge Current</source>
       <translation>Зарядка тогын көйләргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <location filename="../qml/js/CommandCatalog.js" line="94" />
       <source>Schedule Charging</source>
       <translation>Зарядканы планлаштырырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="94" />
+      <location filename="../qml/js/CommandCatalog.js" line="97" />
       <source>Cancel Scheduled Charging</source>
       <translation>Планлы зарядканы гамәлдән чыгарырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <location filename="../qml/js/CommandCatalog.js" line="99" />
       <source>Add Charge Schedule</source>
       <translation>Зарядка графигын өстәргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="96" />
+      <location filename="../qml/js/CommandCatalog.js" line="100" />
       <source>Remove Charge Schedule</source>
       <translation>Зарядка графигын бетерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="101" />
+      <location filename="../qml/js/CommandCatalog.js" line="105" />
       <source>Locks &amp; Security</source>
       <translation>Йозаклар һәм иминлек</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="104" />
+      <location filename="../qml/js/CommandCatalog.js" line="108" />
       <source>Lock</source>
       <translation>Бигеләргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="105" />
+      <location filename="../qml/js/CommandCatalog.js" line="109" />
       <source>Unlock</source>
       <translation>Ачарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="111" />
+      <location filename="../qml/js/CommandCatalog.js" line="115" />
       <source>Remote Start (Keyless Drive)</source>
       <translation>Ерактан кабызу (ачкычсыз йөрү)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="112" />
-      <source>Sentry Mode</source>
-      <translation>Sentry режимы</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="58" />
+      <source>Seat</source>
+      <translation>Утыргыч</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="114" />
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front left</source>
+      <translation>Алда сулда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front right</source>
+      <translation>Алда уңда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear left</source>
+      <translation>Артта сулда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear centre</source>
+      <translation>Артта уртада</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear right</source>
+      <translation>Артта уңда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row left</source>
+      <translation>Өченче рәт, сулда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row right</source>
+      <translation>Өченче рәт, уңда</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="61" />
+      <source>Heat level</source>
+      <translation>Җылыту дәрәҗәсе</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Off</source>
+      <translation>Сүндерелгән</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Low</source>
+      <translation>Түбән</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Medium</source>
+      <translation>Урта</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>High</source>
+      <translation>Югары</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="64" />
+      <source>Steering Wheel Heater On</source>
+      <translation>Руль җылытуны кабызырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="65" />
+      <source>Steering Wheel Heater Off</source>
+      <translation>Руль җылытуны сүндерергә</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="69" />
+      <source>Seats</source>
+      <translation>Утыргычлар</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Left front seat</source>
+      <translation>Алгы сул утыргыч</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Right front seat</source>
+      <translation>Алгы уң утыргыч</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Both front seats</source>
+      <translation>Ике алгы утыргыч та</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Automatic</source>
+      <translation>Автомат</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>On</source>
+      <translation>Кабызылган</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <source>Preconditioning Schedules</source>
+      <translation>Әзерлек графиклары</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <source>Charge limit</source>
+      <translation>Зарядка лимиты</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <source>Charging current</source>
+      <translation>Зарядка тогы</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <source>Start charging at</source>
+      <translation>Зарядканы башлау вакыты</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="98" />
+      <source>Charge Schedules</source>
+      <translation>Зарядка графиклары</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <source>Sentry Mode On</source>
+      <translation>Сак режимын кабызырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <source>Sentry Mode Off</source>
+      <translation>Сак режимын сүндерергә</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
       <source>Valet Mode On</source>
       <translation>Valet режимын кабызырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="115" />
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>PIN</source>
+      <translation>PIN</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>4 digits</source>
+      <translation>4 сан</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="120" />
       <source>Valet Mode Off</source>
       <translation>Valet режимын сүндерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <location filename="../qml/js/CommandCatalog.js" line="121" />
       <source>Guest Mode On</source>
       <translation>Кунак режимын кабызырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <location filename="../qml/js/CommandCatalog.js" line="122" />
       <source>Guest Mode Off</source>
       <translation>Кунак режимын сүндерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="118" />
+      <location filename="../qml/js/CommandCatalog.js" line="123" />
       <source>Erase Guest Data</source>
       <translation>Кунак мәгълүматларын бетерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <location filename="../qml/js/CommandCatalog.js" line="124" />
       <source>Auto-Secure (Model X)</source>
       <translation>Автосаклау (Model X)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="129" />
+      <location filename="../qml/js/CommandCatalog.js" line="134" />
       <source>Trunk, Frunk &amp; Windows</source>
       <translation>Багажниклар һәм тәрәзәләр</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="132" />
+      <location filename="../qml/js/CommandCatalog.js" line="137" />
       <source>Open Rear Trunk</source>
       <translation>Арткы багажникны ачарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="133" />
+      <location filename="../qml/js/CommandCatalog.js" line="138" />
       <source>Move Rear Trunk</source>
       <translation>Арткы багажникны хәрәкәтләндерергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="134" />
+      <location filename="../qml/js/CommandCatalog.js" line="139" />
       <source>Close Rear Trunk</source>
       <translation>Арткы багажникны ябарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="135" />
+      <location filename="../qml/js/CommandCatalog.js" line="140" />
       <source>Open Front Trunk</source>
       <translation>Алгы багажникны ачарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="136" />
+      <location filename="../qml/js/CommandCatalog.js" line="141" />
       <source>Open Tonneau (Cybertruck)</source>
       <translation>Tonneau ачарга (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="137" />
+      <location filename="../qml/js/CommandCatalog.js" line="142" />
       <source>Close Tonneau (Cybertruck)</source>
       <translation>Tonneau ябарга (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="138" />
+      <location filename="../qml/js/CommandCatalog.js" line="143" />
       <source>Stop Tonneau (Cybertruck)</source>
       <translation>Tonneau туктатырга (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="139" />
+      <location filename="../qml/js/CommandCatalog.js" line="144" />
       <source>Vent Windows</source>
       <translation>Тәрәзәләрне җилләтергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="140" />
+      <location filename="../qml/js/CommandCatalog.js" line="145" />
       <source>Close Windows</source>
       <translation>Тәрәзәләрне ябарга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="145" />
+      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Media</source>
       <translation>Медиа</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="148" />
+      <location filename="../qml/js/CommandCatalog.js" line="153" />
       <source>Play / Pause</source>
       <translation>Уйнарга / Пауза</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="149" />
+      <location filename="../qml/js/CommandCatalog.js" line="154" />
       <source>Next Track</source>
       <translation>Киләсе трек</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="155" />
       <source>Previous Track</source>
       <translation>Алдагы трек</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="151" />
+      <location filename="../qml/js/CommandCatalog.js" line="156" />
       <source>Next Favorite</source>
       <translation>Киләсе яраткан</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="152" />
+      <location filename="../qml/js/CommandCatalog.js" line="157" />
       <source>Previous Favorite</source>
       <translation>Алдагы яраткан</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="153" />
+      <location filename="../qml/js/CommandCatalog.js" line="158" />
       <source>Volume Up</source>
       <translation>Тавышны арттырырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="154" />
+      <location filename="../qml/js/CommandCatalog.js" line="159" />
       <source>Volume Down</source>
       <translation>Тавышны киметергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="155" />
+      <location filename="../qml/js/CommandCatalog.js" line="160" />
       <source>Set Volume</source>
       <translation>Тавышны көйләргә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="162" />
+      <location filename="../qml/js/CommandCatalog.js" line="161" />
+      <source>Volume</source>
+      <translation>Тавыш</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="167" />
       <source>Software</source>
       <translation>Программа</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="169" />
+      <location filename="../qml/js/CommandCatalog.js" line="172" />
       <source>Start Software Update</source>
       <translation>Программа яңартуын башларга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="172" />
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>Start in</source>
+      <translation>Башлануга кадәр</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>min</source>
+      <translation>мин</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="175" />
       <source>Cancel Software Update</source>
       <translation>Программа яңартуын гамәлдән чыгарырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="177" />
+      <location filename="../qml/js/CommandCatalog.js" line="180" />
       <source>Keys</source>
       <translation>Ачкычлар</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="180" />
+      <location filename="../qml/js/CommandCatalog.js" line="183" />
+      <source>Keys in the Car</source>
+      <translation>Автомобильдәге ачкычлар</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="184" />
       <source>List Enrolled Keys</source>
       <translation>Теркәлгән ачкычларны күрсәтергә</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="187" />
+      <location filename="../qml/js/CommandCatalog.js" line="191" />
       <source>Add Key</source>
       <translation>Ачкыч өстәргә</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Public key file</source>
+      <translation>Ачык ачкыч файлы</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Choose a .pem file</source>
+      <translation>.pem файлын сайлагыз</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Role</source>
+      <translation>Роль</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Owner</source>
+      <translation>Хуҗа</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Driver</source>
+      <translation>Йөртүче</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="194" />
+      <source>Key type</source>
+      <translation>Ачкыч төре</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>App or service (cloud key)</source>
+      <translation>Кушымта яки хезмәт (болыт ачкычы)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Android phone</source>
+      <translation>Android телефон</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Key card</source>
+      <translation>Ачкыч-карта</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="198" />
       <source>Remove Key</source>
       <translation>Ачкычны бетерергә</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="199" />
+      <source>Public key</source>
+      <translation>Ачык ачкыч</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="206" />
       <source>Session Info</source>
       <translation>Сессия турында</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="207" />
+      <location filename="../qml/js/CommandCatalog.js" line="208" />
+      <source>System</source>
+      <translation>Система</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Vehicle security</source>
+      <translation>Автомобиль иминлеге</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Infotainment</source>
+      <translation>Мультимедиа системасы</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="215" />
       <source>Diagnostics</source>
       <translation>Диагностика</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="210" />
+      <location filename="../qml/js/CommandCatalog.js" line="218" />
       <source>Ping Vehicle</source>
       <translation>Автомобильне пингларга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="218" />
+      <location filename="../qml/js/CommandCatalog.js" line="224" />
       <source>Get Vehicle State</source>
       <translation>Автомобиль торышын укырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="221" />
+      <location filename="../qml/js/CommandCatalog.js" line="225" />
+      <source>Information</source>
+      <translation>Мәгълүмат</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Driving</source>
+      <translation>Хәрәкәт</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Location</source>
+      <translation>Урын</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Doors, trunks and windows</source>
+      <translation>Ишекләр, багажниклар һәм тәрәзәләр</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Charge schedules</source>
+      <translation>Зарядка графиклары</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Preconditioning schedules</source>
+      <translation>Әзерлек графиклары</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Tire pressure</source>
+      <translation>Шиннардагы басым</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Media details</source>
+      <translation>Медиа турында</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Software update</source>
+      <translation>Программа яңартуы</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Parental controls</source>
+      <translation>Ата-ана контроле</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="229" />
       <source>Body Controller State</source>
       <translation>Кузов идарә блогы торышы</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="225" />
-      <source>Keep Accessory Power</source>
-      <translation>Аксессуарлар туклануын сакларга</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="233" />
+      <source>Keep Accessory Power On</source>
+      <translation>Аксессуарлар туклануын калдырырга</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="226" />
-      <source>Low Power Mode</source>
-      <translation>Энергия саклау режимы</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="234" />
+      <source>Keep Accessory Power Off</source>
+      <translation>Аксессуарлар туклануын калдырмаска</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="235" />
+      <source>Low Power Mode On</source>
+      <translation>Аз энергия режимын кабызырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="236" />
+      <source>Low Power Mode Off</source>
+      <translation>Аз энергия режимын сүндерергә</translation>
+    </message>
+  </context>
+  <context>
+    <name>CommandResult</name>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="9" />
+      <source>Owner</source>
+      <translation>Хуҗа</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="10" />
+      <source>Driver</source>
+      <translation>Йөртүче</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="11" />
+      <source>Service</source>
+      <translation>Сервис</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="12" />
+      <source>Fleet manager</source>
+      <translation>Автопарк менеджеры</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="13" />
+      <source>Vehicle monitor</source>
+      <translation>Автомобиль күзәтүчесе</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="14" />
+      <source>Charging manager</source>
+      <translation>Зарядка менеджеры</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="15" />
+      <source>Guest</source>
+      <translation>Кунак</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="16" />
+      <source>No role</source>
+      <translation>Рольсез</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="20" />
+      <source>Key card</source>
+      <translation>Ачкыч-карта</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="21" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="22" />
+      <source>Android phone</source>
+      <translation>Android телефон</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="23" />
+      <source>App or service (cloud key)</source>
+      <translation>Кушымта яки хезмәт (болыт ачкычы)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="24" />
+      <source>Unknown type</source>
+      <translation>Билгесез төр</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>Yes</source>
+      <translation>Әйе</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>No</source>
+      <translation>Юк</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="125" />
+      <source>None</source>
+      <translation>Юк</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="165" />
+      <source>Done</source>
+      <translation>Әзер</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="177" />
+      <source>this phone</source>
+      <translation>бу телефон</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="181" />
+      <source>Keys in the car: %1</source>
+      <translation>Автомобильдәге ачкычлар: %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="188" />
+      <source>Tap to show the details</source>
+      <translation>Тулырак күрү өчен басыгыз</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="187" />
+      <source>The car reported nothing</source>
+      <translation>Автомобиль бернәрсә дә хәбәр итмәде</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="195" />
+      <source>Every day</source>
+      <translation>Көн саен</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="197" />
+      <source>Weekdays</source>
+      <translation>Эш көннәре</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="205" />
+      <source>No days</source>
+      <translation>Көннәр сайланмаган</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="249" />
+      <source>Ready at %1</source>
+      <translation>%1 вакытка әзер</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="253" />
+      <source>From %1</source>
+      <translation>Башы: %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="254" />
+      <source>Until %1</source>
+      <translation>Ахыры: %1</translation>
     </message>
   </context>
   <context>
@@ -570,6 +1006,79 @@
       <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>Торышны яңартырга</translation>
+    </message>
+  </context>
+  <context>
+    <name>KeysPage</name>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="54" />
+      <source>The car's answer could not be read</source>
+      <translation>Автомобиль җавабын укып булмады</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key added</source>
+      <translation>Ачкыч өстәлде</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key removed</source>
+      <translation>Ачкыч бетерелде</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="91" />
+      <source>Add key</source>
+      <translation>Ачкыч өстәргә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="96" />
+      <source>Refresh</source>
+      <translation>Яңартырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="112" />
+      <source>Reading the car's keys...</source>
+      <translation>Автомобиль ачкычлары укыла...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="113" />
+      <source>Adding the key...</source>
+      <translation>Ачкыч өстәлә...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="114" />
+      <source>Removing the key...</source>
+      <translation>Ачкыч бетерелә...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="126" />
+      <source>Removing key</source>
+      <translation>Ачкыч бетерелә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="144" />
+      <source>This phone · %1</source>
+      <translation>Бу телефон · %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="153" />
+      <source>Remove</source>
+      <translation>Бетерергә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>No keys</source>
+      <translation>Ачкычлар юк</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>Keys not read</source>
+      <translation>Ачкычлар укылмады</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="164" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>Телефон ачкычы автомобильгә тоташкач, кабатлап карау өчен аска тартыгыз</translation>
     </message>
   </context>
   <context>
@@ -741,6 +1250,220 @@
       <location filename="../qml/pages/PairingPage.qml" line="199" />
       <source>List Enrolled Keys</source>
       <translation>Теркәлгән ачкычларны күрсәтергә</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResultPage</name>
+    <message>
+      <location filename="../qml/pages/ResultPage.qml" line="22" />
+      <source>Nothing to show</source>
+      <translation>Күрсәтергә бернәрсә дә юк</translation>
+    </message>
+  </context>
+  <context>
+    <name>ScheduleDialog</name>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="51" />
+      <source>Asking the car where it is...</source>
+      <translation>Автомобильнең кайда икәне сорала...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="73" />
+      <source>The car's location</source>
+      <translation>Автомобиль урыны</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="75" />
+      <source>The car did not report its location</source>
+      <translation>Автомобиль үз урынын хәбәр итмәде</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>Change schedule</source>
+      <translation>Графикны үзгәртергә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>New schedule</source>
+      <translation>Яңа график</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="117" />
+      <source>Save</source>
+      <translation>Сакларга</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="120" />
+      <source>Days</source>
+      <translation>Көннәр</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Charging</source>
+      <translation>Зарядка</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Time</source>
+      <translation>Вакыт</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="138" />
+      <source>Start charging</source>
+      <translation>Зарядканы башларга</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="144" />
+      <source>Start at</source>
+      <translation>Башлау вакыты</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="150" />
+      <source>Stop charging</source>
+      <translation>Зарядканы туктатырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="156" />
+      <source>Stop at</source>
+      <translation>Туктату вакыты</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="162" />
+      <source>Ready at</source>
+      <translation>Әзер булу вакыты</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="169" />
+      <source>Repeat</source>
+      <translation>Кабатлау</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="172" />
+      <source>Every week</source>
+      <translation>Атна саен</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="173" />
+      <source>Only once</source>
+      <translation>Бер генә тапкыр</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="179" />
+      <source>Enabled</source>
+      <translation>Кабызылган</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="183" />
+      <source>Location</source>
+      <translation>Урын</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="191" />
+      <source>The schedule applies only when the car is at this place.</source>
+      <translation>График автомобиль бу урында булганда гына гамәлдә.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="197" />
+      <source>Latitude</source>
+      <translation>Киңлек</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="204" />
+      <source>Longitude</source>
+      <translation>Озынлык</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="211" />
+      <source>Use the car's location</source>
+      <translation>Автомобиль урынын кулланырга</translation>
+    </message>
+  </context>
+  <context>
+    <name>SchedulesPage</name>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="62" />
+      <source>The car's answer could not be read</source>
+      <translation>Автомобиль җавабын укып булмады</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule saved</source>
+      <translation>График сакланды</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule removed</source>
+      <translation>График бетерелде</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="99" />
+      <source>Add schedule</source>
+      <translation>График өстәргә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="104" />
+      <source>Refresh</source>
+      <translation>Яңартырга</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="120" />
+      <source>Reading the car's schedules...</source>
+      <translation>Автомобиль графиклары укыла...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="121" />
+      <source>Saving the schedule...</source>
+      <translation>График саклана...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="122" />
+      <source>Removing the schedule...</source>
+      <translation>График бетерелә...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="135" />
+      <source>Remove</source>
+      <translation>Бетерергә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="138" />
+      <source>Removing schedule</source>
+      <translation>График бетерелә</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Once</source>
+      <translation>Бер тапкыр</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Every week</source>
+      <translation>Атна саен</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="162" />
+      <source>Off</source>
+      <translation>Сүндерелгән</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>No schedules</source>
+      <translation>Графиклар юк</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>Schedules not read</source>
+      <translation>Графиклар укылмады</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="171" />
+      <source>Pull down to add one</source>
+      <translation>Өстәү өчен аска тартыгыз</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="172" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>Телефон ачкычы автомобильгә тоташкач, кабатлап карау өчен аска тартыгыз</translation>
     </message>
   </context>
   <context>

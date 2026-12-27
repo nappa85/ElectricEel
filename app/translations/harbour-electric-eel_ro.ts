@@ -3,66 +3,65 @@
   <context>
     <name>ArgumentDialog</name>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="87" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="122" />
       <source>Run</source>
       <translation>Execută</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="157" />
-      <location filename="../qml/pages/ArgumentDialog.qml" line="239" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="84" />
       <source> (optional)</source>
       <translation> (opțional)</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="161" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="88" />
       <source>(not set)</source>
       <translation>(nedefinit)</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ArgumentDialog.qml" line="355" />
+      <source>Choose file</source>
+      <translation>Alege fișierul</translation>
     </message>
   </context>
   <context>
     <name>CategoryPage</name>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="43" />
+      <location filename="../qml/pages/CategoryPage.qml" line="50" />
       <source>%1 • %2°C inside</source>
       <translation>%1 • %2 °C în interior</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate on</source>
       <translation>Climatizare pornită</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate off</source>
       <translation>Climatizare oprită</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="50" />
+      <location filename="../qml/pages/CategoryPage.qml" line="57" />
       <source>%1% battery%2</source>
       <translation>%1% baterie%2</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="53" />
+      <location filename="../qml/pages/CategoryPage.qml" line="60" />
       <source> • Charging</source>
       <translation> • Se încarcă</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors locked</source>
       <translation>Uși încuiate</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors unlocked</source>
       <translation>Uși descuiate</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="77" />
-      <source>OK</source>
-      <translation>OK</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="181" />
+      <location filename="../qml/pages/CategoryPage.qml" line="208" />
       <source>Running %1...</source>
       <translation>Se execută %1...</translation>
     </message>
@@ -91,6 +90,7 @@
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="44" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Climate</source>
       <translation>Climatizare</translation>
     </message>
@@ -110,14 +110,14 @@
       <translation>Setează temperatura</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="59" />
-      <source>Seat Heater</source>
-      <translation>Încălzire scaune</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="53" />
+      <source>Temperature</source>
+      <translation>Temperatură</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="63" />
-      <source>Steering Wheel Heater</source>
-      <translation>Încălzire volan</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="57" />
+      <source>Seat Heater</source>
+      <translation>Încălzire scaune</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="68" />
@@ -125,289 +125,725 @@
       <translation>Scaune și climă automat</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="72" />
+      <location filename="../qml/js/CommandCatalog.js" line="74" />
       <source>Add Preconditioning Schedule</source>
       <translation>Programează precondiționarea</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <location filename="../qml/js/CommandCatalog.js" line="75" />
       <source>Remove Preconditioning Schedule</source>
       <translation>Șterge precondiționarea programată</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="78" />
+      <location filename="../qml/js/CommandCatalog.js" line="80" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Charging</source>
       <translation>Încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="81" />
+      <location filename="../qml/js/CommandCatalog.js" line="83" />
       <source>Start Charging</source>
       <translation>Pornește încărcarea</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="82" />
+      <location filename="../qml/js/CommandCatalog.js" line="84" />
       <source>Stop Charging</source>
       <translation>Oprește încărcarea</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="83" />
+      <location filename="../qml/js/CommandCatalog.js" line="85" />
       <source>Open Charge Port</source>
       <translation>Deschide portul de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="84" />
+      <location filename="../qml/js/CommandCatalog.js" line="86" />
       <source>Close Charge Port</source>
       <translation>Închide portul de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="85" />
+      <location filename="../qml/js/CommandCatalog.js" line="87" />
       <source>Set Charge Limit</source>
       <translation>Setează limita de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <location filename="../qml/js/CommandCatalog.js" line="90" />
       <source>Set Charge Current</source>
       <translation>Setează curentul de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <location filename="../qml/js/CommandCatalog.js" line="94" />
       <source>Schedule Charging</source>
       <translation>Programează încărcarea</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="94" />
+      <location filename="../qml/js/CommandCatalog.js" line="97" />
       <source>Cancel Scheduled Charging</source>
       <translation>Anulează încărcarea programată</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <location filename="../qml/js/CommandCatalog.js" line="99" />
       <source>Add Charge Schedule</source>
       <translation>Adaugă program de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="96" />
+      <location filename="../qml/js/CommandCatalog.js" line="100" />
       <source>Remove Charge Schedule</source>
       <translation>Șterge program de încărcare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="101" />
+      <location filename="../qml/js/CommandCatalog.js" line="105" />
       <source>Locks &amp; Security</source>
       <translation>Încuietori și siguranță</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="104" />
+      <location filename="../qml/js/CommandCatalog.js" line="108" />
       <source>Lock</source>
       <translation>Încuie</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="105" />
+      <location filename="../qml/js/CommandCatalog.js" line="109" />
       <source>Unlock</source>
       <translation>Descuie</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="111" />
+      <location filename="../qml/js/CommandCatalog.js" line="115" />
       <source>Remote Start (Keyless Drive)</source>
       <translation>Pornire de la distanță (condus fără cheie)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="112" />
-      <source>Sentry Mode</source>
-      <translation>Mod Santinelă</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="58" />
+      <source>Seat</source>
+      <translation>Scaun</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="114" />
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front left</source>
+      <translation>Față stânga</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front right</source>
+      <translation>Față dreapta</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear left</source>
+      <translation>Spate stânga</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear centre</source>
+      <translation>Spate centru</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear right</source>
+      <translation>Spate dreapta</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row left</source>
+      <translation>Rândul trei stânga</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row right</source>
+      <translation>Rândul trei dreapta</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="61" />
+      <source>Heat level</source>
+      <translation>Nivel de încălzire</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Off</source>
+      <translation>Oprit</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Low</source>
+      <translation>Scăzut</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Medium</source>
+      <translation>Mediu</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>High</source>
+      <translation>Ridicat</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="64" />
+      <source>Steering Wheel Heater On</source>
+      <translation>Pornește încălzirea volanului</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="65" />
+      <source>Steering Wheel Heater Off</source>
+      <translation>Oprește încălzirea volanului</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="69" />
+      <source>Seats</source>
+      <translation>Scaune</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Left front seat</source>
+      <translation>Scaunul din față stânga</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Right front seat</source>
+      <translation>Scaunul din față dreapta</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Both front seats</source>
+      <translation>Ambele scaune din față</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Automatic</source>
+      <translation>Automat</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>On</source>
+      <translation>Pornit</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <source>Preconditioning Schedules</source>
+      <translation>Programe de precondiționare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <source>Charge limit</source>
+      <translation>Limită de încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <source>Charging current</source>
+      <translation>Curent de încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <source>Start charging at</source>
+      <translation>Pornește încărcarea la</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="98" />
+      <source>Charge Schedules</source>
+      <translation>Programe de încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <source>Sentry Mode On</source>
+      <translation>Activează Modul Santinelă</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <source>Sentry Mode Off</source>
+      <translation>Dezactivează Modul Santinelă</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
       <source>Valet Mode On</source>
       <translation>Activează modul valet</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="115" />
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>PIN</source>
+      <translation>PIN</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>4 digits</source>
+      <translation>4 cifre</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="120" />
       <source>Valet Mode Off</source>
       <translation>Dezactivează modul valet</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <location filename="../qml/js/CommandCatalog.js" line="121" />
       <source>Guest Mode On</source>
       <translation>Activează modul invitat</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <location filename="../qml/js/CommandCatalog.js" line="122" />
       <source>Guest Mode Off</source>
       <translation>Dezactivează modul invitat</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="118" />
+      <location filename="../qml/js/CommandCatalog.js" line="123" />
       <source>Erase Guest Data</source>
       <translation>Șterge datele invitatului</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <location filename="../qml/js/CommandCatalog.js" line="124" />
       <source>Auto-Secure (Model X)</source>
       <translation>Autosecurizare (Model X)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="129" />
+      <location filename="../qml/js/CommandCatalog.js" line="134" />
       <source>Trunk, Frunk &amp; Windows</source>
       <translation>Portbagaje și geamuri</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="132" />
+      <location filename="../qml/js/CommandCatalog.js" line="137" />
       <source>Open Rear Trunk</source>
       <translation>Deschide portbagajul spate</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="133" />
+      <location filename="../qml/js/CommandCatalog.js" line="138" />
       <source>Move Rear Trunk</source>
       <translation>Mută portbagajul spate</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="134" />
+      <location filename="../qml/js/CommandCatalog.js" line="139" />
       <source>Close Rear Trunk</source>
       <translation>Închide portbagajul spate</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="135" />
+      <location filename="../qml/js/CommandCatalog.js" line="140" />
       <source>Open Front Trunk</source>
       <translation>Deschide portbagajul față</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="136" />
+      <location filename="../qml/js/CommandCatalog.js" line="141" />
       <source>Open Tonneau (Cybertruck)</source>
       <translation>Deschide tonneau (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="137" />
+      <location filename="../qml/js/CommandCatalog.js" line="142" />
       <source>Close Tonneau (Cybertruck)</source>
       <translation>Închide tonneau (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="138" />
+      <location filename="../qml/js/CommandCatalog.js" line="143" />
       <source>Stop Tonneau (Cybertruck)</source>
       <translation>Oprește tonneau (Cybertruck)</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="139" />
+      <location filename="../qml/js/CommandCatalog.js" line="144" />
       <source>Vent Windows</source>
       <translation>Aerisește geamurile</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="140" />
+      <location filename="../qml/js/CommandCatalog.js" line="145" />
       <source>Close Windows</source>
       <translation>Închide geamurile</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="145" />
+      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Media</source>
       <translation>Media</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="148" />
+      <location filename="../qml/js/CommandCatalog.js" line="153" />
       <source>Play / Pause</source>
       <translation>Redare / Pauză</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="149" />
+      <location filename="../qml/js/CommandCatalog.js" line="154" />
       <source>Next Track</source>
       <translation>Pista următoare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="155" />
       <source>Previous Track</source>
       <translation>Pista anterioară</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="151" />
+      <location filename="../qml/js/CommandCatalog.js" line="156" />
       <source>Next Favorite</source>
       <translation>Favorita următoare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="152" />
+      <location filename="../qml/js/CommandCatalog.js" line="157" />
       <source>Previous Favorite</source>
       <translation>Favorita anterioară</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="153" />
+      <location filename="../qml/js/CommandCatalog.js" line="158" />
       <source>Volume Up</source>
       <translation>Volum mai tare</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="154" />
+      <location filename="../qml/js/CommandCatalog.js" line="159" />
       <source>Volume Down</source>
       <translation>Volum mai încet</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="155" />
+      <location filename="../qml/js/CommandCatalog.js" line="160" />
       <source>Set Volume</source>
       <translation>Setează volumul</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="162" />
+      <location filename="../qml/js/CommandCatalog.js" line="161" />
+      <source>Volume</source>
+      <translation>Volum</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="167" />
       <source>Software</source>
       <translation>Software</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="169" />
+      <location filename="../qml/js/CommandCatalog.js" line="172" />
       <source>Start Software Update</source>
       <translation>Pornește actualizarea software</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="172" />
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>Start in</source>
+      <translation>Pornește peste</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>min</source>
+      <translation>min</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="175" />
       <source>Cancel Software Update</source>
       <translation>Anulează actualizarea software</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="177" />
+      <location filename="../qml/js/CommandCatalog.js" line="180" />
       <source>Keys</source>
       <translation>Chei</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="180" />
+      <location filename="../qml/js/CommandCatalog.js" line="183" />
+      <source>Keys in the Car</source>
+      <translation>Chei în mașină</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="184" />
       <source>List Enrolled Keys</source>
       <translation>Listează cheile înregistrate</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="187" />
+      <location filename="../qml/js/CommandCatalog.js" line="191" />
       <source>Add Key</source>
       <translation>Adaugă cheie</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Public key file</source>
+      <translation>Fișierul cheii publice</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Choose a .pem file</source>
+      <translation>Alege un fișier .pem</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Role</source>
+      <translation>Rol</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Owner</source>
+      <translation>Proprietar</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Driver</source>
+      <translation>Șofer</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="194" />
+      <source>Key type</source>
+      <translation>Tip de cheie</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>App or service (cloud key)</source>
+      <translation>Aplicație sau serviciu (cheie în cloud)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Android phone</source>
+      <translation>Telefon Android</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Key card</source>
+      <translation>Card-cheie</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="198" />
       <source>Remove Key</source>
       <translation>Șterge cheie</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="199" />
+      <source>Public key</source>
+      <translation>Cheie publică</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="206" />
       <source>Session Info</source>
       <translation>Info sesiune</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="207" />
+      <location filename="../qml/js/CommandCatalog.js" line="208" />
+      <source>System</source>
+      <translation>Sistem</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Vehicle security</source>
+      <translation>Securitatea vehiculului</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Infotainment</source>
+      <translation>Infotainment</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="215" />
       <source>Diagnostics</source>
       <translation>Diagnostic</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="210" />
+      <location filename="../qml/js/CommandCatalog.js" line="218" />
       <source>Ping Vehicle</source>
       <translation>Ping vehicul</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="218" />
+      <location filename="../qml/js/CommandCatalog.js" line="224" />
       <source>Get Vehicle State</source>
       <translation>Citește starea vehiculului</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="221" />
+      <location filename="../qml/js/CommandCatalog.js" line="225" />
+      <source>Information</source>
+      <translation>Informații</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Driving</source>
+      <translation>Condus</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Location</source>
+      <translation>Locație</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Doors, trunks and windows</source>
+      <translation>Uși, portbagaje și geamuri</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Charge schedules</source>
+      <translation>Programe de încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Preconditioning schedules</source>
+      <translation>Programe de precondiționare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Tire pressure</source>
+      <translation>Presiunea în anvelope</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Media details</source>
+      <translation>Detalii media</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Software update</source>
+      <translation>Actualizare software</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Parental controls</source>
+      <translation>Control parental</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="229" />
       <source>Body Controller State</source>
       <translation>Starea unității de caroserie</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="225" />
-      <source>Keep Accessory Power</source>
-      <translation>Păstrează alimentarea accesoriilor</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="233" />
+      <source>Keep Accessory Power On</source>
+      <translation>Activează alimentarea continuă a accesoriilor</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="226" />
-      <source>Low Power Mode</source>
-      <translation>Mod consum redus</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="234" />
+      <source>Keep Accessory Power Off</source>
+      <translation>Dezactivează alimentarea continuă a accesoriilor</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="235" />
+      <source>Low Power Mode On</source>
+      <translation>Activează modul de consum redus</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="236" />
+      <source>Low Power Mode Off</source>
+      <translation>Dezactivează modul de consum redus</translation>
+    </message>
+  </context>
+  <context>
+    <name>CommandResult</name>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="9" />
+      <source>Owner</source>
+      <translation>Proprietar</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="10" />
+      <source>Driver</source>
+      <translation>Șofer</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="11" />
+      <source>Service</source>
+      <translation>Service</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="12" />
+      <source>Fleet manager</source>
+      <translation>Manager de flotă</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="13" />
+      <source>Vehicle monitor</source>
+      <translation>Monitor vehicul</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="14" />
+      <source>Charging manager</source>
+      <translation>Manager de încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="15" />
+      <source>Guest</source>
+      <translation>Invitat</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="16" />
+      <source>No role</source>
+      <translation>Fără rol</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="20" />
+      <source>Key card</source>
+      <translation>Card-cheie</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="21" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="22" />
+      <source>Android phone</source>
+      <translation>Telefon Android</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="23" />
+      <source>App or service (cloud key)</source>
+      <translation>Aplicație sau serviciu (cheie în cloud)</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="24" />
+      <source>Unknown type</source>
+      <translation>Tip necunoscut</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>Yes</source>
+      <translation>Da</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>No</source>
+      <translation>Nu</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="125" />
+      <source>None</source>
+      <translation>Niciunul</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="165" />
+      <source>Done</source>
+      <translation>Gata</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="177" />
+      <source>this phone</source>
+      <translation>acest telefon</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="181" />
+      <source>Keys in the car: %1</source>
+      <translation>Chei în mașină: %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="188" />
+      <source>Tap to show the details</source>
+      <translation>Atinge pentru a vedea detaliile</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="187" />
+      <source>The car reported nothing</source>
+      <translation>Mașina nu a raportat nimic</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="195" />
+      <source>Every day</source>
+      <translation>În fiecare zi</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="197" />
+      <source>Weekdays</source>
+      <translation>Zile lucrătoare</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="205" />
+      <source>No days</source>
+      <translation>Nicio zi</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="249" />
+      <source>Ready at %1</source>
+      <translation>Gata la %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="253" />
+      <source>From %1</source>
+      <translation>De la %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="254" />
+      <source>Until %1</source>
+      <translation>Până la %1</translation>
     </message>
   </context>
   <context>
@@ -570,6 +1006,79 @@
       <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>Actualizează starea</translation>
+    </message>
+  </context>
+  <context>
+    <name>KeysPage</name>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="54" />
+      <source>The car's answer could not be read</source>
+      <translation>Răspunsul mașinii nu a putut fi citit</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key added</source>
+      <translation>Cheie adăugată</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key removed</source>
+      <translation>Cheie ștearsă</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="91" />
+      <source>Add key</source>
+      <translation>Adaugă cheie</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="96" />
+      <source>Refresh</source>
+      <translation>Actualizează</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="112" />
+      <source>Reading the car's keys...</source>
+      <translation>Se citesc cheile mașinii...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="113" />
+      <source>Adding the key...</source>
+      <translation>Se adaugă cheia...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="114" />
+      <source>Removing the key...</source>
+      <translation>Se șterge cheia...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="126" />
+      <source>Removing key</source>
+      <translation>Se șterge cheia</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="144" />
+      <source>This phone · %1</source>
+      <translation>Acest telefon · %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="153" />
+      <source>Remove</source>
+      <translation>Șterge</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>No keys</source>
+      <translation>Nicio cheie</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>Keys not read</source>
+      <translation>Cheile nu au fost citite</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="164" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>Trage în jos pentru a reîncerca după ce cheia de telefon s-a conectat la mașină</translation>
     </message>
   </context>
   <context>
@@ -741,6 +1250,220 @@
       <location filename="../qml/pages/PairingPage.qml" line="199" />
       <source>List Enrolled Keys</source>
       <translation>Listează cheile înregistrate</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResultPage</name>
+    <message>
+      <location filename="../qml/pages/ResultPage.qml" line="22" />
+      <source>Nothing to show</source>
+      <translation>Nimic de afișat</translation>
+    </message>
+  </context>
+  <context>
+    <name>ScheduleDialog</name>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="51" />
+      <source>Asking the car where it is...</source>
+      <translation>Se întreabă mașina unde se află...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="73" />
+      <source>The car's location</source>
+      <translation>Locația mașinii</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="75" />
+      <source>The car did not report its location</source>
+      <translation>Mașina nu și-a raportat locația</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>Change schedule</source>
+      <translation>Modifică programul</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>New schedule</source>
+      <translation>Program nou</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="117" />
+      <source>Save</source>
+      <translation>Salvează</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="120" />
+      <source>Days</source>
+      <translation>Zile</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Charging</source>
+      <translation>Încărcare</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Time</source>
+      <translation>Oră</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="138" />
+      <source>Start charging</source>
+      <translation>Pornește încărcarea</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="144" />
+      <source>Start at</source>
+      <translation>Începe la</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="150" />
+      <source>Stop charging</source>
+      <translation>Oprește încărcarea</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="156" />
+      <source>Stop at</source>
+      <translation>Se oprește la</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="162" />
+      <source>Ready at</source>
+      <translation>Gata la</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="169" />
+      <source>Repeat</source>
+      <translation>Repetare</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="172" />
+      <source>Every week</source>
+      <translation>În fiecare săptămână</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="173" />
+      <source>Only once</source>
+      <translation>O singură dată</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="179" />
+      <source>Enabled</source>
+      <translation>Activ</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="183" />
+      <source>Location</source>
+      <translation>Locație</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="191" />
+      <source>The schedule applies only when the car is at this place.</source>
+      <translation>Programul se aplică doar când mașina este în acest loc.</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="197" />
+      <source>Latitude</source>
+      <translation>Latitudine</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="204" />
+      <source>Longitude</source>
+      <translation>Longitudine</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="211" />
+      <source>Use the car's location</source>
+      <translation>Folosește locația mașinii</translation>
+    </message>
+  </context>
+  <context>
+    <name>SchedulesPage</name>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="62" />
+      <source>The car's answer could not be read</source>
+      <translation>Răspunsul mașinii nu a putut fi citit</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule saved</source>
+      <translation>Program salvat</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule removed</source>
+      <translation>Program șters</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="99" />
+      <source>Add schedule</source>
+      <translation>Adaugă program</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="104" />
+      <source>Refresh</source>
+      <translation>Actualizează</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="120" />
+      <source>Reading the car's schedules...</source>
+      <translation>Se citesc programele mașinii...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="121" />
+      <source>Saving the schedule...</source>
+      <translation>Se salvează programul...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="122" />
+      <source>Removing the schedule...</source>
+      <translation>Se șterge programul...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="135" />
+      <source>Remove</source>
+      <translation>Șterge</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="138" />
+      <source>Removing schedule</source>
+      <translation>Se șterge programul</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Once</source>
+      <translation>O dată</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Every week</source>
+      <translation>În fiecare săptămână</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="162" />
+      <source>Off</source>
+      <translation>Oprit</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>No schedules</source>
+      <translation>Niciun program</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>Schedules not read</source>
+      <translation>Programele nu au fost citite</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="171" />
+      <source>Pull down to add one</source>
+      <translation>Trage în jos pentru a adăuga unul</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="172" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>Trage în jos pentru a reîncerca după ce cheia de telefon s-a conectat la mașină</translation>
     </message>
   </context>
   <context>

@@ -3,66 +3,65 @@
   <context>
     <name>ArgumentDialog</name>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="87" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="122" />
       <source>Run</source>
       <translation>运行</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="157" />
-      <location filename="../qml/pages/ArgumentDialog.qml" line="239" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="84" />
       <source> (optional)</source>
       <translation>（可选）</translation>
     </message>
     <message>
-      <location filename="../qml/pages/ArgumentDialog.qml" line="161" />
+      <location filename="../qml/pages/ArgumentDialog.qml" line="88" />
       <source>(not set)</source>
       <translation>（未设置）</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ArgumentDialog.qml" line="355" />
+      <source>Choose file</source>
+      <translation>选择文件</translation>
     </message>
   </context>
   <context>
     <name>CategoryPage</name>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="43" />
+      <location filename="../qml/pages/CategoryPage.qml" line="50" />
       <source>%1 • %2°C inside</source>
       <translation>%1 • 内部%2°C</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate on</source>
       <translation>空调开</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="44" />
+      <location filename="../qml/pages/CategoryPage.qml" line="51" />
       <source>Climate off</source>
       <translation>空调关</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="50" />
+      <location filename="../qml/pages/CategoryPage.qml" line="57" />
       <source>%1% battery%2</source>
       <translation>%1% 电量%2</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="53" />
+      <location filename="../qml/pages/CategoryPage.qml" line="60" />
       <source> • Charging</source>
       <translation> • 充电中</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors locked</source>
       <translation>车门已锁</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="58" />
+      <location filename="../qml/pages/CategoryPage.qml" line="65" />
       <source>Doors unlocked</source>
       <translation>车门未锁</translation>
     </message>
     <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="77" />
-      <source>OK</source>
-      <translation>OK</translation>
-    </message>
-    <message>
-      <location filename="../qml/pages/CategoryPage.qml" line="181" />
+      <location filename="../qml/pages/CategoryPage.qml" line="208" />
       <source>Running %1...</source>
       <translation>正在运行 %1...</translation>
     </message>
@@ -91,6 +90,7 @@
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="44" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Climate</source>
       <translation>空调</translation>
     </message>
@@ -110,14 +110,14 @@
       <translation>设置温度</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="59" />
-      <source>Seat Heater</source>
-      <translation>座椅加热</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="53" />
+      <source>Temperature</source>
+      <translation>温度</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="63" />
-      <source>Steering Wheel Heater</source>
-      <translation>方向盘加热</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="57" />
+      <source>Seat Heater</source>
+      <translation>座椅加热</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="68" />
@@ -125,289 +125,725 @@
       <translation>座椅和空调自动</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="72" />
+      <location filename="../qml/js/CommandCatalog.js" line="74" />
       <source>Add Preconditioning Schedule</source>
       <translation>添加定时预处理</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <location filename="../qml/js/CommandCatalog.js" line="75" />
       <source>Remove Preconditioning Schedule</source>
       <translation>删除定时预处理</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="78" />
+      <location filename="../qml/js/CommandCatalog.js" line="80" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Charging</source>
       <translation>充电</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="81" />
+      <location filename="../qml/js/CommandCatalog.js" line="83" />
       <source>Start Charging</source>
       <translation>开始充电</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="82" />
+      <location filename="../qml/js/CommandCatalog.js" line="84" />
       <source>Stop Charging</source>
       <translation>停止充电</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="83" />
+      <location filename="../qml/js/CommandCatalog.js" line="85" />
       <source>Open Charge Port</source>
       <translation>打开充电口</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="84" />
+      <location filename="../qml/js/CommandCatalog.js" line="86" />
       <source>Close Charge Port</source>
       <translation>关闭充电口</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="85" />
+      <location filename="../qml/js/CommandCatalog.js" line="87" />
       <source>Set Charge Limit</source>
       <translation>设置充电上限</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <location filename="../qml/js/CommandCatalog.js" line="90" />
       <source>Set Charge Current</source>
       <translation>设置充电电流</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <location filename="../qml/js/CommandCatalog.js" line="94" />
       <source>Schedule Charging</source>
       <translation>定时充电</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="94" />
+      <location filename="../qml/js/CommandCatalog.js" line="97" />
       <source>Cancel Scheduled Charging</source>
       <translation>取消定时充电</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <location filename="../qml/js/CommandCatalog.js" line="99" />
       <source>Add Charge Schedule</source>
       <translation>添加充电计划</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="96" />
+      <location filename="../qml/js/CommandCatalog.js" line="100" />
       <source>Remove Charge Schedule</source>
       <translation>删除充电计划</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="101" />
+      <location filename="../qml/js/CommandCatalog.js" line="105" />
       <source>Locks &amp; Security</source>
       <translation>门锁和安全</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="104" />
+      <location filename="../qml/js/CommandCatalog.js" line="108" />
       <source>Lock</source>
       <translation>锁定</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="105" />
+      <location filename="../qml/js/CommandCatalog.js" line="109" />
       <source>Unlock</source>
       <translation>解锁</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="111" />
+      <location filename="../qml/js/CommandCatalog.js" line="115" />
       <source>Remote Start (Keyless Drive)</source>
       <translation>远程启动（无钥匙驾驶）</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="112" />
-      <source>Sentry Mode</source>
-      <translation>哨兵模式</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="58" />
+      <source>Seat</source>
+      <translation>座椅</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="114" />
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front left</source>
+      <translation>左前</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Front right</source>
+      <translation>右前</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear left</source>
+      <translation>左后</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear centre</source>
+      <translation>后排中间</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Rear right</source>
+      <translation>右后</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row left</source>
+      <translation>第三排左</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="60" />
+      <source>Third row right</source>
+      <translation>第三排右</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="61" />
+      <source>Heat level</source>
+      <translation>加热档位</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Off</source>
+      <translation>关</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Low</source>
+      <translation>低</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>Medium</source>
+      <translation>中</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="62" />
+      <source>High</source>
+      <translation>高</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="64" />
+      <source>Steering Wheel Heater On</source>
+      <translation>打开方向盘加热</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="65" />
+      <source>Steering Wheel Heater Off</source>
+      <translation>关闭方向盘加热</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="69" />
+      <source>Seats</source>
+      <translation>座椅</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Left front seat</source>
+      <translation>左前座椅</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Right front seat</source>
+      <translation>右前座椅</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="70" />
+      <source>Both front seats</source>
+      <translation>两个前排座椅</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>Automatic</source>
+      <translation>自动</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="71" />
+      <source>On</source>
+      <translation>开</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="73" />
+      <source>Preconditioning Schedules</source>
+      <translation>预处理计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="88" />
+      <source>Charge limit</source>
+      <translation>充电上限</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="91" />
+      <source>Charging current</source>
+      <translation>充电电流</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="95" />
+      <source>Start charging at</source>
+      <translation>开始充电时间</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="98" />
+      <source>Charge Schedules</source>
+      <translation>充电计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <source>Sentry Mode On</source>
+      <translation>打开哨兵模式</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <source>Sentry Mode Off</source>
+      <translation>关闭哨兵模式</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
       <source>Valet Mode On</source>
       <translation>代客模式开</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="115" />
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>PIN</source>
+      <translation>PIN 码</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <source>4 digits</source>
+      <translation>4 位数字</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="120" />
       <source>Valet Mode Off</source>
       <translation>代客模式关</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="116" />
+      <location filename="../qml/js/CommandCatalog.js" line="121" />
       <source>Guest Mode On</source>
       <translation>访客模式开</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="117" />
+      <location filename="../qml/js/CommandCatalog.js" line="122" />
       <source>Guest Mode Off</source>
       <translation>访客模式关</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="118" />
+      <location filename="../qml/js/CommandCatalog.js" line="123" />
       <source>Erase Guest Data</source>
       <translation>清除访客数据</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="119" />
+      <location filename="../qml/js/CommandCatalog.js" line="124" />
       <source>Auto-Secure (Model X)</source>
       <translation>自动保护（Model X）</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="129" />
+      <location filename="../qml/js/CommandCatalog.js" line="134" />
       <source>Trunk, Frunk &amp; Windows</source>
       <translation>行李箱和车窗</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="132" />
+      <location filename="../qml/js/CommandCatalog.js" line="137" />
       <source>Open Rear Trunk</source>
       <translation>打开后备箱</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="133" />
+      <location filename="../qml/js/CommandCatalog.js" line="138" />
       <source>Move Rear Trunk</source>
       <translation>移动后备箱</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="134" />
+      <location filename="../qml/js/CommandCatalog.js" line="139" />
       <source>Close Rear Trunk</source>
       <translation>关闭后备箱</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="135" />
+      <location filename="../qml/js/CommandCatalog.js" line="140" />
       <source>Open Front Trunk</source>
       <translation>打开前备箱</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="136" />
+      <location filename="../qml/js/CommandCatalog.js" line="141" />
       <source>Open Tonneau (Cybertruck)</source>
       <translation>打开 tonneau（Cybertruck）</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="137" />
+      <location filename="../qml/js/CommandCatalog.js" line="142" />
       <source>Close Tonneau (Cybertruck)</source>
       <translation>关闭 tonneau（Cybertruck）</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="138" />
+      <location filename="../qml/js/CommandCatalog.js" line="143" />
       <source>Stop Tonneau (Cybertruck)</source>
       <translation>停止 tonneau（Cybertruck）</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="139" />
+      <location filename="../qml/js/CommandCatalog.js" line="144" />
       <source>Vent Windows</source>
       <translation>通风车窗</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="140" />
+      <location filename="../qml/js/CommandCatalog.js" line="145" />
       <source>Close Windows</source>
       <translation>关闭车窗</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="145" />
+      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
       <source>Media</source>
       <translation>媒体</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="148" />
+      <location filename="../qml/js/CommandCatalog.js" line="153" />
       <source>Play / Pause</source>
       <translation>播放 / 暂停</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="149" />
+      <location filename="../qml/js/CommandCatalog.js" line="154" />
       <source>Next Track</source>
       <translation>下一首</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="150" />
+      <location filename="../qml/js/CommandCatalog.js" line="155" />
       <source>Previous Track</source>
       <translation>上一首</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="151" />
+      <location filename="../qml/js/CommandCatalog.js" line="156" />
       <source>Next Favorite</source>
       <translation>下一个收藏</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="152" />
+      <location filename="../qml/js/CommandCatalog.js" line="157" />
       <source>Previous Favorite</source>
       <translation>上一个收藏</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="153" />
+      <location filename="../qml/js/CommandCatalog.js" line="158" />
       <source>Volume Up</source>
       <translation>调高音量</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="154" />
+      <location filename="../qml/js/CommandCatalog.js" line="159" />
       <source>Volume Down</source>
       <translation>调低音量</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="155" />
+      <location filename="../qml/js/CommandCatalog.js" line="160" />
       <source>Set Volume</source>
       <translation>设置音量</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="162" />
+      <location filename="../qml/js/CommandCatalog.js" line="161" />
+      <source>Volume</source>
+      <translation>音量</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="167" />
       <source>Software</source>
       <translation>软件</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="169" />
+      <location filename="../qml/js/CommandCatalog.js" line="172" />
       <source>Start Software Update</source>
       <translation>开始软件更新</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="172" />
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>Start in</source>
+      <translation>延迟开始</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="173" />
+      <source>min</source>
+      <translation>分钟</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="175" />
       <source>Cancel Software Update</source>
       <translation>取消软件更新</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="177" />
+      <location filename="../qml/js/CommandCatalog.js" line="180" />
       <source>Keys</source>
       <translation>钥匙</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="180" />
+      <location filename="../qml/js/CommandCatalog.js" line="183" />
+      <source>Keys in the Car</source>
+      <translation>车内钥匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="184" />
       <source>List Enrolled Keys</source>
       <translation>列出已注册钥匙</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="187" />
+      <location filename="../qml/js/CommandCatalog.js" line="191" />
       <source>Add Key</source>
       <translation>添加钥匙</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Public key file</source>
+      <translation>公钥文件</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="192" />
+      <source>Choose a .pem file</source>
+      <translation>选择 .pem 文件</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Role</source>
+      <translation>角色</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Owner</source>
+      <translation>车主</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="193" />
+      <source>Driver</source>
+      <translation>驾驶员</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="194" />
+      <source>Key type</source>
+      <translation>钥匙类型</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>App or service (cloud key)</source>
+      <translation>应用或服务（云钥匙）</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Android phone</source>
+      <translation>Android 手机</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="195" />
+      <source>Key card</source>
+      <translation>钥匙卡</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="198" />
       <source>Remove Key</source>
       <translation>删除钥匙</translation>
     </message>
     <message>
       <location filename="../qml/js/CommandCatalog.js" line="199" />
+      <source>Public key</source>
+      <translation>公钥</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="206" />
       <source>Session Info</source>
       <translation>会话信息</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="207" />
+      <location filename="../qml/js/CommandCatalog.js" line="208" />
+      <source>System</source>
+      <translation>系统</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Vehicle security</source>
+      <translation>车辆安全</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="209" />
+      <source>Infotainment</source>
+      <translation>信息娱乐系统</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="215" />
       <source>Diagnostics</source>
       <translation>诊断</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="210" />
+      <location filename="../qml/js/CommandCatalog.js" line="218" />
       <source>Ping Vehicle</source>
       <translation>车辆 ping</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="218" />
+      <location filename="../qml/js/CommandCatalog.js" line="224" />
       <source>Get Vehicle State</source>
       <translation>读取车辆状态</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="221" />
+      <location filename="../qml/js/CommandCatalog.js" line="225" />
+      <source>Information</source>
+      <translation>信息</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Driving</source>
+      <translation>行驶</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Location</source>
+      <translation>位置</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Doors, trunks and windows</source>
+      <translation>车门、后备箱和车窗</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Charge schedules</source>
+      <translation>充电计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Preconditioning schedules</source>
+      <translation>预处理计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Tire pressure</source>
+      <translation>胎压</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Media details</source>
+      <translation>媒体详情</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Software update</source>
+      <translation>软件更新</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="227" />
+      <source>Parental controls</source>
+      <translation>家长控制</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="229" />
       <source>Body Controller State</source>
       <translation>车身控制器状态</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="225" />
-      <source>Keep Accessory Power</source>
-      <translation>保持配件电源</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="233" />
+      <source>Keep Accessory Power On</source>
+      <translation>保持配件电源开启</translation>
     </message>
     <message>
-      <location filename="../qml/js/CommandCatalog.js" line="226" />
-      <source>Low Power Mode</source>
-      <translation>低功耗模式</translation>
+      <location filename="../qml/js/CommandCatalog.js" line="234" />
+      <source>Keep Accessory Power Off</source>
+      <translation>不保持配件电源</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="235" />
+      <source>Low Power Mode On</source>
+      <translation>打开低功耗模式</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandCatalog.js" line="236" />
+      <source>Low Power Mode Off</source>
+      <translation>关闭低功耗模式</translation>
+    </message>
+  </context>
+  <context>
+    <name>CommandResult</name>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="9" />
+      <source>Owner</source>
+      <translation>车主</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="10" />
+      <source>Driver</source>
+      <translation>驾驶员</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="11" />
+      <source>Service</source>
+      <translation>维修</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="12" />
+      <source>Fleet manager</source>
+      <translation>车队管理员</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="13" />
+      <source>Vehicle monitor</source>
+      <translation>车辆监控</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="14" />
+      <source>Charging manager</source>
+      <translation>充电管理员</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="15" />
+      <source>Guest</source>
+      <translation>访客</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="16" />
+      <source>No role</source>
+      <translation>无角色</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="20" />
+      <source>Key card</source>
+      <translation>钥匙卡</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="21" />
+      <source>iPhone</source>
+      <translation>iPhone</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="22" />
+      <source>Android phone</source>
+      <translation>Android 手机</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="23" />
+      <source>App or service (cloud key)</source>
+      <translation>应用或服务（云钥匙）</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="24" />
+      <source>Unknown type</source>
+      <translation>未知类型</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>Yes</source>
+      <translation>是</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="111" />
+      <source>No</source>
+      <translation>否</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="125" />
+      <source>None</source>
+      <translation>无</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="165" />
+      <source>Done</source>
+      <translation>完成</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="177" />
+      <source>this phone</source>
+      <translation>本机</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="181" />
+      <source>Keys in the car: %1</source>
+      <translation>车内钥匙：%1</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="188" />
+      <source>Tap to show the details</source>
+      <translation>点按查看详情</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="187" />
+      <source>The car reported nothing</source>
+      <translation>车辆未返回任何内容</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="195" />
+      <source>Every day</source>
+      <translation>每天</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="197" />
+      <source>Weekdays</source>
+      <translation>工作日</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="205" />
+      <source>No days</source>
+      <translation>未选日期</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="249" />
+      <source>Ready at %1</source>
+      <translation>%1 就绪</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="253" />
+      <source>From %1</source>
+      <translation>%1 起</translation>
+    </message>
+    <message>
+      <location filename="../qml/js/CommandResult.js" line="254" />
+      <source>Until %1</source>
+      <translation>至 %1</translation>
     </message>
   </context>
   <context>
@@ -570,6 +1006,79 @@
       <location filename="../qml/pages/FirstPage.qml" line="550" />
       <source>Refresh Status</source>
       <translation>刷新状态</translation>
+    </message>
+  </context>
+  <context>
+    <name>KeysPage</name>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="54" />
+      <source>The car's answer could not be read</source>
+      <translation>无法读取车辆的应答</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key added</source>
+      <translation>钥匙已添加</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="64" />
+      <source>Key removed</source>
+      <translation>钥匙已删除</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="91" />
+      <source>Add key</source>
+      <translation>添加钥匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="96" />
+      <source>Refresh</source>
+      <translation>刷新</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="112" />
+      <source>Reading the car's keys...</source>
+      <translation>正在读取车辆钥匙...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="113" />
+      <source>Adding the key...</source>
+      <translation>正在添加钥匙...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="114" />
+      <source>Removing the key...</source>
+      <translation>正在删除钥匙...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="126" />
+      <source>Removing key</source>
+      <translation>正在删除钥匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="144" />
+      <source>This phone · %1</source>
+      <translation>本机 · %1</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="153" />
+      <source>Remove</source>
+      <translation>删除</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>No keys</source>
+      <translation>无钥匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="163" />
+      <source>Keys not read</source>
+      <translation>未读取到钥匙</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/KeysPage.qml" line="164" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>手机钥匙连接到车辆后，下拉重试</translation>
     </message>
   </context>
   <context>
@@ -741,6 +1250,220 @@
       <location filename="../qml/pages/PairingPage.qml" line="199" />
       <source>List Enrolled Keys</source>
       <translation>列出已注册钥匙</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResultPage</name>
+    <message>
+      <location filename="../qml/pages/ResultPage.qml" line="22" />
+      <source>Nothing to show</source>
+      <translation>没有可显示的内容</translation>
+    </message>
+  </context>
+  <context>
+    <name>ScheduleDialog</name>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="51" />
+      <source>Asking the car where it is...</source>
+      <translation>正在询问车辆位置...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="73" />
+      <source>The car's location</source>
+      <translation>车辆位置</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="75" />
+      <source>The car did not report its location</source>
+      <translation>车辆未报告其位置</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>Change schedule</source>
+      <translation>修改计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="116" />
+      <source>New schedule</source>
+      <translation>新建计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="117" />
+      <source>Save</source>
+      <translation>保存</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="120" />
+      <source>Days</source>
+      <translation>星期</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Charging</source>
+      <translation>充电</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="134" />
+      <source>Time</source>
+      <translation>时间</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="138" />
+      <source>Start charging</source>
+      <translation>开始充电</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="144" />
+      <source>Start at</source>
+      <translation>开始时间</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="150" />
+      <source>Stop charging</source>
+      <translation>停止充电</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="156" />
+      <source>Stop at</source>
+      <translation>停止时间</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="162" />
+      <source>Ready at</source>
+      <translation>就绪时间</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="169" />
+      <source>Repeat</source>
+      <translation>重复</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="172" />
+      <source>Every week</source>
+      <translation>每周</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="173" />
+      <source>Only once</source>
+      <translation>仅一次</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="179" />
+      <source>Enabled</source>
+      <translation>启用</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="183" />
+      <source>Location</source>
+      <translation>位置</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="191" />
+      <source>The schedule applies only when the car is at this place.</source>
+      <translation>仅当车辆位于此地点时，计划才生效。</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="197" />
+      <source>Latitude</source>
+      <translation>纬度</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="204" />
+      <source>Longitude</source>
+      <translation>经度</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/ScheduleDialog.qml" line="211" />
+      <source>Use the car's location</source>
+      <translation>使用车辆位置</translation>
+    </message>
+  </context>
+  <context>
+    <name>SchedulesPage</name>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="62" />
+      <source>The car's answer could not be read</source>
+      <translation>无法读取车辆的应答</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule saved</source>
+      <translation>计划已保存</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="72" />
+      <source>Schedule removed</source>
+      <translation>计划已删除</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="99" />
+      <source>Add schedule</source>
+      <translation>添加计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="104" />
+      <source>Refresh</source>
+      <translation>刷新</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="120" />
+      <source>Reading the car's schedules...</source>
+      <translation>正在读取车辆计划...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="121" />
+      <source>Saving the schedule...</source>
+      <translation>正在保存计划...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="122" />
+      <source>Removing the schedule...</source>
+      <translation>正在删除计划...</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="135" />
+      <source>Remove</source>
+      <translation>删除</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="138" />
+      <source>Removing schedule</source>
+      <translation>正在删除计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Once</source>
+      <translation>一次</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="161" />
+      <source>Every week</source>
+      <translation>每周</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="162" />
+      <source>Off</source>
+      <translation>关</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>No schedules</source>
+      <translation>无计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="170" />
+      <source>Schedules not read</source>
+      <translation>未读取到计划</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="171" />
+      <source>Pull down to add one</source>
+      <translation>下拉以添加</translation>
+    </message>
+    <message>
+      <location filename="../qml/pages/SchedulesPage.qml" line="172" />
+      <source>Pull down to try again, once the phone key is connected to the car</source>
+      <translation>手机钥匙连接到车辆后，下拉重试</translation>
     </message>
   </context>
   <context>

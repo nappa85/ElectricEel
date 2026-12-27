@@ -441,10 +441,11 @@ impl Core {
                 }
             }
         }
-        // Failures reach the UI only as transient text; keep them in the
-        // phone-key log too. Never log arguments (PINs, coordinates).
+        // Outcomes reach the UI only as transient text; keep them in the
+        // phone-key log too. Never log arguments (PINs, coordinates, keys).
         match &result {
-            Ok(outcome) if !outcome.ok => crate::keylog::log(
+            Ok(outcome) if outcome.ok => crate::keylog::log("core", &format!("command {cmd} ok")),
+            Ok(outcome) => crate::keylog::log(
                 "core",
                 &format!(
                     "command {cmd} failed exit={}: {}",
@@ -453,7 +454,6 @@ impl Core {
                 ),
             ),
             Err(error) => crate::keylog::log("core", &format!("command failed: {error}")),
-            Ok(_) => (),
         }
         result
     }

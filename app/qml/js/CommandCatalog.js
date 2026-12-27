@@ -50,27 +50,29 @@ var CATEGORIES = [
       // glued directly onto the number (22C or 72F) - a bare number always
       // failed to parse. See ArgumentDialog.qml's sliderField.
       cmd("climate-set-temp", qsTr("Set Temperature"), [
-        arg("TEMP", "float", { min: 15, max: 28, step: 0.5, unit: "°C", sendSuffix: "C", def: 21, stateDefault: "driverTempSetting" })
+        arg("TEMP", "float", { label: qsTr("Temperature"), min: 15, max: 28, step: 0.5, unit: "°C", sendSuffix: "C", def: 21, stateDefault: "driverTempSetting" })
       ]),
       // SEAT/LEVEL values are commands_vendor.go's own seats/levels map
-      // keys verbatim - hyphenated positions, off|low|medium|high levels
-      // (not the Fleet-API-flavored underscore names or a numeric level
-      // this previously guessed).
+      // keys verbatim - hyphenated positions, off|low|medium|high levels.
       cmd("seat-heater", qsTr("Seat Heater"), [
-        arg("SEAT", "enum", { values: ["front-left","front-right","2nd-row-left","2nd-row-center","2nd-row-right","3rd-row-left","3rd-row-right"] }),
-        arg("LEVEL", "enum", { values: ["off","low","medium","high"] })
+        arg("SEAT", "enum", { label: qsTr("Seat"),
+          values: ["front-left","front-right","2nd-row-left","2nd-row-center","2nd-row-right","3rd-row-left","3rd-row-right"],
+          labels: [qsTr("Front left"), qsTr("Front right"), qsTr("Rear left"), qsTr("Rear centre"), qsTr("Rear right"), qsTr("Third row left"), qsTr("Third row right")] }),
+        arg("LEVEL", "enum", { label: qsTr("Heat level"), values: ["off","low","medium","high"],
+          labels: [qsTr("Off"), qsTr("Low"), qsTr("Medium"), qsTr("High")] })
       ]),
-      cmd("steering-wheel-heater", qsTr("Steering Wheel Heater"), [
-        arg("STATE", "enum", { values: ["on","off"] })
-      ]),
+      cmd("steering-wheel-heater", qsTr("Steering Wheel Heater On"), [], undefined, ["on"]),
+      cmd("steering-wheel-heater", qsTr("Steering Wheel Heater Off"), [], undefined, ["off"]),
       // POSITIONS is 'L', 'R', or 'LR' verbatim (commands_vendor.go checks
       // strings.Contains for each letter) - not a comma-separated seat list.
       cmd("auto-seat-and-climate", qsTr("Auto Seat & Climate"), [
-        arg("POSITIONS", "enum", { values: ["L","R","LR"] }),
-        arg("STATE", "enum", { values: ["on","off"], optional: true })
+        arg("POSITIONS", "enum", { label: qsTr("Seats"), values: ["L","R","LR"],
+          labels: [qsTr("Left front seat"), qsTr("Right front seat"), qsTr("Both front seats")] }),
+        arg("STATE", "enum", { label: qsTr("Automatic"), values: ["on","off"], labels: [qsTr("On"), qsTr("Off")] })
       ]),
-      cmd("precondition-schedule-add", qsTr("Add Preconditioning Schedule"), preconditionScheduleAddArgs()),
-      cmd("precondition-schedule-remove", qsTr("Remove Preconditioning Schedule"), scheduleRemoveArgs()),
+      page("precondition-schedules", qsTr("Preconditioning Schedules"), "SchedulesPage.qml", { kind: "precondition" }),
+      cmd("precondition-schedule-add", qsTr("Add Preconditioning Schedule"), preconditionScheduleAddArgs()).unlisted(),
+      cmd("precondition-schedule-remove", qsTr("Remove Preconditioning Schedule"), scheduleRemoveArgs()).unlisted(),
     ]
   },
   {
@@ -83,17 +85,19 @@ var CATEGORIES = [
       cmd("charge-port-open", qsTr("Open Charge Port"), [], portClosed),
       cmd("charge-port-close", qsTr("Close Charge Port"), [], portOpen),
       cmd("charging-set-limit", qsTr("Set Charge Limit"), [
-        arg("PERCENT", "int", { min: 50, max: 100, unit: "%", def: 80, stateDefault: "chargeLimitSoc" })
+        arg("PERCENT", "int", { label: qsTr("Charge limit"), min: 50, max: 100, unit: "%", def: 80, stateDefault: "chargeLimitSoc" })
       ]),
       cmd("charging-set-amps", qsTr("Set Charge Current"), [
-        arg("AMPS", "int", { min: 1, max: 48, unit: "A", def: 16, stateDefault: "chargeCurrent" })
+        arg("AMPS", "int", { label: qsTr("Charging current"), min: 1, max: 48, unit: "A", def: 16, stateDefault: "chargeCurrent" })
       ]),
+      // MINS is minutes after midnight on the wire; the dialog picks a time.
       cmd("charging-schedule", qsTr("Schedule Charging"), [
-        arg("MINS", "int", { min: 0, max: 1439, unit: "min after midnight", def: 0 })
+        arg("MINS", "time", { label: qsTr("Start charging at"), send: "minutes", def: 0 })
       ]),
       cmd("charging-schedule-cancel", qsTr("Cancel Scheduled Charging")),
-      cmd("charging-schedule-add", qsTr("Add Charge Schedule"), chargeScheduleAddArgs()),
-      cmd("charging-schedule-remove", qsTr("Remove Charge Schedule"), scheduleRemoveArgs()),
+      page("charge-schedules", qsTr("Charge Schedules"), "SchedulesPage.qml", { kind: "charge" }),
+      cmd("charging-schedule-add", qsTr("Add Charge Schedule"), chargeScheduleAddArgs()).unlisted(),
+      cmd("charging-schedule-remove", qsTr("Remove Charge Schedule"), scheduleRemoveArgs()).unlisted(),
     ]
   },
   {
@@ -109,9 +113,10 @@ var CATEGORIES = [
       // it from an authenticated VCSEC session with a valid key. Kept in
       // Locks & Security as it's a drive-authorization action.
       cmd("drive", qsTr("Remote Start (Keyless Drive)"), []),
-      cmd("sentry-mode", qsTr("Sentry Mode"), [ arg("STATE", "enum", { values: ["on","off"] }) ]),
+      cmd("sentry-mode", qsTr("Sentry Mode On"), [], undefined, ["on"]),
+      cmd("sentry-mode", qsTr("Sentry Mode Off"), [], undefined, ["off"]),
       // The vehicle only accepts a four-digit valet PIN.
-      cmd("valet-mode-on", qsTr("Valet Mode On"), [ arg("PIN", "pin", { pattern: /^\d{4}$/, placeholder: "4 digits" }) ]),
+      cmd("valet-mode-on", qsTr("Valet Mode On"), [ arg("PIN", "pin", { label: qsTr("PIN"), pattern: /^\d{4}$/, placeholder: qsTr("4 digits") }) ]),
       cmd("valet-mode-off", qsTr("Valet Mode Off")),
       cmd("guest-mode-on", qsTr("Guest Mode On")),
       cmd("guest-mode-off", qsTr("Guest Mode Off")),
@@ -153,7 +158,7 @@ var CATEGORIES = [
       cmd("media-volume-up", qsTr("Volume Up")),
       cmd("media-volume-down", qsTr("Volume Down")),
       cmd("media-set-volume", qsTr("Set Volume"), [
-        arg("VOLUME", "float", { min: 0, max: 10, step: 0.5, def: 5 })
+        arg("VOLUME", "float", { label: qsTr("Volume"), min: 0, max: 10, step: 0.5, def: 5 })
       ]),
     ]
   },
@@ -162,12 +167,10 @@ var CATEGORIES = [
     title: qsTr("Software"),
     icon: "../../img/icons/upgrades.svg",
     commands: [
-      // sendSuffix "s": upstream parses DELAY with Go's time.ParseDuration,
-      // which requires a unit (10m, 2h, ...) - a bare integer only ever
-      // worked by accident at DELAY=0, the one value ParseDuration accepts
-      // unitless.
+      // sendSuffix "m": upstream parses DELAY as a duration with a unit
+      // (protocol_commands.rs delay(): s, m or h, at most an hour).
       cmd("software-update-start", qsTr("Start Software Update"), [
-        arg("DELAY", "int", { min: 0, max: 3600, unit: "s", sendSuffix: "s", def: 0 })
+        arg("DELAY", "int", { label: qsTr("Start in"), min: 0, max: 60, unit: qsTr("min"), sendSuffix: "m", def: 0 })
       ]),
       cmd("software-update-cancel", qsTr("Cancel Software Update")),
     ]
@@ -177,7 +180,8 @@ var CATEGORIES = [
     title: qsTr("Keys"),
     icon: "../../img/icons/lock.svg",
     commands: [
-      cmd("list-keys", qsTr("List Enrolled Keys")),
+      page("keys", qsTr("Keys in the Car"), "KeysPage.qml", {}),
+      cmd("list-keys", qsTr("List Enrolled Keys")).unlisted(),
       // FORM_FACTOR is vcsec.KeyFormFactor's own value names (minus the
       // KEY_FORM_FACTOR_ prefix, case-insensitive) - "phone_key" isn't one
       // of them. This app's own pairing (helper/src/core.rs) enrolls as
@@ -185,20 +189,24 @@ var CATEGORIES = [
       // drive-authorizing key (cloud_key would remote-control but not
       // authorize driving).
       cmd("add-key", qsTr("Add Key"), [
-        arg("PUBLIC_KEY", "string", { placeholder: "path to public_key.pem" }),
-        arg("ROLE", "enum", { values: ["owner","driver"] }),
-        arg("FORM_FACTOR", "enum", { values: ["nfc_card","ios_device","android_device","cloud_key"] }),
+        arg("PUBLIC_KEY", "file", { label: qsTr("Public key file"), placeholder: qsTr("Choose a .pem file") }),
+        arg("ROLE", "enum", { label: qsTr("Role"), values: ["owner","driver"], labels: [qsTr("Owner"), qsTr("Driver")] }),
+        arg("FORM_FACTOR", "enum", { label: qsTr("Key type"), values: ["cloud_key","android_device","ios_device","nfc_card"],
+          labels: [qsTr("App or service (cloud key)"), qsTr("Android phone"), qsTr("iPhone"), qsTr("Key card")] }),
       ]),
+      // KeysPage removes a key from the list: the key goes inline, as hex.
       cmd("remove-key", qsTr("Remove Key"), [
-        arg("PUBLIC_KEY", "string", { placeholder: "path to public_key.pem" }),
-      ]),
+        arg("PUBLIC_KEY", "string", { label: qsTr("Public key") }),
+      ]).unlisted(),
       // rename-key omitted: requiresFleetAPI is true
       // (commands_vendor.go:438) and this app is BLE-only, so it always
       // fails with "command requires a FleetAPI OAuth token" - no point
       // offering a button guaranteed to error.
+      // PUBLIC_KEY is this phone's own key (CategoryPage fills it in).
       cmd("session-info", qsTr("Session Info"), [
-        arg("PUBLIC_KEY", "string", { placeholder: "path to public_key.pem" }),
-        arg("DOMAIN", "enum", { values: ["vcsec","infotainment"] }),
+        arg("PUBLIC_KEY", "hidden", { source: "ownPublicKey" }),
+        arg("DOMAIN", "enum", { label: qsTr("System"), values: ["vcsec","infotainment"],
+          labels: [qsTr("Vehicle security"), qsTr("Infotainment")] }),
       ]),
     ]
   },
@@ -212,24 +220,53 @@ var CATEGORIES = [
       // (pkg/vehicle/state.go's StateCategory constants), not the Fleet
       // API's vehicle_data JSON section names - short/hyphenated, not
       // "_state"-suffixed. Verified against the v0.4.1 tag this project
-      // pins (see docs/limitations.md); a previous guess here used the wrong
-      // (Fleet API) names and made every "state" call fail before it ever
-      // reached BLE.
+      // pins (see docs/limitations.md).
       cmd("state", qsTr("Get Vehicle State"), [
-        arg("CATEGORY", "enum", { values: ["charge","climate","drive","location","closures","charge-schedule","precondition-schedule","tire-pressure","media","media-detail","software-update","parental-controls"] })
+        arg("CATEGORY", "enum", { label: qsTr("Information"),
+          values: ["charge","climate","drive","location","closures","charge-schedule","precondition-schedule","tire-pressure","media","media-detail","software-update","parental-controls"],
+          labels: [qsTr("Charging"), qsTr("Climate"), qsTr("Driving"), qsTr("Location"), qsTr("Doors, trunks and windows"), qsTr("Charge schedules"), qsTr("Preconditioning schedules"), qsTr("Tire pressure"), qsTr("Media"), qsTr("Media details"), qsTr("Software update"), qsTr("Parental controls")] })
       ]),
       cmd("body-controller-state", qsTr("Body Controller State")),
       // product-info omitted: requiresFleetAPI is true
       // (commands_vendor.go:963), always fails the same way rename-key
       // does in this BLE-only app.
-      cmd("keep-accessory-power", qsTr("Keep Accessory Power"), [ arg("STATE", "enum", { values: ["on","off"] }) ]),
-      cmd("low-power-mode", qsTr("Low Power Mode"), [ arg("STATE", "enum", { values: ["on","off"] }) ]),
+      cmd("keep-accessory-power", qsTr("Keep Accessory Power On"), [], undefined, ["on"]),
+      cmd("keep-accessory-power", qsTr("Keep Accessory Power Off"), [], undefined, ["off"]),
+      cmd("low-power-mode", qsTr("Low Power Mode On"), [], undefined, ["on"]),
+      cmd("low-power-mode", qsTr("Low Power Mode Off"), [], undefined, ["off"]),
     ]
   },
 ]
 
-function cmd(id, label, args, visibleWhen) {
-  return { id: id, label: label, args: args || [], visibleWhen: visibleWhen }
+// `fixedArgs`: the arguments a command without a dialog sends, for the
+// on/off pairs ("Sentry Mode On" sends sentry-mode on).
+function cmd(id, label, args, visibleWhen, fixedArgs) {
+  return { id: id, label: label, args: args || [], visibleWhen: visibleWhen,
+           fixedArgs: fixedArgs || [], listed: true, unlisted: unlisted }
+}
+
+// Kept in the catalog for the pages that run it (schedules, keys), but not
+// a row of its own.
+function unlisted() {
+  this.listed = false
+  return this
+}
+
+// A row that opens a page of its own instead of running a command.
+function page(id, label, file, properties) {
+  return { id: id, label: label, args: [], page: file, pageProperties: properties,
+           fixedArgs: [], listed: true }
+}
+
+// The command `commandId` (listed or not), wherever it is.
+function findCommand(commandId) {
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    var commands = CATEGORIES[i].commands
+    for (var j = 0; j < commands.length; j++)
+      if (commands[j].id === commandId && !commands[j].page)
+        return commands[j]
+  }
+  return null
 }
 
 function arg(name, type, opts) {

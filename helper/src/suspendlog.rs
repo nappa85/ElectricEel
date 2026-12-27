@@ -78,9 +78,10 @@ impl SuspendLog {
     }
 }
 
-/// The battery in `dir`: percentage, remaining charge (finer than the
-/// percentage, so one sleep's drain shows) and whether it is charging.
-/// `?` for what cannot be read.
+/// The battery in `dir`: percentage, remaining charge and whether it is
+/// charging. `?` for what cannot be read. The charge is not always finer
+/// than the percentage: on the test phone (`MediaTek`) it moves in steps of 1%
+/// (37.6 mAh), so drain shows over hours, not over one sleep.
 fn battery(dir: &Path) -> String {
     let capacity = read_u64(&dir.join("capacity")).map_or_else(|| "?".into(), |p| format!("{p}%"));
     // µAh.

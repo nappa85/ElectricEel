@@ -1,0 +1,17 @@
+module Sailfish.Silica
+# Stand-ins for the Sailfish components ArgumentDialog.qml uses, so the
+# dialog's own logic runs in a stock Qt QML engine (tst_argumentdialog.qml).
+Dialog 1.0 Dialog.qml
+DialogHeader 1.0 DialogHeader.qml
+SilicaFlickable 1.0 SilicaFlickable.qml
+ComboBox 1.0 ComboBox.qml
+ContextMenu 1.0 ContextMenu.qml
+MenuItem 1.0 MenuItem.qml
+TextField 1.0 TextField.qml
+Slider 1.0 Slider.qml
+Label 1.0 Label.qml
+singleton Theme 1.0 Theme.qml
+ValueButton 1.0 ValueButton.qml
+Button 1.0 Button.qml
+TextSwitch 1.0 TextSwitch.qml
+SectionHeader 1.0 SectionHeader.qml

@@ -16,8 +16,11 @@ function serialize(factory, input) {
     const context = vm.createContext({ qsTr: (s) => s });
     vm.runInContext(catalogSource.replace(/^\.pragma library\s*$/m, ""), context);
     const args = vm.runInContext(`${factory}()`, context);
+    // The fixtures hold each field's value; the dialog reads it through
+    // valueAt(i), from the field itself.
     args.forEach((arg) => { arg.__value = input[arg.name] ?? ""; });
     context.commandDef = { args };
+    context.valueAt = (i) => String(args[i].__value ?? "");
     vm.runInContext(acceptanceHandler[1], context);
     return Array.from(context.values);
 }
@@ -57,6 +60,11 @@ test("QML commands exist in the protocol library and schedule slots match the Ru
     vm.runInContext(catalogSource.replace(/^\.pragma library\s*$/m, ""), context);
     for (const category of context.CATEGORIES) {
         for (const command of category.commands) {
+            if (command.page) {
+                // A row that opens a page of its own: the page must exist.
+                assert.ok(fs.existsSync(path.join(qmlRoot, "pages", command.page)), `missing page ${command.page}`);
+                continue;
+            }
             assert.ok(names.has(command.id), `missing backend command ${command.id}`);
             if (command.id === "charging-schedule-add" || command.id === "precondition-schedule-add") {
                 assert.deepEqual(Array.from(command.args, (a) => a.name),
@@ -79,16 +87,18 @@ test("Loader initializes unchanged defaults after component completion", () => {
     const loaded = dialogSource.match(/onLoaded:\s*\{([\s\S]*?)\n                    \}/);
     assert.ok(loaded, "Loader initialization handler must be discoverable");
     for (const [spec, expected] of [
-        [{ type: "enum", values: ["left", "right"], __value: "stale" }, "left"],
+        [{ type: "enum", values: ["left", "right"] }, "left"],
         [{ type: "float", min: -90, max: 90, def: 0 }, "0"],
         [{ type: "float", min: 15, max: 28, def: 21, sendSuffix: "C" }, "21C"],
-        [{ type: "enum", optional: true, values: ["once"], __value: "once" }, ""],
+        [{ type: "enum", optional: true, values: ["once"] }, ""],
     ]) {
         let validations = 0;
-        const item = {};
+        // A value left over from before must be replaced.
+        const item = { argValue: "stale" };
         const context = vm.createContext({ argSpec: spec, item, dialog: { revalidate() { validations++; } } });
         vm.runInContext(loaded[1], context);
-        assert.equal(spec.__value, expected);
+        assert.equal(item.argValue, expected);
+        assert.equal(spec.__value, undefined, "the argument definitions must stay read-only");
         assert.equal(item.argSpec, spec);
         assert.equal(validations, 1, "default fields must update form validity");
     }

@@ -96,7 +96,7 @@ test("schedule-remove with TYPE=id and empty ID must be invalid", () => {
         dialog: { formValid: true },
     });
     // The QML function assigns to bare `formValid`; alias it into scope.
-    vm.runInContext(`var formValid = true;\n${revalidate}\nrevalidate();\nthis.__result = formValid;`, context);
+    vm.runInContext(`var formValid = true;\nfunction valueAt(i) { var v = commandDef.args[i].__value; return v === undefined ? "" : String(v); }\n${revalidate}\nrevalidate();\nthis.__result = formValid;`, context);
     const valid = vm.runInContext("__result", context);
     assert.equal(
         valid,

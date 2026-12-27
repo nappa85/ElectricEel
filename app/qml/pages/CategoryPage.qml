@@ -2,6 +2,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../js/CommandCatalog.js" as Catalog
 import "../js/CommandText.js" as CommandText
+import "../js/CommandResult.js" as Result
 
 Page {
     id: page
@@ -18,14 +19,20 @@ Page {
     property var category: Catalog.findCategory(categoryId)
     property string pendingCmd: ""
     property string pendingLabel: ""
+    property string pendingId: ""
     property string lastResult: ""
     property bool lastOk: true
+    // The readable rows of the last reply, shown on ResultPage when the
+    // result line is tapped; empty when the line says it all.
+    property var lastRows: []
 
     // Commands gated by status (see CommandCatalog's visibleWhen): only the
     // toggle action matching the current vehicle state is listed, so the page
     // mirrors reality instead of offering a mix of "on" and "off" rows.
     property var visibleCommands: page.category
-                                   ? page.category.commands.filter(function(commandDef) { return page.commandVisible(commandDef) })
+                                   ? page.category.commands.filter(function(commandDef) {
+                                         return commandDef.listed !== false && page.commandVisible(commandDef)
+                                     })
                                    : []
 
     function commandVisible(commandDef) {
@@ -65,6 +72,7 @@ Page {
         page.pendingCmd = ""
         page.pendingLabel = ""
         page.lastResult = ""
+        page.lastRows = []
     }
 
     Connections {
@@ -74,7 +82,14 @@ Page {
                 return
             page.pendingCmd = ""
             page.lastOk = ok
-            page.lastResult = ok ? (stdOut.length ? stdOut : qsTr("OK")) : CommandText.failure(stdErr, exitCode)
+            if (ok) {
+                var reply = Result.format(page.pendingId, stdOut, teslaClient.publicKeyPem)
+                page.lastResult = reply.summary
+                page.lastRows = reply.rows
+            } else {
+                page.lastResult = CommandText.failure(stdErr, exitCode)
+                page.lastRows = []
+            }
         }
         onCommandError: {
             if (requestId !== page.pendingCmd)
@@ -82,13 +97,16 @@ Page {
             page.pendingCmd = ""
             page.lastOk = false
             page.lastResult = message
+            page.lastRows = []
         }
     }
 
     function execute(commandDef, argValues) {
         page.pendingCmd = teslaClient.newRequestId(commandDef.id, page.vin)
+        page.pendingId = commandDef.id
         page.pendingLabel = commandDef.label
         page.lastResult = ""
+        page.lastRows = []
         teslaClient.runCommand(page.pendingCmd, commandDef.id, argValues || [],
                                Catalog.refreshesStatus(commandDef.id))
     }
@@ -103,23 +121,21 @@ Page {
     // Clones a commandDef whose args' `def` values are seeded from the
     // dashboard reading wherever the catalog marked a `stateDefault` field and
     // the reading exists and is within the arg's own min/max. Always a copy:
-    // the catalog (CommandCatalog.js) is a shared library singleton and the
-    // dialog stores its form values on the args it receives. Falls back to
-    // the catalog's hardcoded `def` when status isn't loaded.
+    // the catalog (CommandCatalog.js) is a shared library singleton. Falls
+    // back to the catalog's hardcoded `def` when status isn't loaded.
     function commandWithStateDefaults(commandDef) {
         var status = page.vehicleStatus || {}
         var copy = {
             id: commandDef.id,
             label: commandDef.label,
+            fixedArgs: commandDef.fixedArgs,
             visibleWhen: commandDef.visibleWhen,
             args: (commandDef.args || []).map(function(a) {
                 var c = {}
                 for (var k in a)
                     c[k] = a[k]
-                // Always drop the previous dialog's value: correctness must
-                // not depend on ArgumentDialog.onLoaded re-syncing every
-                // field type.
-                delete c.__value
+                if (c.source === "ownPublicKey")
+                    c.def = teslaClient.publicKeyPem
                 var cur = c.stateDefault ? status[c.stateDefault] : undefined
                 if (c.stateDefault && cur !== undefined && cur !== null
                         && (c.min === undefined || cur >= c.min)
@@ -158,7 +174,18 @@ Page {
                 width: parent.width
                 height: resultLabel.height + Theme.paddingMedium * 2
                 visible: page.pendingCmd.length > 0 || page.lastResult.length > 0
-                color: Theme.rgba(page.lastOk ? Theme.secondaryHighlightColor : Theme.highlightBackgroundColor, 0.15)
+                color: Theme.rgba(page.lastOk ? Theme.secondaryHighlightColor : Theme.highlightBackgroundColor,
+                                  detailsArea.pressed ? 0.3 : 0.15)
+
+                // A reply with details (vehicle state, session info) opens
+                // them in full.
+                MouseArea {
+                    id: detailsArea
+                    anchors.fill: parent
+                    enabled: page.pendingCmd.length === 0 && page.lastRows.length > 0
+                    onClicked: pageStack.push(Qt.resolvedUrl("ResultPage.qml"),
+                                              { title: page.pendingLabel, rows: page.lastRows })
+                }
 
                 Row {
                     id: resultLabel
@@ -190,10 +217,16 @@ Page {
             enabled: teslaClient.configReady && page.pendingCmd.length === 0
 
             onClicked: {
-                if (modelData.args && modelData.args.length > 0)
+                if (modelData.page) {
+                    var properties = { teslaClient: teslaClient, title: modelData.label }
+                    for (var key in modelData.pageProperties)
+                        properties[key] = modelData.pageProperties[key]
+                    pageStack.push(Qt.resolvedUrl(modelData.page), properties)
+                } else if (modelData.args && modelData.args.length > 0) {
                     page.openArgs(modelData)
-                else
-                    page.execute(modelData, [])
+                } else {
+                    page.execute(modelData, modelData.fixedArgs || [])
+                }
             }
 
             Label {

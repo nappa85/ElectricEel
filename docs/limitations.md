@@ -15,10 +15,12 @@ historically (see `git log` for history).
 - Android sharesheets cannot list the app (Jolla hardcodes that bridge
   for its own apps). From Android apps: copy, then paste into the
   Navigation page.
-- `CommandCatalog.js` argument definitions are shared mutable
-  singletons; the dialog overwrites `__value` on open. Cloned defs always
-  drop the previous `__value` before applying state defaults, so stale
-  values cannot survive across dialogs.
+- `CommandCatalog.js` argument definitions are shared singletons. The
+  dialog never writes to them (its fields hold the values); CategoryPage
+  still hands it a copy, since it seeds defaults from the dashboard.
+- Vehicle state replies are shown with field names derived from the car's
+  own (`chargeLimitSoc` reads "Charge limit soc"): they are many and not
+  translated.
 - `CommandCatalog.js` argument bounds and enum values are best-effort
   from public docs and only guide the dialog (e.g. the valet PIN must be
   4 digits). Rust's `protocol_commands::parse` is the authoritative

@@ -205,7 +205,7 @@ test("R3-6: negative schedule IDs are rejected before submission", () => {
             args: command.args.map((a) => Object.assign({}, a, { __value: a.name === "TYPE" ? "id" : "-5" })),
         };
         const context = vm.createContext({ commandDef, formValid: true });
-        vm.runInContext(`${revalidate[0]}\nrevalidate();\nthis.__result = formValid;`, context);
+        vm.runInContext(`function valueAt(i) { var v = commandDef.args[i].__value; return v === undefined ? "" : String(v); }\n${revalidate[0]}\nrevalidate();\nthis.__result = formValid;`, context);
         assert.equal(vm.runInContext("__result", context), false, `${commandId} accepts ID -5; backend rejects it after queueing`);
     }
 });
@@ -213,10 +213,9 @@ test("R3-6: negative schedule IDs are rejected before submission", () => {
 test("R3-7: opening a dialog never writes form state into the shared catalog", () => {
     // Bug: commandWithStateDefaults() returns the catalog's own commandDef
     // when vehicleStatus is null (CategoryPage nulls it on a VIN change).
-    // ArgumentDialog then stores __value on CommandCatalog's .pragma library
-    // singletons, leaking one dialog's input into the next dialog's initial
-    // revalidate() (Run briefly enabled with stale values) and into every
-    // CategoryPage. Desired: always hand the dialog a private copy.
+    // Seeding defaults from the dashboard then writes `def` on
+    // CommandCatalog's .pragma library singletons, leaking one car's state
+    // into every later dialog. Desired: always hand the dialog a private copy.
     const catalog = library(catalogSource);
     const commandDef = catalog.findCategory("charging").commands.find((c) => c.id === "charging-set-limit");
     const context = vm.createContext({ page: { vehicleStatus: null } });

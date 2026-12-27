@@ -163,7 +163,7 @@ test("ArgumentDialog rejects whitespace-only and non-numeric required input", ()
             dialog: { formValid: true },
             formValid: true,
         });
-        vm.runInContext(`${revalidate[0]}\nrevalidate();\nthis.__result = formValid;`, context);
+        vm.runInContext(`function valueAt(i) { var v = commandDef.args[i].__value; return v === undefined ? "" : String(v); }\n${revalidate[0]}\nrevalidate();\nthis.__result = formValid;`, context);
         assert.equal(
             vm.runInContext("__result", context),
             false,

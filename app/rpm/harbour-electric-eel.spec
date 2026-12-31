@@ -1,6 +1,6 @@
 Name:       harbour-electric-eel
 Summary:    Control your Tesla over Bluetooth, and from afar
-Version:    0.8.0
+Version:    1.0.0
 Release:    1
 License:    ASL 2.0
 URL:        https://github.com/nappa85/ElectricEel
@@ -72,6 +72,14 @@ desktop-file-install --delete-original \
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Thu Dec 31 2026 Marco Napetti <marco.napetti@proton.me> - 1.0.0-1
+- Away from the car, a command Bluetooth could not send goes through Tesla even when the phone key's link is up, and one Tesla hands back to Bluetooth waits its turn there. Wake through Tesla no longer pays to wake a car that is already online, and says so when the car is offline
+- The phone key keeps its link when you open the app after the phone slept, starts after a reboot as soon as you unlock the phone, and the app shows when a command connected or lost the link
+- The secure storage's unlock prompt no longer comes back right after you dismiss it, nor during another one
+- Through Home Assistant, the rear trunk is moved only from a position Home Assistant knows, also right after Wake Vehicle; Volume Up and Down are no longer sent there, as Home Assistant could do nothing or set another volume
+- Map links read more as their sites write them: Yandex Maps (a route's end, a selected place, What's here), Google and Apple directions without a destination, and coordinates written on a later line of shared text; plain numbers there, like a meeting's time, stay text
+- The main page shows "Waiting for the car" when the link drops during a reading, reads the status when the phone key connects with the app open, and no longer reads Home Assistant or Tesla again and again after a failure
+- Erase Guest Data and Replace Key count down before they run, and nothing else starts meanwhile; the cover's Retry is a cover action you can tap
 * Sun Dec 27 2026 Marco Napetti <marco.napetti@proton.me> - 0.8.0-1
 - Control the car out of Bluetooth range through Tesla's servers, chosen in Settings: with Home Assistant's Tesla Fleet integration, or by logging in to Tesla with your own Tesla developer app. Commands and the main page's status work away from the car. Through Tesla, a sleeping car is woken only when you choose Wake Vehicle; Home Assistant wakes it for any command. In range, the phone key always uses Bluetooth
 - With Home Assistant, the main page's status comes from the Tesla Fleet Telemetry integration too when Home Assistant has it: lock, doors, trunks, each window, battery and charging as the car last sent them, also after Home Assistant restarts. Settings shows how many of its readings were found, and connecting again keeps the saved token when the field is left empty

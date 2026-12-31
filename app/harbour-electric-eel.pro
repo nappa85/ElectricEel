@@ -9,7 +9,7 @@ QT += dbus
 # helper/Cargo.toml (and its Cargo.lock), the spec's Version and a %changelog
 # entry: the release workflow checks they all match the tag, it rewrites
 # none; helper/make-app-bundle.sh refuses a build where they differ.
-VERSION = 0.8.0
+VERSION = 1.0.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
 # In-process Rust control core (docs/architecture.md phase 4): the cbindgen

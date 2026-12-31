@@ -1,16 +1,17 @@
-// Data-driven catalog of tesla-control's subcommands, grouped the way the
-// official Tesla app groups its own controls. One generic CategoryPage.qml
-// renders whichever category is passed to it from this list, instead of
-// hand-writing ~10 nearly-identical pages.
+// Data-driven catalog of the car's commands (helper/src/commands.rs, by
+// their names), grouped the way the official Tesla app groups its own
+// controls. One generic CategoryPage.qml renders whichever category is
+// passed to it from this list, instead of hand-writing ~10 nearly-identical
+// pages.
 //
-// Argument bounds/enum values here are best-effort from the public
-// vehicle-command docs and are meant to make entering *valid-looking*
-// values easy - tesla-control itself is still the final authority and will
-// reject anything it doesn't like. If `tesla-control help <cmd>` on-device
-// disagrees with something here, trust the device and fix this file.
+// Argument bounds and choices here make entering valid values easy; the
+// core's parser (helper/src/protocol_commands.rs `parse`) is the authority
+// and refuses anything else, whichever way the command then goes
+// (Bluetooth, Home Assistant or Tesla's servers).
 //
-// arg.type: "int" | "float" | "string" | "pin" | "enum"; optional
-// arg.pattern (RegExp) and arg.input: "text" (no slider) refine the form.
+// arg.type: "int" | "float" | "string" | "pin" | "enum" | "time" (minutes
+// after midnight) | "file" (a path, typed or picked) | "hidden" (filled in
+// by the page: `source`); optional arg.pattern (RegExp) refines the form.
 //
 // arg.stateDefault (optional): name of a VehicleState.js status field whose
 // current value should pre-fill this arg's `def` when the dialog opens (the
@@ -71,8 +72,6 @@ var CATEGORIES = [
         arg("STATE", "enum", { label: qsTr("Automatic"), values: ["on","off"], labels: [qsTr("On"), qsTr("Off")] })
       ]),
       page("precondition-schedules", qsTr("Preconditioning Schedules"), "SchedulesPage.qml", { kind: "precondition" }),
-      cmd("precondition-schedule-add", qsTr("Add Preconditioning Schedule"), preconditionScheduleAddArgs()).unlisted(),
-      cmd("precondition-schedule-remove", qsTr("Remove Preconditioning Schedule"), scheduleRemoveArgs()).unlisted(),
     ]
   },
   {
@@ -81,7 +80,7 @@ var CATEGORIES = [
     icon: "../../img/icons/bolt.svg",
     commands: [
       cmd("charging-start", qsTr("Start Charging"), [], notCharging),
-      cmd("charging-stop", qsTr("Stop Charging"), [], charging),
+      cmd("charging-stop", qsTr("Stop Charging"), [], nearlyCharging),
       cmd("charge-port-open", qsTr("Open Charge Port"), [], portClosed),
       cmd("charge-port-close", qsTr("Close Charge Port"), [], portOpen),
       cmd("charging-set-limit", qsTr("Set Charge Limit"), [
@@ -92,12 +91,10 @@ var CATEGORIES = [
       ]),
       // MINS is minutes after midnight on the wire; the dialog picks a time.
       cmd("charging-schedule", qsTr("Schedule Charging"), [
-        arg("MINS", "time", { label: qsTr("Start charging at"), send: "minutes", def: 0 })
+        arg("MINS", "time", { label: qsTr("Start charging at"), def: 0 })
       ]),
       cmd("charging-schedule-cancel", qsTr("Cancel Scheduled Charging")),
       page("charge-schedules", qsTr("Charge Schedules"), "SchedulesPage.qml", { kind: "charge" }),
-      cmd("charging-schedule-add", qsTr("Add Charge Schedule"), chargeScheduleAddArgs()).unlisted(),
-      cmd("charging-schedule-remove", qsTr("Remove Charge Schedule"), scheduleRemoveArgs()).unlisted(),
     ]
   },
   {
@@ -120,7 +117,8 @@ var CATEGORIES = [
       cmd("valet-mode-off", qsTr("Valet Mode Off")),
       cmd("guest-mode-on", qsTr("Guest Mode On")),
       cmd("guest-mode-off", qsTr("Guest Mode Off")),
-      cmd("erase-guest-data", qsTr("Erase Guest Data")),
+      // Cannot be undone: a remorse countdown first.
+      confirmed(cmd("erase-guest-data", qsTr("Erase Guest Data")), qsTr("Erasing guest data")),
       cmd("autosecure-modelx", qsTr("Auto-Secure (Model X)")),
       // parental-controls-* commands used to be listed here, but they don't
       // exist in cmd/tesla-control/commands.go at the pinned v0.4.1 tag -
@@ -181,27 +179,24 @@ var CATEGORIES = [
     icon: "../../img/icons/lock.svg",
     commands: [
       page("keys", qsTr("Keys in the Car"), "KeysPage.qml", {}),
-      cmd("list-keys", qsTr("List Enrolled Keys")).unlisted(),
-      // FORM_FACTOR is vcsec.KeyFormFactor's own value names (minus the
+      // Not listed: KeysPage's own "Add key" form (which names the key
+      // too) uses this definition. FORM_FACTOR is vcsec.KeyFormFactor's own
+      // value names (minus the
       // KEY_FORM_FACTOR_ prefix, case-insensitive) - "phone_key" isn't one
       // of them. This app's own pairing (helper/src/core.rs) enrolls as
       // android_device, a phone form factor the vehicle treats as a real
       // drive-authorizing key (cloud_key would remote-control but not
       // authorize driving).
-      cmd("add-key", qsTr("Add Key"), [
+      unlisted(cmd("add-key", qsTr("Add Key"), [
         arg("PUBLIC_KEY", "file", { label: qsTr("Public key file"), placeholder: qsTr("Choose a .pem file") }),
         arg("ROLE", "enum", { label: qsTr("Role"), values: ["owner","driver"], labels: [qsTr("Owner"), qsTr("Driver")] }),
         arg("FORM_FACTOR", "enum", { label: qsTr("Key type"), values: ["cloud_key","android_device","ios_device","nfc_card"],
           labels: [qsTr("App or service (cloud key)"), qsTr("Android phone"), qsTr("iPhone"), qsTr("Key card")] }),
-      ]),
-      // KeysPage removes a key from the list: the key goes inline, as hex.
-      cmd("remove-key", qsTr("Remove Key"), [
-        arg("PUBLIC_KEY", "string", { label: qsTr("Public key") }),
-      ]).unlisted(),
+      ])),
       // rename-key omitted: requiresFleetAPI is true
-      // (commands_vendor.go:438) and this app is BLE-only, so it always
-      // fails with "command requires a FleetAPI OAuth token" - no point
-      // offering a button guaranteed to error.
+      // (commands_vendor.go:438): a call on the account, not a command to
+      // the car, which the protocol library never makes (keys are named
+      // in the app, KeysPage). A button for it would always fail.
       // PUBLIC_KEY is this phone's own key (CategoryPage fills it in).
       cmd("session-info", qsTr("Session Info"), [
         arg("PUBLIC_KEY", "hidden", { source: "ownPublicKey" }),
@@ -228,8 +223,7 @@ var CATEGORIES = [
       ]),
       cmd("body-controller-state", qsTr("Body Controller State")),
       // product-info omitted: requiresFleetAPI is true
-      // (commands_vendor.go:963), always fails the same way rename-key
-      // does in this BLE-only app.
+      // (commands_vendor.go:963): an account call, as rename-key.
       cmd("keep-accessory-power", qsTr("Keep Accessory Power On"), [], undefined, ["on"]),
       cmd("keep-accessory-power", qsTr("Keep Accessory Power Off"), [], undefined, ["off"]),
       cmd("low-power-mode", qsTr("Low Power Mode On"), [], undefined, ["on"]),
@@ -242,23 +236,47 @@ var CATEGORIES = [
 // on/off pairs ("Sentry Mode On" sends sentry-mode on).
 function cmd(id, label, args, visibleWhen, fixedArgs) {
   return { id: id, label: label, args: args || [], visibleWhen: visibleWhen,
-           fixedArgs: fixedArgs || [], listed: true, unlisted: unlisted }
+           fixedArgs: fixedArgs || [] }
 }
 
-// Kept in the catalog for the pages that run it (schedules, keys), but not
-// a row of its own.
-function unlisted() {
-  this.listed = false
-  return this
+// A command that cannot be undone: its row counts down `remorse` (a
+// cancellable remorse timer) before it runs.
+function confirmed(commandDef, remorse) {
+  commandDef.remorse = remorse
+  return commandDef
+}
+
+// A command defined for a page of its own (KeysPage), not listed as a row
+// of its category.
+function unlisted(commandDef) {
+  commandDef.unlisted = true
+  return commandDef
 }
 
 // A row that opens a page of its own instead of running a command.
 function page(id, label, file, properties) {
   return { id: id, label: label, args: [], page: file, pageProperties: properties,
-           fixedArgs: [], listed: true }
+           fixedArgs: [] }
 }
 
-// The command `commandId` (listed or not), wherever it is.
+// A copy of `commandDef` to change (its args too, each a copy of its
+// own): the catalog is a shared library singleton. Values are kept as they
+// are, a `pattern` RegExp included (a JSON round trip would turn it into
+// an empty object).
+function copyCommand(commandDef) {
+  var copy = {}
+  for (var key in commandDef)
+    copy[key] = commandDef[key]
+  copy.args = (commandDef.args || []).map(function(arg) {
+    var c = {}
+    for (var k in arg)
+      c[k] = arg[k]
+    return c
+  })
+  return copy
+}
+
+// The command `commandId`, wherever it is.
 function findCommand(commandId) {
   for (var i = 0; i < CATEGORIES.length; i++) {
     var commands = CATEGORIES[i].commands
@@ -286,7 +304,6 @@ function arg(name, type, opts) {
 function climateOn(s)  { return !!s.isClimateOn }
 function climateOff(s) { return !s.isClimateOn }
 function nearlyCharging(s) { return s.chargingState === "Charging" || s.chargingState === "Starting" || s.chargingState === "Calibrating" }
-function charging(s)   { return nearlyCharging(s) }
 function notCharging(s){ return !nearlyCharging(s) }
 function portOpen(s)   { return !!s.chargePortOpen }
 function portClosed(s) { return !s.chargePortOpen }
@@ -298,64 +315,10 @@ function windowsClosed(s){ return s.windowsOpen === false }
 function trunkOpen(s)  { return !!s.trunkRearOpen }
 function trunkClosed(s){ return !s.trunkRearOpen }
 
-// DAYS is GetDays()'s own dayNamesBitMask keys (case-insensitive): Sun,
-// Mon, Tues, Wed, Thurs, Fri, Sat, or all/weekdays - note "Tues"/"Thurs",
-// not "Tue"/"Thu".
-// Optional values retain their backend positions. Empty slots mean omitted;
-// only trailing empty slots can be removed from the wire argument list.
-// Both *-schedule-add commands honor ID (helper/src/protocol_commands.rs
-// reads args[5]): blank creates a new schedule, an existing ID replaces it.
-// Coordinates are typed (input: "text"): a slider over +-90/+-180 degrees
-// cannot hit a real location.
-function chargeScheduleAddArgs() {
-  return [
-    arg("DAYS", "string", { placeholder: "Mon,Tues,Wed" }),
-    arg("TIME", "string", { placeholder: "22:00-06:00 (start or end may be blank)" }),
-    coordinateArg("LATITUDE", 90, "45.464211"),
-    coordinateArg("LONGITUDE", 180, "9.191383"),
-    arg("REPEAT", "enum", { values: ["once"], optional: true }),
-    scheduleIdArg(),
-    arg("ENABLED", "enum", { values: ["true","false"], optional: true }),
-  ]
-}
-
-// Same shape as chargeScheduleAddArgs() except TIME: preconditioning has a
-// single trigger time, not a start-end range.
-function preconditionScheduleAddArgs() {
-  return [
-    arg("DAYS", "string", { placeholder: "Mon,Tues,Wed" }),
-    arg("TIME", "string", { placeholder: "22:00" }),
-    coordinateArg("LATITUDE", 90, "45.464211"),
-    coordinateArg("LONGITUDE", 180, "9.191383"),
-    arg("REPEAT", "enum", { values: ["once"], optional: true }),
-    scheduleIdArg(),
-    arg("ENABLED", "enum", { values: ["true","false"], optional: true }),
-  ]
-}
-
-function coordinateArg(name, limit, placeholder) {
-  return arg(name, "float", { min: -limit, max: limit, input: "text", placeholder: placeholder })
-}
-
-// Schedule IDs are unsigned on the wire (protocol_commands.rs unsigned()).
-function scheduleIdArg() {
-  return arg("ID", "int", { min: 0, placeholder: "leave blank for a new schedule", optional: true })
-}
-
-function scheduleRemoveArgs() {
-  return [
-    // home|work|other remove by category; "id" removes one schedule by
-    // its numeric ID (see list-keys-style ID from the *-add commands'
-    // output). "favorite" was never a real TYPE value.
-    arg("TYPE", "enum", { values: ["home","work","other","id"] }),
-    arg("ID", "int", { min: 0, placeholder: "required when TYPE is id", optional: true }),
-  ]
-}
-
 // Commands whose effect shows on the dashboard (lock, climate, closures,
 // charge readings, or a woken infotainment). Only these ask Rust for the
 // delayed post-command status refresh; honk, media, keys and diagnostics
-// would just occupy the serial BLE queue with four status reads.
+// would just hold the one command slot with a status reading.
 var STATUS_COMMANDS = [
   "wake", "climate-on", "climate-off", "climate-set-temp", "auto-seat-and-climate",
   "charging-start", "charging-stop", "charge-port-open", "charge-port-close",

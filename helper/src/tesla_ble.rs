@@ -1,4 +1,4 @@
-//! Safe owner of the in-process Go protocol library (ABI v4, see
+//! Safe owner of the in-process Go protocol library (ABI v5, see
 //! `helper/session/abi/tesla_ble.h`), driven by `ble.rs`.
 //!
 //! The library has no Bluetooth: it exchanges whole messages with the car
@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::sync::lock;
 
-const ABI_VERSION: u32 = 4;
+const ABI_VERSION: u32 = 5;
 const MAX_CALLBACK_BYTES: usize = 1024 * 1024;
 
 #[repr(C)]
@@ -243,7 +243,7 @@ impl From<u32> for Status {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Domain {
     Unauthenticated,
     Vcsec,
@@ -326,56 +326,45 @@ impl Library {
         // Do not dlclose a Go shared library, including on symbol/version errors:
         // its runtime may already have started threads in library constructors.
         let version: unsafe extern "C" fn() -> u32 =
-            unsafe { std::mem::transmute(symbol(handle, c"ee_abi_version")?) };
+            unsafe { function(handle, c"ee_abi_version")? };
         // SAFETY: every ABI version's function takes nothing and returns u32.
         let version = unsafe { version() };
         if version != ABI_VERSION {
             return Err(Error::Version(version));
         }
-        // SAFETY: trusted library of this ABI exports tesla_ble.h's signatures.
+        // SAFETY: trusted library of this ABI exports tesla_ble.h's signatures,
+        // each field's type the one its symbol has.
         unsafe {
             Ok(Arc::new(Self {
-                create: std::mem::transmute::<*mut libc::c_void, Create>(symbol(
-                    handle,
-                    c"ee_session_create",
-                )?),
-                submit: std::mem::transmute::<*mut libc::c_void, Submit>(symbol(
-                    handle,
-                    c"ee_session_submit",
-                )?),
-                cancel: std::mem::transmute::<*mut libc::c_void, Cancel>(symbol(
-                    handle,
-                    c"ee_session_cancel",
-                )?),
-                stop: std::mem::transmute::<*mut libc::c_void, Lifecycle>(symbol(
-                    handle,
-                    c"ee_session_stop",
-                )?),
-                destroy: std::mem::transmute::<*mut libc::c_void, Lifecycle>(symbol(
-                    handle,
-                    c"ee_session_destroy",
-                )?),
-                link_open: std::mem::transmute::<*mut libc::c_void, LinkState>(symbol(
-                    handle,
-                    c"ee_link_open",
-                )?),
-                link_receive: std::mem::transmute::<*mut libc::c_void, LinkReceive>(symbol(
-                    handle,
-                    c"ee_link_receive",
-                )?),
-                link_sent: std::mem::transmute::<*mut libc::c_void, LinkSent>(symbol(
-                    handle,
-                    c"ee_link_sent",
-                )?),
-                link_down: std::mem::transmute::<*mut libc::c_void, LinkState>(symbol(
-                    handle,
-                    c"ee_link_down",
-                )?),
+                create: function(handle, c"ee_session_create")?,
+                submit: function(handle, c"ee_session_submit")?,
+                cancel: function(handle, c"ee_session_cancel")?,
+                stop: function(handle, c"ee_session_stop")?,
+                destroy: function(handle, c"ee_session_destroy")?,
+                link_open: function(handle, c"ee_link_open")?,
+                link_receive: function(handle, c"ee_link_receive")?,
+                link_sent: function(handle, c"ee_link_sent")?,
+                link_down: function(handle, c"ee_link_down")?,
                 #[cfg(test)]
                 fake: false,
             }))
         }
     }
+}
+
+/// The library's function `name`, as `F`, a function pointer type.
+///
+/// # Safety
+/// As [`symbol`]'s; `F` must be the exact type of the function exported as
+/// `name`.
+unsafe fn function<F: Copy>(handle: *mut libc::c_void, name: &CStr) -> Result<F, Error> {
+    const {
+        assert!(std::mem::size_of::<F>() == std::mem::size_of::<*mut libc::c_void>());
+    }
+    // SAFETY: the caller's.
+    let address = unsafe { symbol(handle, name)? };
+    // SAFETY: a function pointer of the same size, its type the caller's.
+    Ok(unsafe { std::mem::transmute_copy::<*mut libc::c_void, F>(&address) })
 }
 
 fn dl_error() -> String {
@@ -1021,6 +1010,9 @@ pub(crate) mod fake {
         pub(crate) destroy_delay: Duration,
         /// Outcomes for the next operations of a code, used before `statuses`.
         pub(crate) planned: HashMap<u32, VecDeque<Planned>>,
+        /// The reply payload per operation code, when it completes as
+        /// `statuses` says; default empty.
+        pub(crate) payloads: HashMap<u32, Vec<u8>>,
     }
 
     /// One operation's outcome.
@@ -1153,10 +1145,15 @@ pub(crate) mod fake {
     }
 
     fn complete(handle: u64, request: u64, status: u32, error: &str) {
+        complete_with(handle, request, status, error, &[]);
+    }
+
+    fn complete_with(handle: u64, request: u64, status: u32, error: &str, payload: &[u8]) {
         let mut completion = message(CallbackKind::Complete, handle);
         completion.request = request;
         completion.status = status;
         completion.error = Bytes::borrowed(error.as_bytes());
+        completion.payload = Bytes::borrowed(payload);
         deliver(handle, &completion);
     }
 
@@ -1336,7 +1333,12 @@ pub(crate) mod fake {
             .get(&request.operation)
             .cloned()
             .unwrap_or_default();
-        complete(handle, request.id, status, &error);
+        let payload = script
+            .payloads
+            .get(&request.operation)
+            .cloned()
+            .unwrap_or_default();
+        complete_with(handle, request.id, status, &error, &payload);
         0
     }
 
@@ -1384,6 +1386,21 @@ pub(crate) mod fake {
 mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
+
+    /// The header's `EE_ABI_VERSION` is the one Go, the C smoke test and the
+    /// Qt runtime test use; Rust cannot include it, so it is checked here.
+    #[test]
+    fn the_abi_version_is_the_headers() {
+        let header = include_str!("../session/abi/tesla_ble.h");
+        let line = header
+            .lines()
+            .find_map(|line| line.strip_prefix("#define EE_ABI_VERSION "))
+            .expect("tesla_ble.h defines EE_ABI_VERSION");
+        assert_eq!(
+            line.trim().trim_end_matches('u').parse::<u32>().ok(),
+            Some(ABI_VERSION)
+        );
+    }
 
     /// Go aborts on a pointer below 4096 in a pointer-typed value.
     #[test]

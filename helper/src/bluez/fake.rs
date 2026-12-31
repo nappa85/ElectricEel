@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
 use rt::block_on;
-use tokio_stream::StreamExt;
 use zbus::{ObjectPath, Variant};
 
 use crate::dbus::PrivateBus;
@@ -65,7 +65,7 @@ pub(super) struct State {
     /// The paths `Disconnect` was called on.
     pub(super) disconnects: Vec<String>,
     pub(super) writes: Vec<Vec<u8>>,
-    waiting: Vec<zbus::Message>,
+    pub(super) waiting: Vec<zbus::Message>,
     /// `Connected` reads answered with true before the link drops.
     pub(super) drop_after_reads: Option<u32>,
 }

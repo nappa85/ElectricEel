@@ -137,7 +137,8 @@ reaction comes in the same step. Every other action is the same one the
 exhaustive check uses.
 
 For each step the replay does the action for real (starting, maintenance,
-a resume, pairing in its three parts, settings, key generation, a
+a resume, which keeps a link a command left up on a session that runs,
+pairing in its three parts, settings, key generation, a
 command, a session failing, draining events, shutdown) with the fake
 library scripted from the model's choices (a start or stop that fails, a
 pairing the car refuses), then compares configuration, key, the phone-key
@@ -360,7 +361,7 @@ rustup toolchain install nightly-2026-12-24 --component miri,rust-src   # once; 
 cargo install --locked cargo-nextest@0.9.154                            # once; pinned, as in CI
 cd helper
 MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-24 miri nextest run --all-features --lib \
-    -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
+    -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime)::/)'
 ```
 
 nextest runs each test in its own process, so the interpreted tests run on

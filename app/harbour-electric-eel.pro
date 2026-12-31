@@ -5,11 +5,10 @@ CONFIG += c++11
 # Links handed to the app by the system (src/linkreceiver.h).
 QT += dbus
 
-# Single source of the app version, surfaced on the Settings page and
-# compared against the core's GetVersion. The release workflow stamps
-# this (and helper/Cargo.toml) from the same git tag, so a matched pair
-# reports equal versions. Keep in sync with helper/Cargo.toml when bumping
-# outside a release.
+# The app version, shown on the Settings page. Bumped by hand, with
+# helper/Cargo.toml (and its Cargo.lock), the spec's Version and a %changelog
+# entry: the release workflow checks they all match the tag, it rewrites
+# none; helper/make-app-bundle.sh refuses a build where they differ.
 VERSION = 0.8.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
@@ -30,7 +29,6 @@ SOURCES += \
     src/teslaclient.cpp
 
 HEADERS += \
-    src/commandarguments.h \
     src/linkreceiver.h \
     src/teslaclient.h
 
@@ -44,6 +42,7 @@ DISTFILES += \
     qml/ChangelogLauncher.qml \
     qml/cover/CoverPage.qml \
     qml/pages/*.qml \
+    qml/components/*.qml \
     qml/js/*.js \
     translations/harbour-electric-eel.ts \
     translations/harbour-electric-eel_*.ts \

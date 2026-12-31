@@ -1671,3 +1671,66 @@ fn invalidating_a_session_waits_for_its_link_to_end() {
         "Go's session outlived the client's"
     );
 }
+
+/// A command through Tesla's servers goes straight to the library on the
+/// internet link: the radio neither scans for the car nor connects to it,
+/// whether the phone key is off or waiting for the car.
+#[test]
+fn an_internet_command_does_not_use_the_radio() {
+    let text = "5YJ3E1EA0PF499952";
+    let fake = FakeBluez::start();
+    fake.state().experimental = true;
+    let address = fake.address.clone();
+    let make: crate::ble::MakeRadio = Arc::new(move |protocol, _vin, saved| {
+        Radio::at(
+            protocol,
+            VIN,
+            saved,
+            Some(address.clone()),
+            Pacing::default(),
+            Clock::Real,
+        )
+    });
+    let client =
+        crate::protocol_client::ProtocolClient::with_radio(scripted::library(), Clock::Real, make);
+    let vin = crate::ids::vin(text);
+    let key = crate::keys::PrivateKey::generate();
+    let timeouts = crate::protocol_client::Timeouts {
+        connect: 3,
+        command: 2,
+    };
+    scripted::script(text, scripted::Script::default());
+    let run = || {
+        rt::block_on(client.run_over_internet(
+            Domain::Vcsec,
+            Operation::BodyControllerState,
+            vin,
+            &key,
+            timeouts,
+            true,
+            |_, _| async {},
+        ))
+        .unwrap()
+        .unwrap_or_else(|_| panic!("handed back for Bluetooth"))
+    };
+    // Phone key off.
+    let outcome = run();
+    assert!(outcome.ok, "{}", outcome.stderr);
+    // Phone key on, the car not heard yet.
+    client.set_vehicle_address(Some(vin), Some(ADDRESS.parse().unwrap()));
+    rt::block_on(client.start_presence(vin, &key, timeouts)).unwrap();
+    let outcome = run();
+    assert!(outcome.ok, "{}", outcome.stderr);
+    assert_eq!(
+        scripted::submitted(text)
+            .iter()
+            .filter(|code| **code == scripted::CONNECT)
+            .count(),
+        2,
+        "{:?}",
+        scripted::submitted(text)
+    );
+    assert_eq!(fake.calls("StartDiscovery"), 0);
+    assert!(!fake.state().connected, "the radio connected to the car");
+    rt::block_on(client.invalidate());
+}

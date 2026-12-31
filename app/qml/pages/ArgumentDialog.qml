@@ -2,6 +2,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import "../js/CommandResult.js" as Result
+import "../components"
 
 // Builds an input form from a CommandCatalog command's `args` array and,
 // on accept, fills `values` with one string per arg (in order) ready to
@@ -11,6 +12,11 @@ Dialog {
     id: dialog
 
     property var commandDef
+    // The client, for whether another command runs (`actionRunning`).
+    property var teslaClient: null
+    // Run once no command runs: Rust would refuse it, the dialog closed,
+    // what was typed lost.
+    readonly property bool waiting: !!dialog.teslaClient && dialog.teslaClient.actionRunning
     property var values: []
     property bool formValid: false
 
@@ -26,9 +32,9 @@ Dialog {
             ? String(loader.item.argValue) : ""
     }
 
-    // Recompute formValid. Called from each field's value handlers and from
-    // Component.onCompleted: a canAccept binding could not see the fields'
-    // values through valueAt().
+    // Recompute formValid. Called from each field's value handlers and once
+    // a field is loaded (`onLoaded`): a canAccept binding could not see the
+    // fields' values through valueAt().
     function revalidate() {
         if (!commandDef) {
             formValid = false
@@ -59,20 +65,6 @@ Dialog {
                 }
             }
         }
-        // Cross-field rule: schedule-remove TYPE=id requires a numeric ID.
-        // ID is optional in the catalog (omitted for home/work/other), so
-        // the loop above passes TYPE=id with ID=""; the backend would then
-        // reject ["id"] with "missing schedule ID" after a BLE round-trip.
-        for (var j = 0; j < commandDef.args.length; j++) {
-            if (commandDef.args[j].name === "TYPE" && valueAt(j) === "id") {
-                for (var k = 0; k < commandDef.args.length; k++) {
-                    if (commandDef.args[k].name === "ID" && valueAt(k).trim().length === 0) {
-                        formValid = false
-                        return
-                    }
-                }
-            }
-        }
         formValid = true
     }
 
@@ -83,9 +75,9 @@ Dialog {
             return ""
         return (spec.label || spec.name) + (spec.optional ? qsTr(" (optional)") : "")
     }
+    // (An enum's values are all real choices: every enum the catalog has
+    // is required.)
     function choiceLabel(spec, value) {
-        if (value === "")
-            return qsTr("(not set)")
         var index = spec && spec.values ? spec.values.indexOf(value) : -1
         return index >= 0 && spec.labels ? spec.labels[index] : value
     }
@@ -101,7 +93,7 @@ Dialog {
         return Math.max(0, fraction - (parts.length > 1 ? Number(parts[1]) : 0))
     }
 
-    canAccept: dialog.formValid
+    canAccept: dialog.formValid && !dialog.waiting
 
     Component.onCompleted: dialog.revalidate()
 
@@ -136,18 +128,10 @@ Dialog {
                         if (modelData.type === "file") return fileField
                         if (modelData.type === "enum") return enumField
                         if (modelData.type === "pin") return pinField
-                        // Catalog opt-out for ranges a slider cannot resolve
-                        // (coordinates: one pixel would be kilometres).
-                        if (modelData.input === "text") return textField
-                        // Sliders always have *some* value under the thumb,
-                        // so an optional numeric field can't use one - it
-                        // would always send a value, never really skip it
-                        // (see textField's onAccepted skip-when-empty logic,
-                        // which a slider can never trigger). Fall back to
-                        // free text, which starts empty unless a def is set.
+                        // A number in a range: a slider. (Only text is ever
+                        // optional: KeysPage's key name.)
                         if ((modelData.type === "int" || modelData.type === "float")
-                                && modelData.min !== undefined && modelData.max !== undefined
-                                && !modelData.optional)
+                                && modelData.min !== undefined && modelData.max !== undefined)
                             return sliderField
                         return textField
                     }
@@ -156,19 +140,24 @@ Dialog {
                         // Initialize the value here too: an unchanged enum
                         // index or zero-valued slider emits no value change.
                         var value = ""
-                        if (argSpec.type === "enum" && !argSpec.optional && argSpec.values.length)
+                        if (argSpec.type === "enum" && argSpec.values.length)
                             value = argSpec.values[0]
                         else if (argSpec.def !== undefined)
                             value = String(argSpec.def)
-                        else if (!argSpec.optional && argSpec.min !== undefined)
+                        else if (argSpec.min !== undefined)
                             value = String(argSpec.min)
-                        if (!argSpec.optional && (argSpec.type === "int" || argSpec.type === "float"))
+                        if (argSpec.type === "int" || argSpec.type === "float")
                             value += argSpec.sendSuffix || ""
                         item.argSpec = argSpec
                         item.argValue = value
                         dialog.revalidate()
                     }
                 }
+            }
+
+            NoteLabel {
+                visible: dialog.waiting
+                text: qsTr("Another command is running: Run is possible once it ends.")
             }
         }
     }
@@ -178,12 +167,8 @@ Dialog {
         ComboBox {
             property var argSpec
             property string argValue: ""
-            // Optional enums get a real "not set" choice at index 0, whose
-            // value is "" so the backend retains its default while later
-            // arguments keep their positions. Without this, an optional enum always
-            // has *some* selected value (menus have no "nothing selected"
-            // state) and so was never actually skippable.
-            property var choices: argSpec ? (argSpec.optional ? [""].concat(argSpec.values) : argSpec.values) : []
+            // Every enum the catalog has is required: one of its values.
+            property var choices: argSpec ? argSpec.values : []
             label: dialog.fieldLabel(argSpec)
             menu: ContextMenu {
                 Repeater {
@@ -193,10 +178,6 @@ Dialog {
             }
             onCurrentIndexChanged: {
                 if (argSpec && choices.length) argValue = choices[currentIndex]
-                dialog.revalidate()
-            }
-            Component.onCompleted: {
-                if (argSpec && choices.length) argValue = choices[0]
                 dialog.revalidate()
             }
         }
@@ -256,10 +237,6 @@ Dialog {
                     if (argSpec) argValue = value.toFixed(dialog.sliderDecimals(argSpec.step || 0)) + (argSpec.sendSuffix || "")
                     dialog.revalidate()
                 }
-                Component.onCompleted: {
-                    if (argSpec) argValue = value.toFixed(dialog.sliderDecimals(argSpec.step || 0)) + (argSpec.sendSuffix || "")
-                    dialog.revalidate()
-                }
             }
         }
     }
@@ -273,10 +250,6 @@ Dialog {
             placeholderText: argSpec && argSpec.placeholder ? argSpec.placeholder : ""
             text: argSpec && argSpec.def !== undefined ? String(argSpec.def) : ""
             onTextChanged: {
-                if (argSpec) argValue = text
-                dialog.revalidate()
-            }
-            Component.onCompleted: {
                 if (argSpec) argValue = text
                 dialog.revalidate()
             }
@@ -295,38 +268,22 @@ Dialog {
         }
     }
 
-    // A time of day. Sent as "HH:MM", or as minutes after midnight when the
-    // argument says `send: "minutes"`.
+    // A time of day, sent as minutes after midnight.
     Component {
         id: timeField
         ValueButton {
             id: timeButton
             property var argSpec
             property string argValue: ""
-            readonly property bool asMinutes: !!argSpec && argSpec.send === "minutes"
-            readonly property int minutes: {
-                if (argValue.length === 0)
-                    return 0
-                if (asMinutes)
-                    return Number(argValue) || 0
-                var parts = argValue.split(":")
-                return Number(parts[0]) * 60 + Number(parts[1])
-            }
+            readonly property int minutes: Number(argValue) || 0
             width: parent ? parent.width : 0
             label: dialog.fieldLabel(argSpec)
             value: Result.clock(minutes)
             onArgValueChanged: dialog.revalidate()
-            onClicked: {
-                var picker = pageStack.push("Sailfish.Silica.TimePickerDialog", {
-                    hour: Math.floor(minutes / 60),
-                    minute: minutes % 60,
-                    hourMode: DateTime.TwentyFourHours
-                })
-                picker.accepted.connect(function() {
-                    var chosen = picker.hour * 60 + picker.minute
-                    timeButton.argValue = timeButton.asMinutes ? String(chosen) : Result.clock(chosen)
-                })
-            }
+            TimePicker { id: timePicker }
+            onClicked: timePicker.pick(minutes, function(chosen) {
+                timeButton.argValue = String(chosen)
+            })
         }
     }
 

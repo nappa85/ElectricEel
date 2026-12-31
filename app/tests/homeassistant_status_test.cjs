@@ -9,15 +9,19 @@ const state = loadLibrary("VehicleState.js");
 // dashboard reads them with the same functions as the car's own replies.
 const replies = {
     body: JSON.stringify({ vehicleLockState: "VEHICLELOCKSTATE_LOCKED", closureStatuses: { rearTrunk: "CLOSURESTATE_OPEN" } }),
-    closures: JSON.stringify({ closuresState: { locked: true, doorOpenTrunkRear: true, windowOpenDriverFront: false } }),
+    closures: JSON.stringify({ closuresState: { locked: true, doorOpenTrunkRear: true,
+        windowOpenDriverFront: false, windowOpenPassengerFront: false,
+        windowOpenDriverRear: false, windowOpenPassengerRear: false } }),
     climate: JSON.stringify({ climateState: { insideTempCelsius: 22, driverTempSetting: 21, isClimateOn: true } }),
     charge: JSON.stringify({ chargeState: { batteryLevel: 78, chargingState: { Charging: {} }, chargePortDoorOpen: true, chargeLimitSoc: 80 } }),
 };
 
 test("Home Assistant's status replies fill the dashboard like the car's", () => {
-    let status = state.emptyStatus();
-    for (const leg of state.STATUS_LEGS)
-        status = leg.merge(status, replies[leg.stage]);
+    // As Rust's `status` reply carries them: one object by part.
+    const reply = {};
+    for (const { part } of state.STATUS_PARTS)
+        reply[part] = JSON.parse(replies[part]);
+    const status = state.mergeStatus(state.emptyStatus(), JSON.stringify(reply));
     assert.equal(status.locked, true);
     assert.equal(status.trunkRearOpen, true);
     assert.equal(status.windowsOpen, false);

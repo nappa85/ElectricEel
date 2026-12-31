@@ -1,10 +1,16 @@
 # ElectricEel — Sailfish OS GUI for Tesla
 
 Control your Tesla from Sailfish OS over Bluetooth, with a GUI grouped
-like the official Tesla app. No account and no servers: your phone talks
-to the car directly over Bluetooth Low Energy. The only internet use is a
-once-a-day check for a new release on GitHub, which can be turned off in
-Settings.
+like the official Tesla app. Near the car, no account and no servers: your
+phone talks to the car directly over Bluetooth Low Energy.
+
+Away from the car, you can choose to go through your own Home Assistant
+(its Tesla Fleet integration) or through Tesla's Fleet API with your own
+developer app: both are off until you set them up in Settings, and then
+your commands and the car's status go through those servers. The other
+internet uses are a once-a-day check for a new release on GitHub, which can
+be turned off in Settings, and downloading the public key of an app you add
+from a `tesla.com/_ak` link.
 
 ![electric-eel](./electric-eel.png)
 
@@ -29,7 +35,9 @@ Settings.
 
 ## Requirements
 
-- Sailfish OS 4.5 or later with Bluetooth, next to the car for pairing and use.
+- Sailfish OS 5.2 or later with Bluetooth, next to the car for pairing and use.
+  The app is built against 5.2 and needs its C library (glibc 2.39 or newer);
+  5.0 and earlier ship glibc 2.30, so the package will not install there.
 - A Tesla supporting phone keys and an NFC key card (needed once, to
   approve pairing at the center console).
 
@@ -63,7 +71,9 @@ from older versions are moved there automatically.
 
 To navigate somewhere: pull down → **Send Destination**, paste an
 address, coordinates or a map link, preview it, and send. The car must
-be in Bluetooth range.
+be in Bluetooth range, unless you are logged in to Tesla (Settings → Away
+from the car): it then goes through Tesla's servers. Home Assistant cannot
+send destinations.
 
 To change the quick buttons in the open-apps grid: **Settings → Cover actions**,
 choose the left and right actions, then **Save**. Choices are rear trunk, front

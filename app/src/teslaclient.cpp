@@ -1,7 +1,5 @@
 #include "teslaclient.h"
-#include "commandarguments.h"
 
-#include <QDateTime>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -18,8 +16,6 @@ extern "C" {
 TeslaClient::TeslaClient(Runtime *runtime, QObject *parent)
     : QObject(parent), m_runtime(runtime)
 {
-    m_monotonic.start();
-    m_wallMinusMonotonic = QDateTime::currentMSecsSinceEpoch();
     runtime_observe(m_runtime, &TeslaClient::notification, this);
     connect(qApp, &QGuiApplication::applicationStateChanged,
             this, &TeslaClient::onApplicationStateChanged);
@@ -58,6 +54,12 @@ void TeslaClient::deliverNotification(const QByteArray &json)
     const bool ok = event.value("ok").toBool();
     if (type == "initialized") {
         // Snapshot acknowledgement; phone-key state follows separately.
+    } else if (type == "core_stopped") {
+        // A panic, or a task of the core that ended before its time: the app
+        // quits, and Rust shuts down as at any quit (the crash log and the
+        // system notification say so).
+        qWarning() << "TeslaClient: the core stopped:" << event.value("reason").toString();
+        QCoreApplication::exit(1);
     } else if (type == "phone_key_state") {
         const bool active = event.value("active").toBool();
         const QString status = event.value("status").toString();
@@ -84,14 +86,20 @@ void TeslaClient::deliverNotification(const QByteArray &json)
         emit phoneKeyEvent(event.value("kind").toString(), event.value("vin").toString(),
                           event.value("time").toString(), error);
     } else if (type == "command_finished") {
+        actionEnds(id);
         emit commandFinished(id, ok, event.value("stdout").toString(),
-                             event.value("stderr").toString(), event.value("exit_code").toInt());
+                             event.value("stderr").toString(), event.value("exit_code").toInt(),
+                             event.value("via").toString());
     } else if (type == "command_error") {
+        actionEnds(id);
         emit commandError(id, error);
     } else if (type == "key_generated") {
-        emit keyGenerated(ok, event.value("pem").toString(), error);
+        actionEnds(id);
+        emit keyGenerated(id, ok, event.value("pem").toString(), error,
+                          event.value("unusable").toBool());
     } else if (type == "paired") {
-        emit paired(ok, event.value("output").toString(), error);
+        actionEnds(id);
+        emit paired(id, ok, event.value("output").toString(), error);
     } else if (type == "config_saved") {
         emit configSaved(ok, error);
     } else if (type == "automagic_export_finished") {
@@ -100,26 +108,29 @@ void TeslaClient::deliverNotification(const QByteArray &json)
         emit automagicExportFinished(ok, event.value("path").toString(), error);
     } else if (type == "config_loaded") {
         applyConfig(event);
-        emit configLoaded(event.value("vin").toString(), event.value("model").toString(),
-                          event.value("key_name").toString(), event.value("connect_timeout_sec").toInt(),
-                          event.value("command_timeout_sec").toInt(), event.value("has_key").toBool(),
-                          event.value("pem").toString(),
-                          event.value("cover_left_action").toString(),
-                          event.value("cover_right_action").toString());
+        emit configLoaded();
     } else if (type == "destination_previewed") {
         emit destinationPreviewed(id, ok, event.value("kind").toString(),
                                   event.value("value1").toString(), event.value("value2").toString(), error);
     } else if (type == "share_finished") {
+        actionEnds(id);
         emit shareFinished(id, ok, event.value("output").toString(), error);
     } else if (type == "home_assistant_connected") {
         emit homeAssistantConnected(id, ok, event.value("controls").toInt(),
-                                    event.value("readings").toInt(), error);
+                                    event.value("readings").toInt(), error,
+                                    event.value("warning").toString());
     } else if (type == "fleet_login_started") {
         emit fleetLoginStarted(id, ok, event.value("url").toString(), error);
     } else if (type == "changelog") {
         emit changelogReceived(id, event.value("releases").toArray().toVariantList());
     } else if (type == "fleet_connected") {
-        emit fleetConnected(id, ok, error);
+        emit fleetConnected(id, ok, error, event.value("warning").toString());
+    } else if (type == "forgotten") {
+        emit forgotten(event.value("service").toString(), ok, error);
+    } else if (type == "setting_not_saved") {
+        emit settingNotSaved(event.value("setting").toString(), error);
+    } else if (type == "setting_saved") {
+        emit settingSaved(event.value("setting").toString());
     } else if (type == "app_key_fetched") {
         emit appKeyFetched(id, ok, event.value("key").toString(), error);
     } else if (type == "update_available") {
@@ -144,16 +155,23 @@ void TeslaClient::submit(const QJsonObject &request)
     const QString error = QStringLiteral("Control runtime unavailable or request queue full");
     const QString op = request.value("op").toString();
     const QString id = request.value("request_id").toString();
-    if (op == "generate_key") emit keyGenerated(false, QString(), error);
-    else if (op == "pair") emit paired(false, QString(), error);
+    actionEnds(id);
+    if (op == "generate_key") emit keyGenerated(id, false, QString(), error, false);
+    else if (op == "pair") emit paired(id, false, QString(), error);
     else if (op == "set_config") emit configSaved(false, error);
     else if (op == "preview_destination") emit destinationPreviewed(id, false, QString(), QString(), QString(), error);
     else if (op == "share_destination") emit shareFinished(id, false, QString(), error);
     else if (op == "fetch_app_key") emit appKeyFetched(id, false, QString(), error);
-    else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, 0, error);
+    else if (op == "connect_home_assistant") emit homeAssistantConnected(id, false, 0, 0, error, QString());
     else if (op == "start_fleet_login") emit fleetLoginStarted(id, false, QString(), error);
-    else if (op == "finish_fleet_login" || op == "check_fleet") emit fleetConnected(id, false, error);
-    else if (op == "run") emit commandError(id, error);
+    else if (op == "finish_fleet_login" || op == "check_fleet") emit fleetConnected(id, false, error, QString());
+    else if (op == "run" || op == "status") emit commandError(id, error);
+    else if (op == "changelog") emit changelogFailed(id);
+    else if (op == "forget_home_assistant") emit forgotten(QStringLiteral("home_assistant"), false, error);
+    else if (op == "forget_fleet") emit forgotten(QStringLiteral("fleet_api"), false, error);
+    else if (op == "set_notification" || op == "set_phone_may_sleep" || op == "set_update_check"
+             || op == "set_remote" || op == "set_key_name")
+        emit settingNotSaved(op, error);
     else if (op == "get_config") {
         setConfigError(error);
         emit configLoadError(error);
@@ -166,70 +184,59 @@ void TeslaClient::submit(const QJsonObject &request)
     else qWarning() << error << op;
 }
 
+namespace {
+// Sets `field` to `value`: whether it changed.
+template <typename T>
+bool assign(T &field, const T &value)
+{
+    if (field == value)
+        return false;
+    field = value;
+    return true;
+}
+}
+
 void TeslaClient::applyConfig(const QJsonObject &event)
 {
     // Assign everything before notifying, so a handler reacting to one
     // change (e.g. vinChanged) already sees the rest of the new reply.
-    const QString vin = event.value("vin").toString();
-    const QString model = event.value("model").toString();
     const bool hasKey = event.value("has_key").toBool();
-    const QString pem = hasKey ? event.value("pem").toString() : QString();
-    const QString left = event.value("cover_left_action").toString(QStringLiteral("frunk-open"));
-    const QString right = event.value("cover_right_action").toString(QStringLiteral("trunk-open"));
-    const QString vehicleName = event.value("vehicle_name").toString();
-    const bool notificationEnabled = event.value("notification_enabled").toBool();
     QStringList notificationActions;
     for (const QJsonValue &action : event.value("notification_actions").toArray())
         notificationActions.append(action.toString());
-    const bool phoneMaySleep = event.value("phone_may_sleep").toBool();
-    const bool updateCheck = event.value("update_check").toBool(true);
-    const QString remoteMode = event.value("remote_mode").toString(QStringLiteral("off"));
-    const QString homeAssistantUrl = event.value("home_assistant_url").toString();
-    const int homeAssistantControls = event.value("home_assistant_controls").toInt();
-    const int homeAssistantReadings = event.value("home_assistant_readings").toInt();
-    const QString fleetClientId = event.value("fleet_client_id").toString();
-    const QString fleetRegion = event.value("fleet_region").toString();
-    const QVariantMap keyNames = event.value("key_names").toObject().toVariantMap();
-    const bool changelogPending = event.value("changelog_pending").toBool();
-    const bool vinChanged = m_vin != vin;
-    const bool modelChanged = m_model != model;
-    const bool hasKeyChanged = m_hasKey != hasKey;
-    const bool pemChanged = m_publicKeyPem != pem;
-    const bool readyChanged = !m_configReady;
-    const bool errorChanged = !m_configError.isEmpty();
-    const bool coverChanged = m_coverLeftAction != left || m_coverRightAction != right;
-    const bool vehicleNameChanged = m_vehicleName != vehicleName;
-    const bool notificationChanged = m_notificationEnabled != notificationEnabled
-        || m_notificationActions != notificationActions;
-    const bool phoneMaySleepChanged = m_phoneMaySleep != phoneMaySleep;
-    const bool updateCheckChanged = m_updateCheck != updateCheck;
-    const bool remoteChanged = m_remoteMode != remoteMode || m_homeAssistantUrl != homeAssistantUrl
-        || m_homeAssistantControls != homeAssistantControls
-        || m_homeAssistantReadings != homeAssistantReadings || m_fleetClientId != fleetClientId
-        || m_fleetRegion != fleetRegion;
-    const bool keyNamesChanged = m_keyNames != keyNames;
-    const bool changelogPendingChanged = m_changelogPending != changelogPending;
-    m_vin = vin;
-    m_model = model;
-    m_hasKey = hasKey;
-    m_publicKeyPem = pem;
-    m_configReady = true;
-    m_configError.clear();
-    m_coverLeftAction = left;
-    m_coverRightAction = right;
-    m_vehicleName = vehicleName;
-    m_notificationEnabled = notificationEnabled;
-    m_notificationActions = notificationActions;
-    m_phoneMaySleep = phoneMaySleep;
-    m_updateCheck = updateCheck;
-    m_remoteMode = remoteMode;
-    m_homeAssistantUrl = homeAssistantUrl;
-    m_homeAssistantControls = homeAssistantControls;
-    m_homeAssistantReadings = homeAssistantReadings;
-    m_fleetClientId = fleetClientId;
-    m_fleetRegion = fleetRegion;
-    m_keyNames = keyNames;
-    m_changelogPending = changelogPending;
+    const bool vinChanged = assign(m_vin, event.value("vin").toString());
+    const bool modelChanged = assign(m_model, event.value("model").toString());
+    // Notified by configLoaded, which follows every reply.
+    m_keyName = event.value("key_name").toString();
+    m_connectTimeoutSec = event.value("connect_timeout_sec").toInt();
+    m_commandTimeoutSec = event.value("command_timeout_sec").toInt();
+    const bool hasKeyChanged = assign(m_hasKey, hasKey);
+    // Each pair always assigned both: | rather than ||.
+    const bool pemChanged =
+        assign(m_publicKeyPem, hasKey ? event.value("pem").toString() : QString())
+        | assign(m_publicKeyHex, hasKey ? event.value("point").toString() : QString());
+    const bool coverChanged =
+        assign(m_coverLeftAction, event.value("cover_left_action").toString(QStringLiteral("frunk-open")))
+        | assign(m_coverRightAction, event.value("cover_right_action").toString(QStringLiteral("trunk-open")));
+    const bool vehicleNameChanged = assign(m_vehicleName, event.value("vehicle_name").toString());
+    const bool notificationChanged =
+        assign(m_notificationEnabled, event.value("notification_enabled").toBool())
+        | assign(m_notificationActions, notificationActions);
+    const bool phoneMaySleepChanged = assign(m_phoneMaySleep, event.value("phone_may_sleep").toBool());
+    const bool updateCheckChanged = assign(m_updateCheck, event.value("update_check").toBool(true));
+    const bool remoteChanged =
+        assign(m_remoteMode, event.value("remote_mode").toString(QStringLiteral("off")))
+        | assign(m_remoteUsable, event.value("remote_usable").toBool())
+        | assign(m_homeAssistantUrl, event.value("home_assistant_url").toString())
+        | assign(m_homeAssistantControls, event.value("home_assistant_controls").toInt())
+        | assign(m_homeAssistantReadings, event.value("home_assistant_readings").toInt())
+        | assign(m_fleetClientId, event.value("fleet_client_id").toString())
+        | assign(m_fleetRegion, event.value("fleet_region").toString())
+        | assign(m_fleetRedirectUri, event.value("fleet_redirect_uri").toString());
+    const bool keyNamesChanged = assign(m_keyNames, event.value("key_names").toObject().toVariantMap());
+    const bool changelogPendingChanged = assign(m_changelogPending, event.value("changelog_pending").toBool());
+    const bool readyChanged = assign(m_configReady, true);
+    const bool errorChanged = assign(m_configError, QString());
     if (vinChanged) emit this->vinChanged();
     if (modelChanged) emit this->modelChanged();
     if (hasKeyChanged) emit this->hasKeyChanged();
@@ -258,22 +265,55 @@ QString TeslaClient::appVersion() const { return QString::fromLatin1(APP_VERSION
 QString TeslaClient::phoneKeyStatus() const { return m_phoneKeyStatus; }
 
 void TeslaClient::runCommand(const QString &requestId, const QString &cmd, const QVariantList &args,
-                             bool refreshStatus)
+                             bool refreshStatus, const QString &keyName)
 {
+    // Every caller passes strings (the dialogs' values, the catalog's
+    // fixed arguments, String() of the car's numbers).
     QJsonArray values;
-    // Numbers must serialize with a C locale: QVariant::toString() follows
-    // the system locale (e.g. "48,8584" in Italian), which Go's ParseFloat
-    // rejects. Dialog values are already strings; this only guards direct
-    // numeric passes.
     for (const QVariant &arg : args) {
-        values.append(commandArgument(arg));
+        values.append(arg.toString());
     }
+    // Any command holds Rust's slot until it ends; only the dashboard's
+    // status reading (readStatus) gives way to one.
+    actionBegins(requestId);
     submit({{"op", "run"}, {"request_id", requestId}, {"cmd", cmd}, {"args", values},
-            {"refresh_status", refreshStatus}});
+            {"refresh_status", refreshStatus}, {"key_name", keyName}});
 }
 
-void TeslaClient::generateKey(bool force) { submit({{"op", "generate_key"}, {"force", force}}); }
-void TeslaClient::pair() { submit({{"op", "pair"}}); }
+void TeslaClient::readStatus(const QString &requestId)
+{
+    submit({{"op", "status"}, {"request_id", requestId}});
+}
+
+void TeslaClient::actionBegins(const QString &requestId)
+{
+    const bool was = actionRunning();
+    m_actions.insert(requestId);
+    if (!was)
+        emit actionRunningChanged();
+}
+
+void TeslaClient::actionEnds(const QString &requestId)
+{
+    if (m_actions.remove(requestId) && m_actions.isEmpty())
+        emit actionRunningChanged();
+}
+
+// Both hold Rust's one command's place: shown as an action running, so
+// no other command is offered meanwhile (Rust would refuse it). Each has
+// its own request ID (`newRequestId`, the page's before it submits: a
+// failure to submit answers at once): a second one refused does not end
+// the first.
+void TeslaClient::generateKey(const QString &requestId, bool force)
+{
+    actionBegins(requestId);
+    submit({{"op", "generate_key"}, {"request_id", requestId}, {"force", force}});
+}
+void TeslaClient::pair(const QString &requestId)
+{
+    actionBegins(requestId);
+    submit({{"op", "pair"}, {"request_id", requestId}});
+}
 
 void TeslaClient::setConfig(const QString &vin, const QString &model, const QString &keyName,
                             int connectTimeoutSec, int commandTimeoutSec,
@@ -339,6 +379,13 @@ void TeslaClient::checkFleet(const QString &requestId)
 
 void TeslaClient::forgetFleet() { submit({{"op", "forget_fleet"}}); }
 
+void TeslaClient::cancelFleetLogin() { submit({{"op", "cancel_fleet_login"}}); }
+
+bool TeslaClient::isFleetRedirect(const QString &url, const QString &redirect) const
+{
+    return fleet_is_redirect(url.toUtf8().constData(), redirect.toUtf8().constData());
+}
+
 void TeslaClient::forgetHomeAssistant() { submit({{"op", "forget_home_assistant"}}); }
 
 void TeslaClient::requestChangelog(const QString &requestId, bool unseen)
@@ -362,6 +409,7 @@ void TeslaClient::previewDestination(const QString &requestId, const QString &te
 
 void TeslaClient::shareDestination(const QString &requestId, const QString &text)
 {
+    actionBegins(requestId);
     submit({{"op", "share_destination"}, {"request_id", requestId}, {"text", text}});
 }
 
@@ -369,16 +417,8 @@ void TeslaClient::logPowerState(const QString &state) { submit({{"op", "log_ui"}
 
 void TeslaClient::onApplicationStateChanged(Qt::ApplicationState state)
 {
-    // Sailfish reports only Active/Inactive, never ApplicationSuspended, so
-    // Rust's suspended->active resume recovery would never run. A system
-    // suspend stops the monotonic clock but not wall time: when the gap grew
-    // since the previous state change, report the suspend Rust expects.
-    const qint64 wallMinusMonotonic = QDateTime::currentMSecsSinceEpoch() - m_monotonic.elapsed();
-    const bool slept = wallMinusMonotonic - m_wallMinusMonotonic > 10000;
-    m_wallMinusMonotonic = wallMinusMonotonic;
-    if (slept && state != Qt::ApplicationSuspended)
-        submit({{"op", "application_state"}, {"state", "suspended"}});
-
+    // Sailfish reports only Active/Inactive, never ApplicationSuspended:
+    // Rust tells a system suspend from the kernel's clocks itself.
     const char *name = "unknown";
     switch (state) {
     case Qt::ApplicationActive: name = "active"; break;

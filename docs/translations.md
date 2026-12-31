@@ -59,7 +59,7 @@ so a UI string change must ship with its regenerated `.ts` and `.qm` files.
 3. Translate every `<translation>`, removing `type="unfinished"`.
 4. Run `tools/build-qm.sh` and commit the `.ts` and compiled `.qm`.
 
-`app/tests/repo_hygiene_review_test.cjs` checks that every catalog is listed in
+`app/tests/repo_hygiene_test.cjs` checks that every catalog is listed in
 the `.pro`, compiled, complete, and counted in the README.
 
 Shipped languages (39): bg bn cs da de el es et fi fr gu hi hu it kn

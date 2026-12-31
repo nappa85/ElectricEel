@@ -1,4 +1,5 @@
 import QtQuick 2.6
+import "components"
 
 // "What's new" once per version, the first time the app is in the
 // foreground after an update: the phone key may have started it in the
@@ -26,14 +27,16 @@ Item {
         if (!launcher.active || !launcher.client || !launcher.stack)
             return
         if (launcher.unseen !== null) {
-            if (launcher.stack.busy)
-                return
             var releases = launcher.unseen
             launcher.unseen = null
             launcher.shown = true
-            if (releases.length > 0)
-                launcher.stack.push(Qt.resolvedUrl("pages/ChangelogPage.qml"), { releases: releases })
-            launcher.client.markChangelogSeen()
+            // Once the page stack is free: pushed during a transition, it
+            // would be lost.
+            stackGate.run(function() {
+                if (releases.length > 0)
+                    launcher.stack.push(Qt.resolvedUrl("pages/ChangelogPage.qml"), { releases: releases })
+                launcher.client.markChangelogSeen()
+            })
             return
         }
         if (launcher.shown || !launcher.client.changelogPending || launcher.request.length > 0)
@@ -53,11 +56,16 @@ Item {
             launcher.unseen = releases
             launcher.check()
         }
+        // Not sent: asked again when the app is next in front. Not seen
+        // either, so nothing is marked.
+        onChangelogFailed: {
+            if (requestId === launcher.request)
+                launcher.request = ""
+        }
     }
 
-    Connections {
-        target: launcher.stack
-        ignoreUnknownSignals: true
-        onBusyChanged: launcher.check()
+    StackGate {
+        id: stackGate
+        stack: launcher.stack
     }
 }

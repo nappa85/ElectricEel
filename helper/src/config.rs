@@ -1,4 +1,3 @@
-use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -35,14 +34,20 @@ pub(crate) fn normalize_notification_actions(actions: &[CoverAction]) -> Vec<Cov
 /// Trims a vehicle name and checks it is 1..=`MAX_VEHICLE_NAME_LEN`
 /// characters without control characters.
 pub(crate) fn validate_vehicle_name(name: &str) -> Result<&str, String> {
+    match one_line(name, MAX_VEHICLE_NAME_LEN) {
+        Some(name) if !name.is_empty() => Ok(name),
+        _ => Err(format!(
+            "name must be one line of 1..{MAX_VEHICLE_NAME_LEN} characters"
+        )),
+    }
+}
+
+/// `name` trimmed, if it is one line (no control characters) of up to
+/// `max` characters: the car's name, a key's. Empty is the caller's to
+/// refuse or not.
+pub(crate) fn one_line(name: &str, max: usize) -> Option<&str> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_VEHICLE_NAME_LEN {
-        return Err(format!("name must be 1..{MAX_VEHICLE_NAME_LEN} characters"));
-    }
-    if name.chars().any(char::is_control) {
-        return Err("name must not contain control characters".into());
-    }
-    Ok(name)
+    (name.chars().count() <= max && !name.chars().any(char::is_control)).then_some(name)
 }
 
 /// The accepted values of Config.model. `Auto` ("") is "Auto (from VIN)":
@@ -85,42 +90,29 @@ impl Model {
 }
 
 /// Validation failure for a `SetConfig` payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ConfigError {
+    #[error("timeouts must be positive")]
     PositiveTimeout,
+    #[error("timeouts must be <= {MAX_TIMEOUT_SEC}")]
     MaxTimeout,
+    #[error("invalid VIN format (17 alphanumeric chars, no I/O/Q)")]
     InvalidVin,
+    #[error("key name must be <= {MAX_KEY_NAME_LEN} chars (letters, digits, spaces, . _ -)")]
     InvalidKeyName,
+    #[error("model must be one of {}", model_names())]
     InvalidModel,
 }
 
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ConfigError::PositiveTimeout => write!(f, "timeouts must be positive"),
-            ConfigError::MaxTimeout => write!(f, "timeouts must be <= {MAX_TIMEOUT_SEC}"),
-            ConfigError::InvalidVin => {
-                write!(f, "invalid VIN format (17 alphanumeric chars, no I/O/Q)")
-            }
-            ConfigError::InvalidKeyName => write!(
-                f,
-                "key name must be <= {MAX_KEY_NAME_LEN} chars (letters, digits, spaces, . _ -)"
-            ),
-            ConfigError::InvalidModel => write!(
-                f,
-                "model must be one of {}",
-                <Model as strum::VariantArray>::VARIANTS
-                    .iter()
-                    .filter(|m| **m != Model::Auto)
-                    .map(|m| <&str>::from(*m))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
-    }
+/// The models one may choose (`Auto` aside), as `InvalidModel` lists them.
+fn model_names() -> String {
+    <Model as strum::VariantArray>::VARIANTS
+        .iter()
+        .filter(|m| **m != Model::Auto)
+        .map(|m| <&str>::from(*m))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
-
-impl std::error::Error for ConfigError {}
 
 /// Schema version of `config.json`, so a future field change can migrate old
 /// files instead of guessing. `Core::new` runs any pending migrations for
@@ -183,23 +175,16 @@ pub(crate) enum VinState {
     Paired,
 }
 
+/// Read by its own `Deserialize` (below), which gives each field missing
+/// from an older file its default.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub(crate) struct Config {
     /// Schema version of this file. `Core::new` migrates older files up to
     /// `ConfigVersion::CURRENT` and rewrites them at that version.
-    #[serde(default)]
     pub version: ConfigVersion,
     /// Written as `""` while unset.
     #[serde(serialize_with = "ids::or_empty")]
     pub vin: Option<Vin>,
-    // #[serde(default)]: config.json files written before this field existed
-    // (anything pre-0.1.6) have no "model" key. Without a default, serde
-    // treats that as a missing required field and Config::load() rejects
-    // the whole file, silently falling back to Config::default() - which
-    // wipes the already-configured VIN too, not
-    // just the model. sanitize() still normalizes/validates whatever comes
-    // out of this either way.
-    #[serde(default)]
     pub model: Model,
     pub key_name: KeyName,
     pub connect_timeout_sec: i32,
@@ -207,13 +192,11 @@ pub(crate) struct Config {
     pub cover_left_action: Option<CoverAction>,
     pub cover_right_action: Option<CoverAction>,
     /// Whether the current VIN's key has completed NFC pairing.
-    /// `Unpaired` is the serde default; older schema versions that predate
-    /// this field are migrated by `Core::new`.
-    #[serde(default)]
+    /// Older schema versions that predate this field are migrated by
+    /// `Core::new`.
     pub vin_state: VinState,
     /// The name the owner gave the car, as last read from (or written to)
     /// the vehicle. Empty until the car reported one.
-    #[serde(default)]
     pub vehicle_name: String,
     /// The car's Bluetooth address, learned on the first connection, so the
     /// phone key can wait for it after a restart without scanning first.
@@ -221,10 +204,8 @@ pub(crate) struct Config {
     #[serde(serialize_with = "ids::or_empty")]
     pub vehicle_address: Option<BtAddress>,
     /// Whether the persistent status notification is shown.
-    #[serde(default)]
     pub notification_enabled: bool,
     /// Quick actions offered on the status notification, in order.
-    #[serde(default)]
     pub notification_actions: Vec<CoverAction>,
     /// Whether the phone may sleep while the car is away (Settings → "Let
     /// the phone sleep while the car is away"). Honoured only while
@@ -234,36 +215,33 @@ pub(crate) struct Config {
     /// only find the car by scanning, which needs it awake, so it is kept
     /// awake anyway. Replaces `cpu_keepalive` (`"never"` reads as `true`;
     /// `"always"` and the former `"battery_saver"` as `false`).
-    #[serde(default)]
     pub phone_may_sleep: bool,
     /// Settings → "Check for updates" (`update.rs`). On when absent.
-    #[serde(default)]
     pub update_check: UpdateCheck,
     /// How commands reach the car out of Bluetooth range (`ha.rs`).
-    #[serde(default)]
     pub remote: Remote,
     /// Names the user gave the car's keys, by public key (the uncompressed
     /// point, lowercase hex). The car keeps no names: its Locks screen gets
     /// them from Tesla's servers.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub key_names: std::collections::BTreeMap<String, String>,
     /// The version whose changes the user has seen ("What's new",
     /// `changelog.rs`). A new install starts at its own version, so it shows
     /// none; a file from before this setting has `""`: an upgrade, whose
     /// version's changes are due.
-    #[serde(default)]
     pub seen_version: String,
 }
 
 /// How commands reach the car when it is out of Bluetooth range, and Home
 /// Assistant's settings, kept while it is off (turned off to save mobile
 /// data, it is back on without connecting again).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Remote {
+    #[serde(default)]
     pub mode: RemoteMode,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_assistant: Option<HomeAssistant>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fleet_api: Option<FleetApi>,
 }
 
@@ -298,12 +276,25 @@ pub enum Region {
 pub struct FleetApi {
     pub client_id: String,
     pub region: Region,
+    /// The developer app's redirect address, shown again for the next
+    /// login. Not needed to refresh.
+    #[serde(default)]
+    pub redirect_uri: String,
 }
 
 /// Home Assistant as connected. Its access token is in the vault, not here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomeAssistant {
     pub url: String,
+    /// What was found there (kept at the same level in the file).
+    #[serde(flatten)]
+    pub found: HomeAssistantCar,
+}
+
+/// What Home Assistant has of the car, as discovery found it (`ha.rs`):
+/// what its reads and calls use.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeAssistantCar {
     /// The car's entities by type and the integration's key
     /// (`lock.vehicle_state_locked` to `lock.model_3_lock`), as found in
     /// Home Assistant's registry.
@@ -339,40 +330,6 @@ impl Remote {
             RemoteMode::HomeAssistant => self.home_assistant.is_some(),
             RemoteMode::FleetApi => self.fleet_api.is_some(),
         }
-    }
-}
-
-impl<'de> Deserialize<'de> for Remote {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Current {
-            #[serde(default)]
-            mode: RemoteMode,
-            #[serde(default)]
-            home_assistant: Option<HomeAssistant>,
-            #[serde(default)]
-            fleet_api: Option<FleetApi>,
-            // The first form, with Home Assistant's settings beside the mode.
-            #[serde(default)]
-            url: Option<String>,
-            #[serde(default)]
-            entities: std::collections::BTreeMap<String, String>,
-            #[serde(default = "yes")]
-            celsius: bool,
-        }
-        let current = Current::deserialize(deserializer)?;
-        let home_assistant = current.home_assistant.or_else(|| {
-            current.url.map(|url| HomeAssistant {
-                url,
-                entities: current.entities,
-                celsius: current.celsius,
-            })
-        });
-        Ok(Self {
-            mode: current.mode,
-            home_assistant,
-            fleet_api: current.fleet_api,
-        })
     }
 }
 
@@ -440,6 +397,8 @@ impl<'de> Deserialize<'de> for Config {
             #[serde(default)]
             version: Option<ConfigVersion>,
             vin: String,
+            /// Absent before 0.1.6: required, it would reject the whole
+            /// file, VIN included.
             #[serde(default)]
             model: String,
             key_name: String,
@@ -544,6 +503,15 @@ fn lenient<T: serde::de::DeserializeOwned + Default>(
 }
 
 impl Config {
+    /// The cover's two actions, as shown: the front and rear trunk until
+    /// chosen.
+    pub(crate) fn cover_actions(&self) -> (CoverAction, CoverAction) {
+        (
+            self.cover_left_action.unwrap_or(CoverAction::FrunkOpen),
+            self.cover_right_action.unwrap_or(CoverAction::TrunkOpen),
+        )
+    }
+
     /// Reads the config, returning an I/O error if the file exists but can't
     /// be read. A missing file is the caller's signal to fall back to
     /// [`Config::default`]; an unparseable file is backed up alongside the
@@ -649,6 +617,9 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let mut tmp = NamedTempFile::new_in(dir)?;
+    // Owner-only: tempfile makes it so already; said here, as the file
+    // names the car and keeps the key's names, it stays so whatever
+    // tempfile does.
     tmp.as_file()
         .set_permissions(fs::Permissions::from_mode(0o600))?;
     tmp.write_all(data)?;
@@ -801,6 +772,20 @@ mod proofs;
 
 #[cfg(test)]
 mod tests {
+    /// An atomic write to a bare file name means the current directory.
+    /// (`Path::parent()` is `Some("")` then, and the directory's fsync
+    /// failed after the rename: a durable write said failed.)
+    #[test]
+    fn atomic_write_to_a_bare_file_name_succeeds() {
+        let name = format!("config-atomic-bare-name-{}.tmp", std::process::id());
+        let path = std::path::Path::new(&name);
+        let result = crate::config::write_atomic(path, b"data");
+        let written = std::fs::read(path);
+        let _ = std::fs::remove_file(path);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(written.unwrap(), b"data");
+    }
+
     use super::*;
 
     #[test]
@@ -1100,16 +1085,13 @@ mod tests {
             mode: RemoteMode::HomeAssistant,
             home_assistant: Some(HomeAssistant {
                 url: "https://ha.example.com".into(),
-                entities: std::collections::BTreeMap::new(),
-                celsius: true,
+                found: HomeAssistantCar {
+                    entities: std::collections::BTreeMap::new(),
+                    celsius: true,
+                },
             }),
             fleet_api: None,
         };
-        // The first form, settings beside the mode, still reads.
-        assert_eq!(
-            read(r#","remote":{"mode":"home_assistant","url":"https://ha.example.com"}"#).remote,
-            connected
-        );
         assert_eq!(
             read(r#","remote":{"mode":"home_assistant","home_assistant":{"url":"https://ha.example.com"}}"#).remote,
             connected
@@ -1214,12 +1196,16 @@ mod tests {
                 mode: RemoteMode::Off,
                 home_assistant: Some(HomeAssistant {
                     url: "https://ha.example.com".into(),
-                    entities: [("button.honk".to_string(), "button.eel_honk".to_string())].into(),
-                    celsius: false,
+                    found: HomeAssistantCar {
+                        entities: [("button.honk".to_string(), "button.eel_honk".to_string())]
+                            .into(),
+                        celsius: false,
+                    },
                 }),
                 fleet_api: Some(FleetApi {
                     client_id: "client-id".into(),
                     region: Region::NorthAmerica,
+                    redirect_uri: "https://eel.example.com/callback".into(),
                 }),
             },
             key_names: [("04ab".to_string(), "Garage tablet".to_string())].into(),

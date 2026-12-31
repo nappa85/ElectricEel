@@ -8,108 +8,93 @@
 
 use serde::Serialize;
 
-const SPEC: &str = include_str!("../../app/rpm/harbour-electric-eel.spec");
+use crate::update::Version;
 
-/// One version's entry.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// One version's entry, built in finished (`build.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Release {
     /// `0.8.0`, without the RPM release.
-    pub(crate) version: String,
+    pub(crate) version: &'static str,
+    /// `version`, for ordering.
+    #[serde(skip)]
+    pub(crate) number: Version,
     /// `2026-12-27`, for the UI to show in the user's locale.
-    pub(crate) date: String,
-    pub(crate) changes: Vec<String>,
+    pub(crate) date: &'static str,
+    pub(crate) changes: &'static [&'static str],
 }
 
-/// `major.minor.patch`, for ordering.
-fn triple(version: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = version.trim().split('.').map(|p| p.parse::<u32>().ok());
-    let triple = (parts.next()??, parts.next()??, parts.next()??);
-    parts.next().is_none().then_some(triple)
-}
-
-/// The spec's `Sun Dec 27 2026` as `2026-12-27`.
-fn iso_date(weekday_month_day_year: &str) -> Option<String> {
-    let mut words = weekday_month_day_year.split_whitespace().skip(1);
-    let name = words.next()?;
-    let month = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ]
-    .iter()
-    .position(|m| *m == name)?
-        + 1;
-    let day: u32 = words.next()?.parse().ok()?;
-    let year: u32 = words.next()?.parse().ok()?;
-    Some(format!("{year:04}-{month:02}-{day:02}"))
-}
-
-/// The entries of a spec's `%changelog`, newest first as written:
-/// `* <date> <packager> - <version>-<release>` headers, `- ` changes, and
-/// indented lines continuing a change. The packager is not kept.
-fn parse(spec: &str) -> Vec<Release> {
-    let mut releases: Vec<Release> = Vec::new();
-    let Some((_, log)) = spec.split_once("\n%changelog\n") else {
-        return releases;
-    };
-    for line in log.lines() {
-        if let Some(header) = line.strip_prefix("* ") {
-            let Some((dated, release)) = header.rsplit_once(" - ") else {
-                continue;
-            };
-            let version = release.split('-').next().unwrap_or_default().trim();
-            let date = dated
-                .split_whitespace()
-                .take(4)
-                .collect::<Vec<_>>()
-                .join(" ");
-            releases.push(Release {
-                version: version.to_string(),
-                date: iso_date(&date).unwrap_or_default(),
-                changes: Vec::new(),
-            });
-        } else if let Some(change) = line.strip_prefix("- ") {
-            if let Some(release) = releases.last_mut() {
-                release.changes.push(change.trim().to_string());
-            }
-        } else if line.starts_with(char::is_whitespace) && !line.trim().is_empty() {
-            if let Some(change) = releases.last_mut().and_then(|r| r.changes.last_mut()) {
-                change.push(' ');
-                change.push_str(line.trim());
-            }
-        }
-    }
-    releases
+/// The spec's `%changelog`, newest first (`RELEASES`), and this version
+/// (`CURRENT`): written by `build.rs`.
+mod built {
+    use super::{Release, Version};
+    include!(concat!(env!("OUT_DIR"), "/changelog.rs"));
 }
 
 /// Every version's entry, newest first.
 pub(crate) fn releases() -> Vec<Release> {
-    parse(SPEC)
+    built::RELEASES.to_vec()
 }
 
 /// The entries the user has not seen, newest first: those after `seen` up to
 /// this version. An unknown `seen` (a config from before "What's new")
 /// shows this version's only.
 pub(crate) fn unseen(seen: &str) -> Vec<Release> {
-    unseen_in(releases(), seen, env!("CARGO_PKG_VERSION"))
+    unseen_in(built::RELEASES, seen, built::CURRENT)
+        .copied()
+        .collect()
 }
 
-fn unseen_in(releases: Vec<Release>, seen: &str, current: &str) -> Vec<Release> {
-    let Some(current) = triple(current) else {
-        return Vec::new();
-    };
-    let seen = triple(seen);
-    releases
-        .into_iter()
-        .filter(|release| {
-            triple(&release.version).is_some_and(|version| {
-                version <= current && seen.map_or(version == current, |seen| version > seen)
-            })
-        })
-        .collect()
+/// Whether there is any: checked at each configuration load, without a copy.
+pub(crate) fn any_unseen(seen: &str) -> bool {
+    unseen_in(built::RELEASES, seen, built::CURRENT)
+        .next()
+        .is_some()
+}
+
+fn unseen_in<'a>(
+    releases: &'a [Release],
+    seen: &str,
+    current: Version,
+) -> impl Iterator<Item = &'a Release> {
+    // The one thing read at run time: the version the user saw last, from
+    // the configuration.
+    let seen = seen.trim().parse::<Version>().ok();
+    releases.iter().filter(move |release| {
+        release.number <= current
+            && seen.map_or(release.number == current, |seen| release.number > seen)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The parser `build.rs` runs, on a spec of the tests', as the
+    /// entries it writes (leaked: built-in ones are static).
+    fn parse(spec: &str) -> Vec<Release> {
+        let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+        crate::changelog_parse::parse(spec)
+            .unwrap()
+            .into_iter()
+            .map(|entry| {
+                let (major, minor, patch) =
+                    crate::changelog_parse::version_numbers(&entry.version).unwrap();
+                Release {
+                    number: Version::new(major, minor, patch),
+                    version: leak(entry.version),
+                    date: leak(entry.date),
+                    changes: Box::leak(
+                        entry
+                            .changes
+                            .into_iter()
+                            .map(leak)
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice(),
+                    ),
+                }
+            })
+            .collect()
+    }
 
     const SAMPLE: &str = "Name: x\n\n%files\n/usr/bin/x\n\n%changelog\n\
         * Sun Dec 27 2026 Someone <someone@example.com> - 0.8.0-1\n\
@@ -126,9 +111,10 @@ mod tests {
         assert_eq!(
             releases[0],
             Release {
-                version: "0.8.0".into(),
-                date: "2026-12-27".into(),
-                changes: vec!["Control the car out of range".into(), "Name keys".into()],
+                version: "0.8.0",
+                number: Version::new(0, 8, 0),
+                date: "2026-12-27",
+                changes: &["Control the car out of range", "Name keys"],
             }
         );
         assert_eq!(releases.len(), 3);
@@ -136,33 +122,65 @@ mod tests {
         assert!(!format!("{releases:?}").contains("example.com"));
     }
 
-    /// The shipped spec: its newest entry is this version's, and every
-    /// entry is readable.
+    /// A header not read fails, rather than its changes landing under the
+    /// entry before (the build stops on it: `build.rs`).
     #[test]
-    fn the_shipped_changelog_is_this_versions() {
-        let releases = releases();
-        assert_eq!(releases[0].version, env!("CARGO_PKG_VERSION"));
-        for release in &releases {
-            assert!(triple(&release.version).is_some(), "{release:?}");
-            assert_eq!(release.date.len(), 10, "{release:?}");
-            assert!(!release.changes.is_empty(), "{release:?}");
+    fn a_header_not_read_is_an_error() {
+        let spec = SAMPLE.replace(" - 0.7.1-1", " 0.7.1-1");
+        let error = crate::changelog_parse::parse(&spec).unwrap_err();
+        assert!(error.contains("0.7.1-1"), "{error}");
+    }
+
+    /// A line read as none of the changelog's (a change written `-Fix`,
+    /// `+ Fix`, a change before any header, a continuation before any
+    /// change) fails too, rather than vanish from the changelog shown.
+    #[test]
+    fn a_line_not_read_is_an_error() {
+        for (from, to) in [
+            ("- Name keys", "-Name keys"),
+            ("- Name keys", "+ Name keys"),
+            ("%changelog\n", "%changelog\n- Before any\n"),
+            ("%changelog\n", "%changelog\n  before any\n"),
+        ] {
+            let spec = SAMPLE.replacen(from, to, 1);
+            assert_ne!(spec, SAMPLE, "{to}");
+            let error = crate::changelog_parse::parse(&spec);
+            assert!(error.is_err(), "{to:?} dropped: {error:?}");
         }
+        // A continuation of the header's entry, before its changes.
+        let spec = SAMPLE.replacen("- Fix the first request", "  Fix the first request", 1);
+        assert!(crate::changelog_parse::parse(&spec).is_err());
+    }
+
+    /// Built in finished, without the packager: no name or email in the
+    /// binary, only versions, dates and changes; this version's first (the
+    /// build checks it, and every entry: `build.rs`).
+    #[test]
+    fn the_built_in_changelog_names_no_packager() {
+        for release in built::RELEASES {
+            assert!(
+                !release.version.contains('<') && !release.date.contains('<'),
+                "{release:?}"
+            );
+        }
+        assert_eq!(built::RELEASES[0].version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(built::CURRENT, Version::installed());
     }
 
     #[test]
     fn what_is_new_is_what_came_after_the_seen_version() {
-        let versions = |seen: &str, current: &str| -> Vec<String> {
-            unseen_in(parse(SAMPLE), seen, current)
-                .into_iter()
+        let releases = parse(SAMPLE);
+        let versions = |seen: &str, current: &str| -> Vec<&'static str> {
+            unseen_in(&releases, seen, current.parse().unwrap())
                 .map(|r| r.version)
                 .collect()
         };
         assert_eq!(versions("0.7.0", "0.8.0"), ["0.8.0", "0.7.1"]);
         assert_eq!(versions("0.7.1", "0.8.0"), ["0.8.0"]);
-        assert_eq!(versions("0.8.0", "0.8.0"), Vec::<String>::new());
+        assert_eq!(versions("0.8.0", "0.8.0"), Vec::<&str>::new());
         // From before "What's new": this version's only.
         assert_eq!(versions("", "0.8.0"), ["0.8.0"]);
         // A downgrade shows nothing newer than what runs.
-        assert_eq!(versions("0.8.0", "0.7.1"), Vec::<String>::new());
+        assert_eq!(versions("0.8.0", "0.7.1"), Vec::<&str>::new());
     }
 }

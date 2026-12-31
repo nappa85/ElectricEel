@@ -3,7 +3,11 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows' (/: .github/workflows) and the composite actions'
+    # (.github/actions/*/action.yml), whose pins it would not see.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     groups:

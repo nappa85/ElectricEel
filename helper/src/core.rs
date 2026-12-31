@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::commands::Command;
-use crate::config::{Config, ConfigVersion, Model, VinState};
+use crate::config::{Config, ConfigVersion, VinState};
 use crate::cover_action::CoverAction;
 use crate::error::{HelperError, OperationError};
-use crate::ids::{KeyName, Vin};
+use crate::ids::Vin;
 use crate::keys::PrivateKey;
 use crate::lifecycle::Start;
 use crate::protocol_client::{
@@ -27,7 +27,16 @@ use tokio::sync::Notify;
 
 /// `get_config`'s payload: (vin, model, `key_name`, `connect_timeout_sec`,
 /// `command_timeout_sec`, `has_key`, `public_key_pem`).
-pub(crate) type GetConfigReply = (Option<Vin>, Model, KeyName, i32, i32, bool, String);
+#[cfg(test)]
+pub(crate) type GetConfigReply = (
+    Option<Vin>,
+    crate::config::Model,
+    crate::ids::KeyName,
+    i32,
+    i32,
+    bool,
+    String,
+);
 
 /// A pairing between its preparation and its enrollment.
 struct Pairing {
@@ -41,6 +50,104 @@ struct Pairing {
 
 /// Delay before retrying a failed presence start.
 const PHONE_KEY_RETRY: Duration = Duration::from_secs(5);
+
+/// The time limits of a signed command through Tesla's servers: connecting
+/// (two round trips) and the command (one), on a session of its own: the
+/// radio is left to the phone key.
+#[cfg(feature = "runtime")]
+const INTERNET_CONNECT_SECONDS: i32 = 20;
+#[cfg(feature = "runtime")]
+const INTERNET_COMMAND_SECONDS: i32 = 20;
+
+/// The dashboard's status parts (`Core::read_status`), by their names in
+/// its reply (`VehicleState.js` `STATUS_PARTS`).
+#[cfg(feature = "runtime")]
+const STATUS_PARTS: [(crate::reply::Read, &str); 4] = [
+    (crate::reply::Read::Body, "body"),
+    (crate::reply::Read::Closures, "closures"),
+    (crate::reply::Read::Climate, "climate"),
+    (crate::reply::Read::Charge, "charge"),
+];
+
+/// A status reading's part not read: an action was asked for meanwhile, and
+/// took its place (`runtime.rs` `Slot`).
+#[cfg(feature = "runtime")]
+pub(crate) const STATUS_CUT: &str = "not read: a command was asked for meanwhile";
+
+/// The command reading a status part over Bluetooth, and its arguments.
+#[cfg(feature = "runtime")]
+fn status_command(part: crate::reply::Read) -> (Command, Vec<String>) {
+    use crate::reply::Read;
+    match part {
+        Read::Body => (Command::BodyControllerState, Vec::new()),
+        Read::Closures => (Command::State, vec!["closures".into()]),
+        Read::Climate => (Command::State, vec!["climate".into()]),
+        Read::Charge => (Command::State, vec!["charge".into()]),
+    }
+}
+
+/// `cmd`'s typed operation: the single argument parser validates
+/// ranges, arity and units (key commands read a key file); a rejection is
+/// the caller's argument error.
+fn parse_command(
+    cmd: Command,
+    args: &[String],
+) -> Result<crate::tesla_ble::Operation, HelperError> {
+    rt::blocking(|| crate::protocol_commands::parse(cmd, args))
+        .map_err(|e| HelperError::InvalidArgument(format!("{cmd}: {e}")))
+}
+
+/// The status parts read (`STATUS_PARTS`' order) as one reply: each part
+/// read under its name, the others' errors under `errors`. Done when one
+/// was read; the first error is said either way.
+#[cfg(feature = "runtime")]
+fn status_outcome(read: &[Result<String, String>]) -> RunOutcome {
+    let mut reply = serde_json::Map::new();
+    let mut errors = serde_json::Map::new();
+    let mut first_error = None;
+    for ((_, name), part) in STATUS_PARTS.iter().zip(read) {
+        let parsed = part.as_ref().map_err(Clone::clone).and_then(|text| {
+            serde_json::from_str::<serde_json::Value>(text).map_err(|e| e.to_string())
+        });
+        match parsed {
+            Ok(value) => {
+                reply.insert((*name).into(), value);
+            }
+            Err(error) => {
+                first_error.get_or_insert_with(|| error.clone());
+                errors.insert((*name).into(), error.into());
+            }
+        }
+    }
+    let ok = !reply.is_empty();
+    if !errors.is_empty() {
+        reply.insert("errors".into(), errors.into());
+    }
+    RunOutcome {
+        ok,
+        stdout: serde_json::Value::Object(reply).to_string(),
+        stderr: first_error.unwrap_or_default(),
+        exit_code: i32::from(!ok),
+        via: "",
+        not_sent: false,
+    }
+}
+
+/// A command asked for one car, the VIN changed before it ran.
+const COMMAND_VIN_CHANGED: &str =
+    "the car's VIN changed since this command was sent: not sent, send it again";
+
+/// A connection or login finished for a car no longer configured.
+#[cfg(feature = "runtime")]
+const VIN_CHANGED: &str = "the car's VIN changed meanwhile: connect again";
+
+/// The Fleet API's tokens: the access token in memory only, the refresh
+/// token in the vault (single use: each refresh replaces it).
+#[cfg(feature = "runtime")]
+pub(crate) struct FleetTokens {
+    pub(crate) access: Option<crate::fleet::Access>,
+    pub(crate) refresh: secret::StoredSecret,
+}
 
 /// The private key as loaded from the vault.
 #[derive(Clone, Debug)]
@@ -57,23 +164,36 @@ enum KeyState {
 pub struct Core {
     cfg: Mutex<Config>,
     vault: Arc<dyn KeyVault>,
-    /// Home Assistant's access token, once read from the vault (`ha.rs`).
-    home_assistant_token: Mutex<Option<zeroize::Zeroizing<String>>>,
-    /// The Fleet API login under way, between its page and its redirect.
+    /// Home Assistant's access token (`ha.rs`).
     #[cfg(feature = "runtime")]
-    fleet_login: Mutex<Option<crate::fleet::Login>>,
-    /// The Fleet API's access token. Held through a refresh: refresh tokens
-    /// are single use, so two refreshing at once would lose the login.
+    home_assistant_token: tokio::sync::Mutex<secret::StoredSecret>,
+    /// Held through connecting Home Assistant and forgetting it: the later
+    /// choice wins, rather than a connection that finishes after a forget.
     #[cfg(feature = "runtime")]
-    fleet_access: tokio::sync::Mutex<Option<crate::fleet::Access>>,
-    /// The car's last `vehicle_data` and when it came: the dashboard's
-    /// four status reads share one billed read. Any command through Tesla
-    /// drops it, so the reading after it is fresh.
+    home_assistant_change: tokio::sync::Mutex<()>,
+    /// The Fleet API login under way, between its page and its redirect,
+    /// and when it began: it holds the client secret, so it expires
+    /// (`FLEET_LOGIN_EXPIRY`) even if the page's cancel is lost.
     #[cfg(feature = "runtime")]
-    fleet_data: tokio::sync::Mutex<Option<(Instant, serde_json::Value)>>,
-    /// A fake Tesla's address, for the token endpoint and the API.
-    #[cfg(all(test, feature = "runtime"))]
-    pub(crate) fleet_test_base: Mutex<Option<String>>,
+    fleet_login: Arc<Mutex<Option<(crate::clock::BootInstant, crate::fleet::Login)>>>,
+    /// The Fleet API's tokens in memory. Held through a refresh, a login
+    /// and a logout: refresh tokens are single use, so two refreshing at
+    /// once would lose the login, and a refresh must not bring back a login
+    /// forgotten or replaced meanwhile.
+    #[cfg(feature = "runtime")]
+    pub(crate) fleet_tokens: Arc<tokio::sync::Mutex<FleetTokens>>,
+    /// Work that runs to its end even if what asked for it is dropped (a
+    /// command cut short, the app quitting): a token refresh and its save.
+    /// Quitting waits for it (`runtime.rs`).
+    #[cfg(feature = "runtime")]
+    pub(crate) unstoppable: tokio_util::task::TaskTracker,
+    /// Where Tesla's servers are: Tesla's own, or a test's fake.
+    #[cfg(feature = "runtime")]
+    pub(crate) fleet_endpoints: Mutex<crate::fleet::Endpoints>,
+    /// Cancelled as the app quits (`cancel_session`): a Settings task's
+    /// network wait ends at once (`until_quit`), before it wrote anything.
+    #[cfg(feature = "runtime")]
+    quitting: tokio_util::sync::CancellationToken,
     key: Mutex<KeyState>,
     state_dir: PathBuf,
     /// The protocol library client; `None` only when BLE is unavailable.
@@ -106,13 +226,69 @@ pub struct Core {
     vehicle_address_retry_at: Mutex<Option<Instant>>,
     /// The phone key should run, but the key storage was locked.
     phone_key_awaits_key: AtomicBool,
-    /// When a read that may prompt last failed.
-    key_prompted_at: Mutex<Option<Instant>>,
+    /// The vault's last refused prompt: the key's and the tokens'.
+    prompt_pause: Arc<PromptPause>,
 }
 
 /// Dismissing the unlock prompt brings the app back to the front, which must
 /// not bring the prompt back too.
-const KEY_PROMPT_PAUSE: Duration = Duration::from_secs(10);
+pub(crate) const KEY_PROMPT_PAUSE: Duration = Duration::from_secs(10);
+
+/// When the vault last refused a read or save that may prompt (the unlock
+/// prompt dismissed), and why. One for the key and the tokens, which share
+/// one locked collection: none prompts again for `KEY_PROMPT_PAUSE`, the
+/// phone's suspend counted.
+#[derive(Default)]
+pub(crate) struct PromptPause(
+    Mutex<Option<(crate::clock::BootInstant, String)>>,
+    /// Prompts on screen now (`showing`): they pause the others too, as
+    /// one dismissed brings the app to the front before its read answers.
+    std::sync::atomic::AtomicUsize,
+);
+
+/// A vault call that may show the prompt, under way (`PromptPause::showing`).
+pub(crate) struct PromptShown<'a>(&'a PromptPause);
+
+impl Drop for PromptShown<'_> {
+    fn drop(&mut self) {
+        self.0 .1.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl PromptPause {
+    /// A vault call that may show the prompt begins; it ends with the
+    /// guard.
+    pub(crate) fn showing(&self) -> PromptShown<'_> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        PromptShown(self)
+    }
+
+    /// The vault refused, for `why`: the pause starts.
+    pub(crate) fn refused(&self, why: &str) {
+        *lock(&self.0) = Some((crate::clock::BootInstant::now(), why.to_string()));
+    }
+
+    /// The vault answered: no pause.
+    pub(crate) fn clear(&self) {
+        *lock(&self.0) = None;
+    }
+
+    /// Why the vault refused last, while that pauses prompts, or that a
+    /// prompt is on screen.
+    pub(crate) fn paused(&self) -> Option<String> {
+        if self.1.load(Ordering::SeqCst) > 0 {
+            return Some("the unlock prompt is open".into());
+        }
+        lock(&self.0)
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < KEY_PROMPT_PAUSE)
+            .map(|(_, why)| why.clone())
+    }
+}
+
+/// A command no way could send: Bluetooth's not up, and the way out of range
+/// having none to give.
+pub(crate) const UNREACHED: &str = "not sent: the car could not be reached";
 
 /// Retry delay for a vehicle address whose save failed.
 const VEHICLE_ADDRESS_SAVE_RETRY: Duration = Duration::from_secs(30);
@@ -149,7 +325,7 @@ impl Core {
                 config_path.display()
             ))
         })?;
-        let key = Self::open_key(vault.as_ref(), &state_dir.join("private_key.pem"));
+        let key = Self::open_key(vault.as_ref(), &state_dir.join("private_key.pem"), true);
         // Only V0 lacked explicit enrollment state. Never override an explicit
         // unpaired state or rewrite a schema from a newer build.
         let mut dirty = false;
@@ -178,19 +354,47 @@ impl Core {
         if let Some(session) = &session {
             session.set_vehicle_address(cfg.vin, cfg.vehicle_address);
         }
-        let prompted = matches!(key, KeyState::Unavailable(_)).then(Instant::now);
+        let prompt_pause = Arc::new(PromptPause::default());
+        if let KeyState::Unavailable(why) = &key {
+            prompt_pause.refused(why);
+        }
+        #[cfg(feature = "runtime")]
+        let (home_assistant_token, fleet_refresh) = (
+            secret::StoredSecret::new(
+                vault.secret(crate::vault::HOME_ASSISTANT_TOKEN),
+                "Home Assistant token",
+                Arc::clone(&prompt_pause),
+            ),
+            secret::StoredSecret::new(
+                vault.secret(crate::vault::FLEET_REFRESH_TOKEN),
+                "Tesla login",
+                Arc::clone(&prompt_pause),
+            ),
+        );
         Ok(Core {
             cfg: Mutex::new(cfg),
             vault,
-            home_assistant_token: Mutex::new(None),
             #[cfg(feature = "runtime")]
-            fleet_login: Mutex::new(None),
+            home_assistant_token: tokio::sync::Mutex::new(home_assistant_token),
             #[cfg(feature = "runtime")]
-            fleet_access: tokio::sync::Mutex::new(None),
+            home_assistant_change: tokio::sync::Mutex::new(()),
             #[cfg(feature = "runtime")]
-            fleet_data: tokio::sync::Mutex::new(None),
-            #[cfg(all(test, feature = "runtime"))]
-            fleet_test_base: Mutex::new(None),
+            fleet_login: Arc::new(Mutex::new(None)),
+            #[cfg(feature = "runtime")]
+            fleet_tokens: Arc::new(tokio::sync::Mutex::new(FleetTokens {
+                access: None,
+                refresh: fleet_refresh,
+            })),
+            #[cfg(feature = "runtime")]
+            unstoppable: tokio_util::task::TaskTracker::new(),
+            // In tests, nowhere (a port that refuses): a test that does not
+            // point it at its fake Tesla never reaches the real one.
+            #[cfg(all(feature = "runtime", not(test)))]
+            fleet_endpoints: Mutex::new(crate::fleet::Endpoints::default()),
+            #[cfg(all(feature = "runtime", test))]
+            fleet_endpoints: Mutex::new(crate::fleet::Endpoints::at("http://127.0.0.1:1")),
+            #[cfg(feature = "runtime")]
+            quitting: tokio_util::sync::CancellationToken::new(),
             key: Mutex::new(key),
             state_dir,
             session,
@@ -203,7 +407,7 @@ impl Core {
             phone_key_retry_at: Mutex::new(None),
             vehicle_address_retry_at: Mutex::new(None),
             phone_key_awaits_key: AtomicBool::new(false),
-            key_prompted_at: Mutex::new(prompted),
+            prompt_pause,
         })
     }
 
@@ -226,10 +430,10 @@ impl Core {
 
     /// Reads the key from the vault. A key file left by an older version is
     /// moved into the vault, and used as is when the vault can't take it.
-    /// Runs while the user is in the app (startup, key generation), so the
-    /// read may show the system unlock prompt (once per boot).
-    fn open_key(vault: &dyn KeyVault, legacy: &Path) -> KeyState {
-        let stored = vault.load(true);
+    /// At startup, with the user in the app, the read may show the system
+    /// unlock prompt (once per boot: `interactive`).
+    fn open_key(vault: &dyn KeyVault, legacy: &Path, interactive: bool) -> KeyState {
+        let stored = vault.load(interactive);
         if !legacy.exists() {
             return Self::key_state(stored);
         }
@@ -259,7 +463,16 @@ impl Core {
                     "core",
                     &format!("key storage unavailable ({error}); using the legacy key file"),
                 );
-                crate::keys::load_file(legacy).map_or_else(KeyState::Invalid, KeyState::Ready)
+                // A file not read is most likely one a migration was erasing
+                // (`scrub_legacy`): the key is in the vault, locked. Said
+                // unusable, Replace Key would be offered, which unpairs.
+                crate::keys::load_file(legacy).map_or_else(
+                    |unread| {
+                        crate::keylog::log("core", &format!("legacy key file not read: {unread}"));
+                        KeyState::Unavailable(error)
+                    },
+                    KeyState::Ready,
+                )
             }
         }
     }
@@ -317,9 +530,14 @@ impl Core {
             return current;
         }
         // The read may wait on the prompt: keep the lock free meanwhile.
+        let shown = interactive.then(|| self.prompt_pause.showing());
         let loaded = Self::key_state(rt::blocking(|| self.vault.load(interactive)));
-        if interactive && matches!(loaded, KeyState::Unavailable(_)) {
-            *lock(&self.key_prompted_at) = Some(Instant::now());
+        drop(shown);
+        if interactive {
+            match &loaded {
+                KeyState::Unavailable(why) => self.prompt_pause.refused(why),
+                _ => self.prompt_pause.clear(),
+            }
         }
         let mut state = lock(&self.key);
         // A key generated meanwhile wins over what was read.
@@ -336,8 +554,7 @@ impl Core {
 
     /// Whether to ask for key storage access now that the user is in the app.
     pub(crate) fn key_prompt_due(&self) -> bool {
-        self.key_locked()
-            && lock(&self.key_prompted_at).is_none_or(|at| at.elapsed() >= KEY_PROMPT_PAUSE)
+        self.key_locked() && self.prompt_pause.paused().is_none()
     }
 
     /// Reads a locked key storage again, with the system prompt.
@@ -355,7 +572,7 @@ impl Core {
 
     #[cfg(test)]
     pub(crate) fn forget_key_prompt(&self) {
-        *lock(&self.key_prompted_at) = None;
+        self.prompt_pause.clear();
     }
 
     /// The private key in memory, or why there is none.
@@ -377,27 +594,42 @@ impl Core {
     /// A command needs a configured VIN and a private key. Called without the
     /// cfg lock: reading the vault again is D-Bus I/O. Commands come from the
     /// user, so the read may prompt.
-    fn ensure_ready(&self, vin: Option<Vin>) -> Result<(Vin, PrivateKey), HelperError> {
+    /// `by_user`: for what the user asked for (a command), which may show
+    /// the unlock prompt; else (the dashboard's own status reads) only
+    /// outside the pause after one dismissed (`PromptPause`).
+    fn ensure_ready(
+        &self,
+        vin: Option<Vin>,
+        by_user: bool,
+    ) -> Result<(Vin, PrivateKey), HelperError> {
         let vin = vin.ok_or_else(|| {
             HelperError::NotConfigured("VIN is not set; call SetConfig first".to_string())
         })?;
-        Ok((vin, self.private_key(true)?))
+        let interactive = by_user || self.prompt_pause.paused().is_none();
+        Ok((vin, self.private_key(interactive)?))
     }
 
     /// VIN, key and timeouts for one operation (snapshot isolation: a
     /// concurrent config change applies to the next operation).
-    async fn snapshot(&self) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
+    async fn snapshot(&self, by_user: bool) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
         let _gate = self.phone_key_gate.lock().await;
-        self.snapshot_locked()
+        self.snapshot_ungated(by_user)
     }
 
-    /// [`Self::snapshot`] for a caller holding the phone-key gate.
-    fn snapshot_locked(&self) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
+    /// The phone-key gate, held as a phone-key start holds it: for tests.
+    #[cfg(test)]
+    pub(crate) async fn hold_phone_key_gate(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.phone_key_gate.lock().await
+    }
+
+    /// [`Self::snapshot`] without the phone-key gate: for a caller holding
+    /// it, or one apart from the phone key (a command through Tesla).
+    fn snapshot_ungated(&self, by_user: bool) -> Result<(Vin, PrivateKey, Timeouts), HelperError> {
         let (vin, connect, command) = {
             let cfg = lock(&self.cfg);
             (cfg.vin, cfg.connect_timeout_sec, cfg.command_timeout_sec)
         };
-        let (vin, key) = self.ensure_ready(vin)?;
+        let (vin, key) = self.ensure_ready(vin, by_user)?;
         Ok((vin, key, Timeouts { connect, command }))
     }
 
@@ -435,595 +667,359 @@ impl Core {
         })
     }
 
-    /// How commands reach the car out of Bluetooth range.
-    pub(crate) fn remote(&self) -> crate::config::Remote {
-        lock(&self.cfg).remote.clone()
-    }
-
-    /// Chooses how commands reach the car out of Bluetooth range. The
-    /// others keep their settings and tokens, so choosing one again needs no
-    /// connecting.
-    pub(crate) fn set_remote(&self, mode: crate::config::RemoteMode) -> Result<(), String> {
-        self.update_config(
-            |cfg| {
-                if !cfg.remote.ready(mode) {
-                    return Err("connect it first".to_string());
-                }
-                cfg.remote.mode = mode;
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
-    }
-
-    /// Deletes Home Assistant's token from the vault and its settings.
-    pub(crate) fn forget_home_assistant(&self) -> Result<(), String> {
-        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
-        rt::blocking(|| vault.delete())?;
-        *lock(&self.home_assistant_token) = None;
-        self.update_config(
-            |cfg| {
-                cfg.remote.home_assistant = None;
-                if cfg.remote.mode == crate::config::RemoteMode::HomeAssistant {
-                    cfg.remote.mode = crate::config::RemoteMode::Off;
-                }
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
-    }
-
-    #[cfg(feature = "runtime")]
-    // Self only for the tests' fake Tesla.
-    #[cfg_attr(not(test), expect(clippy::unused_self))]
-    fn fleet_token_url(&self) -> String {
-        #[cfg(test)]
-        if let Some(base) = lock(&self.fleet_test_base).as_ref() {
-            return format!("{base}/token");
-        }
-        crate::fleet::TOKEN_URL.to_string()
-    }
-
-    #[cfg(feature = "runtime")]
-    // Self only for the tests' fake Tesla.
-    #[cfg_attr(not(test), expect(clippy::unused_self))]
-    fn fleet_api_base(&self, region: crate::config::Region) -> String {
-        #[cfg(test)]
-        if let Some(base) = lock(&self.fleet_test_base).as_ref() {
-            return base.clone();
-        }
-        region.base_url().to_string()
-    }
-
-    /// Starts a Fleet API login with the user's developer app: the address
-    /// of Tesla's login page, for the web view.
-    #[cfg(feature = "runtime")]
-    pub(crate) fn start_fleet_login(
+    /// `update_config` for a change whose error is said as it is.
+    fn save_config(
         &self,
-        client_id: &str,
-        client_secret: &str,
-        redirect_uri: &str,
-        region: crate::config::Region,
-    ) -> Result<String, String> {
-        self.vin().ok_or("set the car's VIN first")?;
-        let (login, url) =
-            crate::fleet::Login::start(client_id, client_secret, redirect_uri, region)
-                .map_err(|e| e.to_string())?;
-        *lock(&self.fleet_login) = Some(login);
-        Ok(url)
-    }
-
-    /// Finishes the login from the redirect `url` the web view stopped at:
-    /// exchanges its code, checks the car is on the account, keeps the
-    /// refresh token in the vault and the Fleet API as the way out of
-    /// Bluetooth range.
-    #[cfg(feature = "runtime")]
-    pub(crate) async fn finish_fleet_login(&self, url: &str) -> Result<(), String> {
-        let vin = self.vin().ok_or("set the car's VIN first")?;
-        let login = lock(&self.fleet_login)
-            .take()
-            .ok_or("no login under way: start it again")?;
-        let code = login.code(url).map_err(|e| e.to_string())?;
-        let client = crate::http::client().map_err(|e| e.to_string())?;
-        let tokens = crate::fleet::exchange(&client, &self.fleet_token_url(), &login, &code)
-            .await
-            .map_err(|e| e.to_string())?;
-        crate::fleet::has_car(
-            &client,
-            &self.fleet_api_base(login.region),
-            &tokens.access.token,
-            vin.as_str(),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
-        rt::blocking(|| vault.store(tokens.refresh.as_bytes()))?;
-        *self.fleet_access.lock().await = Some(tokens.access);
-        let fleet = crate::config::FleetApi {
-            client_id: login.client_id.clone(),
-            region: login.region,
-        };
-        self.update_config(
-            |cfg| {
-                cfg.remote.mode = crate::config::RemoteMode::FleetApi;
-                cfg.remote.fleet_api = Some(fleet);
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
-    }
-
-    /// A current access token: the one in memory, else a refresh with the
-    /// token in the vault (a command is the user's: the read may prompt).
-    /// The new refresh token is saved before the access token is used.
-    #[cfg(feature = "runtime")]
-    pub(crate) async fn fleet_access_token(&self) -> Result<zeroize::Zeroizing<String>, String> {
-        let fleet = self
-            .remote()
-            .fleet_api
-            .ok_or("log in to Tesla in Settings first")?;
-        let mut access = self.fleet_access.lock().await;
-        if let Some(current) = access.as_ref().filter(|a| a.fresh()) {
-            return Ok(current.token.clone());
-        }
-        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
-        let stored =
-            rt::blocking(|| vault.load(true))?.ok_or("no Tesla login: log in in Settings")?;
-        let refresh_token = zeroize::Zeroizing::new(String::from_utf8_lossy(&stored).into_owned());
-        let client = crate::http::client().map_err(|e| e.to_string())?;
-        let tokens = crate::fleet::refresh(
-            &client,
-            &self.fleet_token_url(),
-            &fleet.client_id,
-            &refresh_token,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        if let Err(error) = rt::blocking(|| vault.store(tokens.refresh.as_bytes())) {
-            // The spent token stays valid 24 hours: the next refresh may
-            // still work. Not this access token's problem.
-            crate::keylog::log("core", &format!("Tesla login not saved: {error}"));
-        }
-        let token = tokens.access.token.clone();
-        *access = Some(tokens.access);
-        Ok(token)
-    }
-
-    /// Checks the Fleet API login works now (a refresh when due, and the
-    /// account's list of cars, which never wakes the car).
-    #[cfg(feature = "runtime")]
-    pub(crate) async fn check_fleet(&self) -> Result<(), String> {
-        let vin = self.vin().ok_or("set the car's VIN first")?;
-        let fleet = self
-            .remote()
-            .fleet_api
-            .ok_or("log in to Tesla in Settings first")?;
-        let token = self.fleet_access_token().await?;
-        let client = crate::http::client().map_err(|e| e.to_string())?;
-        crate::fleet::has_car(
-            &client,
-            &self.fleet_api_base(fleet.region),
-            &token,
-            vin.as_str(),
-        )
-        .await
-        .map_err(|e| e.to_string())
-    }
-
-    /// Deletes the Fleet API's refresh token from the vault and its
-    /// settings.
-    #[cfg(feature = "runtime")]
-    pub(crate) async fn forget_fleet(&self) -> Result<(), String> {
-        let vault = self.vault.secret(crate::vault::FLEET_REFRESH_TOKEN);
-        rt::blocking(|| vault.delete())?;
-        *self.fleet_access.lock().await = None;
-        *lock(&self.fleet_login) = None;
-        self.update_config(
-            |cfg| {
-                cfg.remote.fleet_api = None;
-                if cfg.remote.mode == crate::config::RemoteMode::FleetApi {
-                    cfg.remote.mode = crate::config::RemoteMode::Off;
-                }
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
-    }
-
-    /// Finds the car in Home Assistant at `url` and, once found, keeps the
-    /// token in the vault and Home Assistant as the way out of Bluetooth
-    /// range. How many of the car's controls (Tesla Fleet) and telemetry
-    /// readings (Tesla Fleet Telemetry) were found.
-    #[cfg(feature = "runtime")]
-    pub(crate) async fn connect_home_assistant(
-        &self,
-        url: &str,
-        token: &str,
-    ) -> Result<(usize, usize), String> {
-        let vin = self.vin().ok_or("set the car's VIN first")?;
-        let url = url.trim().trim_end_matches('/').to_string();
-        // Connecting again may keep the stored token.
-        let stored_token = if token.trim().is_empty() {
-            Some(self.home_assistant_token()?)
-        } else {
-            None
-        };
-        let token = stored_token.as_deref().map_or(token.trim(), |t| t.as_str());
-        let client = crate::http::client().map_err(|e| e.to_string())?;
-        let found = crate::ha::discover(&client, &url, token, vin.as_str())
-            .await
-            .map_err(|e| e.to_string())?;
-        // Which telemetry readings there are (keys only, no entity names).
-        let telemetry: Vec<&str> = found
-            .by_key
-            .keys()
-            .filter_map(|key| key.strip_prefix(crate::ha::TELEMETRY))
-            .collect();
-        crate::keylog::log(
-            "core",
-            &format!(
-                "Home Assistant telemetry entities: {}",
-                if telemetry.is_empty() {
-                    "none".to_string()
-                } else {
-                    telemetry.join(", ")
-                }
-            ),
-        );
-        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
-        let stored = token.to_string();
-        rt::blocking(|| vault.store(stored.as_bytes()))?;
-        *lock(&self.home_assistant_token) = Some(zeroize::Zeroizing::new(token.to_string()));
-        let count = (
-            crate::ha::controls(&found.by_key),
-            crate::ha::readings(&found.by_key),
-        );
-        self.update_config(
-            |cfg| {
-                cfg.remote.mode = crate::config::RemoteMode::HomeAssistant;
-                cfg.remote.home_assistant = Some(crate::config::HomeAssistant {
-                    url,
-                    entities: found.by_key,
-                    celsius: found.celsius,
-                });
-                Ok(())
-            },
-            OperationError::Persist,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(count)
-    }
-
-    /// The token, read from the vault the first time. A command is the
-    /// user's: the read may show the unlock prompt.
-    #[cfg(feature = "runtime")]
-    pub(crate) fn home_assistant_token(&self) -> Result<zeroize::Zeroizing<String>, String> {
-        if let Some(token) = lock(&self.home_assistant_token).as_ref() {
-            return Ok(token.clone());
-        }
-        let vault = self.vault.secret(crate::vault::HOME_ASSISTANT_TOKEN);
-        let secret = rt::blocking(|| vault.load(true))?
-            .ok_or("no Home Assistant token: connect it in Settings")?;
-        let token = zeroize::Zeroizing::new(String::from_utf8_lossy(&secret).into_owned());
-        *lock(&self.home_assistant_token) = Some(token.clone());
-        Ok(token)
-    }
-
-    /// Whether `cmd` goes through Home Assistant: it is set up, the phone key
-    /// has no link to the car now, and Home Assistant can do it.
-    #[cfg(feature = "runtime")]
-    pub(crate) fn through_home_assistant(&self, cmd: &str, args: &[String]) -> bool {
-        self.remote().home_assistant().is_some()
-            && !self
-                .session
-                .as_ref()
-                .is_some_and(ProtocolClient::is_connected)
-            && crate::ha::supports(cmd, args)
-    }
-
-    #[cfg(feature = "runtime")]
-    async fn run_through_home_assistant(&self, cmd: &str, args: &[String]) -> RunOutcome {
-        let Some(crate::config::HomeAssistant {
-            url,
-            entities,
-            celsius,
-        }) = self.remote().home_assistant
-        else {
-            return RunOutcome {
-                ok: false,
-                stdout: String::new(),
-                stderr: "Home Assistant is not set up".into(),
-                exit_code: 1,
-            };
-        };
-        let ran = match (self.home_assistant_token(), crate::http::client()) {
-            (Err(error), _) => Err(error),
-            (_, Err(error)) => Err(error.to_string()),
-            (Ok(token), Ok(client)) => {
-                let entities = crate::ha::Entities {
-                    by_key: entities,
-                    celsius,
-                };
-                // A status read answers with the car's reply; a command
-                // with nothing.
-                if let Some(what) = crate::ha::read_plan(cmd, args) {
-                    crate::ha::read(&client, &url, &token, &entities, what).await
-                } else {
-                    crate::ha::run(&client, &url, &token, &entities, cmd, args)
-                        .await
-                        .map(|()| String::new())
-                }
-                .map_err(|e| e.to_string())
-            }
-        };
-        match ran {
-            Ok(stdout) => RunOutcome {
-                ok: true,
-                stdout,
-                stderr: String::new(),
-                exit_code: 0,
-            },
-            Err(error) => RunOutcome {
-                ok: false,
-                stdout: String::new(),
-                stderr: error,
-                exit_code: 1,
-            },
-        }
-    }
-
-    /// Whether `cmd` goes through Tesla's Fleet API: it is logged in, the
-    /// phone key has no link to the car now, and the Fleet API can do it:
-    /// a signed command, or one of the dashboard's status reads.
-    #[cfg(feature = "runtime")]
-    pub(crate) fn through_fleet(&self, cmd: Command, id: &str, args: &[String]) -> bool {
-        self.remote().fleet_api().is_some()
-            && !self
-                .session
-                .as_ref()
-                .is_some_and(ProtocolClient::is_connected)
-            && (crate::fleet::supports(cmd) || crate::ha::read_plan(id, args).is_some())
-    }
-
-    /// The car's `vehicle_data`, shared by the status reads within
-    /// `FLEET_DATA_FRESH`; read only while Tesla's servers see the car
-    /// online (that check is free, a refused read is billed).
-    #[cfg(feature = "runtime")]
-    async fn fleet_vehicle_data(
-        &self,
-        client: &reqwest::Client,
-        base: &str,
-        token: &str,
-        vin: &str,
-    ) -> Result<serde_json::Value, String> {
-        const FLEET_DATA_FRESH: Duration = Duration::from_secs(30);
-        let mut cached = self.fleet_data.lock().await;
-        if let Some((_, data)) = cached
-            .as_ref()
-            .filter(|(at, _)| at.elapsed() < FLEET_DATA_FRESH)
-        {
-            return Ok(data.clone());
-        }
-        match crate::fleet::car_state(client, base, token, vin).await {
-            Ok(state) if state == "online" => {}
-            Ok(_) => return Err(crate::fleet::ASLEEP_STATUS.into()),
-            Err(error) => return Err(error.to_string()),
-        }
-        let data = crate::fleet::vehicle_data(client, base, token, vin)
-            .await
-            .map_err(|e| e.to_string())?;
-        // The car's name comes with it: no read of its own.
-        if let Some(name) = data["vehicle_state"]["vehicle_name"]
-            .as_str()
-            .filter(|name| *name != self.vehicle_name())
-        {
-            self.remember_vehicle_name(name);
-        }
-        *cached = Some((Instant::now(), data.clone()));
-        Ok(data)
-    }
-
-    /// Runs `cmd` through Tesla's servers, signed with the phone key: only
-    /// with the car awake (waking it is Wake's, the user's choice).
-    #[cfg(feature = "runtime")]
-    async fn run_through_fleet(
-        &self,
-        cmd: Command,
-        read: Option<crate::ha::Read>,
-        operation: crate::tesla_ble::Operation,
-    ) -> RunOutcome {
-        let failed = |stderr: String| RunOutcome {
-            ok: false,
-            stdout: String::new(),
-            stderr,
-            exit_code: 1,
-        };
-        let Some(fleet) = self.remote().fleet_api else {
-            return failed("log in to Tesla in Settings first".into());
-        };
-        let token = match self.fleet_access_token().await {
-            Ok(token) => token,
-            Err(error) => return failed(error),
-        };
-        let client = match crate::http::client() {
-            Ok(client) => client,
-            Err(error) => return failed(error.to_string()),
-        };
-        let (vin, key, timeouts) = match self.snapshot().await {
-            Ok(snapshot) => snapshot,
-            Err(error) => return failed(error.to_string()),
-        };
-        let base = self.fleet_api_base(fleet.region);
-        if let Some(what) = read {
-            return match self
-                .fleet_vehicle_data(&client, &base, &token, vin.as_str())
-                .await
-                .and_then(|data| crate::fleet::status(&data, what).map_err(|e| e.to_string()))
-            {
-                Ok(stdout) => RunOutcome {
-                    ok: true,
-                    stdout,
-                    stderr: String::new(),
-                    exit_code: 0,
-                },
-                Err(error) => failed(error),
-            };
-        }
-        // What the car reads after a command is not what it read before.
-        *self.fleet_data.lock().await = None;
-        if cmd == Command::Wake {
-            return match crate::fleet::wake(
-                &client,
-                &base,
-                &token,
-                vin.as_str(),
-                self.fleet_wake_patience(),
-                std::time::Duration::from_secs(3),
-            )
-            .await
-            {
-                Ok(()) => RunOutcome {
-                    ok: true,
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    exit_code: 0,
-                },
-                Err(error) => failed(error.to_string()),
-            };
-        }
-        match crate::fleet::car_state(&client, &base, &token, vin.as_str()).await {
-            Ok(state) if state == "online" => {}
-            Ok(_) => return failed(crate::fleet::ASLEEP.into()),
-            Err(error) => return failed(error.to_string()),
-        }
-        let Ok(library) = self.library() else {
-            return failed("the protocol library is unavailable".into());
-        };
-        // Two round trips through Tesla's servers to connect, one per
-        // command: more than Bluetooth's defaults.
-        let timeouts = crate::protocol_client::Timeouts {
-            connect: timeouts.connect.max(30),
-            command: timeouts.command.max(30),
-        };
-        let vin_text = vin.as_str().to_string();
-        library
-            .run_over_internet(
-                cmd,
-                operation,
-                vin,
-                &key,
-                timeouts,
-                move |protocol, link| {
-                    crate::fleet::serve_link(protocol, link, client, base, token, vin_text)
-                },
-            )
-            .await
-            .unwrap_or_else(|error| failed(error.to_string()))
-    }
-
-    #[cfg(feature = "runtime")]
-    // Self only for the tests' fake Tesla.
-    #[cfg_attr(not(test), expect(clippy::unused_self))]
-    fn fleet_wake_patience(&self) -> std::time::Duration {
-        #[cfg(test)]
-        if lock(&self.fleet_test_base).is_some() {
-            return std::time::Duration::from_secs(2);
-        }
-        std::time::Duration::from_secs(60)
+        change: impl FnOnce(&mut Config) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.update_config(change, |error| error.to_string())
+            .map(drop)
     }
 
     /// Executes a known command: through the protocol library, over
     /// Bluetooth, or through Home Assistant or Tesla's Fleet API when the
     /// car is out of range and one is set up.
+    #[cfg(test)]
     pub(crate) async fn run(&self, cmd: &str, args: &[String]) -> Result<RunOutcome, HelperError> {
-        let id = cmd;
+        self.run_for(self.vin(), cmd, args).await
+    }
+
+    /// [`Self::run`] for the car `expected`, the one configured when the
+    /// command was asked for: refused once the VIN changed (it may have
+    /// waited in a queue), and never signed for another car than the one
+    /// whose state was checked.
+    #[cfg(test)]
+    pub(crate) async fn run_for(
+        &self,
+        expected: Option<Vin>,
+        cmd: &str,
+        args: &[String],
+    ) -> Result<RunOutcome, HelperError> {
         let cmd: Command = cmd
             .parse()
             .map_err(|_| HelperError::UnknownCommand(cmd.to_string()))?;
-        // The single argument parser validates ranges/arity/units and builds
-        // the typed operation; a rejection is the caller's argument error.
-        // Key commands read a key file.
-        let operation = rt::blocking(|| crate::protocol_commands::parse(cmd, args))
-            .map_err(|e| HelperError::InvalidArgument(format!("{cmd}: {e}")))?;
         #[cfg(feature = "runtime")]
-        if self.through_home_assistant(id, args) {
-            let outcome = self.run_through_home_assistant(id, args).await;
-            if outcome.ok {
-                crate::keylog::log("core", &format!("command {cmd} ok through Home Assistant"));
-            } else {
-                crate::keylog::log(
-                    "core",
-                    &format!(
-                        "command {cmd} failed through Home Assistant: {}",
-                        outcome.stderr
-                    ),
-                );
-            }
-            return Ok(outcome);
+        return self.run_command_for(expected, cmd, args, None).await;
+        #[cfg(not(feature = "runtime"))]
+        self.run_command_for(expected, cmd, args).await
+    }
+
+    /// The dashboard's status (`ExecutorRequest::Status`): its four parts
+    /// (`STATUS_PARTS`) read in one command, the way commands go now:
+    /// through Tesla one `vehicle_data`, through Home Assistant every
+    /// entity at once, over Bluetooth one read after another. The reply is
+    /// one JSON object, by part, with the parts not read under `errors`;
+    /// done when any part was read, else failed with the first error.
+    /// `cut`: cancelled when an action takes the reading's place (`Slot`).
+    /// `route`: the way it goes, if decided already (the internet worker
+    /// did); `None`, decided now.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn read_status(
+        &self,
+        expected: Option<Vin>,
+        cut: &tokio_util::sync::CancellationToken,
+        route: Option<Route>,
+    ) -> RunOutcome {
+        use crate::reply::Read;
+        if self.vin() != expected {
+            return RunOutcome::failed(COMMAND_VIN_CHANGED.into());
         }
-        #[cfg(feature = "runtime")]
-        if self.through_fleet(cmd, id, args) {
-            let read = crate::ha::read_plan(id, args);
-            let outcome = self.run_through_fleet(cmd, read, operation).await;
-            if outcome.ok {
-                crate::keylog::log("core", &format!("command {cmd} ok through Tesla's servers"));
-            } else {
-                crate::keylog::log(
-                    "core",
-                    &format!(
-                        "command {cmd} failed through Tesla's servers: {}",
-                        outcome.stderr
-                    ),
-                );
+        let parts: Vec<Read> = STATUS_PARTS.iter().map(|(part, _)| *part).collect();
+        let route = route.unwrap_or_else(|| self.route(Command::BodyControllerState, &[]));
+        let read: Result<Vec<Result<String, String>>, String> = match route {
+            Route::HomeAssistant => self.home_assistant_status(&parts).await,
+            Route::Fleet => self.fleet_status(expected).await.map(|data| {
+                parts
+                    .iter()
+                    .map(|&part| crate::fleet::status(&data, part).map_err(|e| e.to_string()))
+                    .collect()
+            }),
+            Route::Bluetooth => Ok(self.bluetooth_status(expected, &parts, cut).await),
+        };
+        let outcome = match read {
+            Ok(read) => status_outcome(&read),
+            Err(error) => RunOutcome::failed(error),
+        };
+        RunOutcome {
+            via: route.via(),
+            ..outcome
+        }
+    }
+
+    /// The status parts read over Bluetooth, one after another, each up to
+    /// the command time limit; they stop early rather than wait for nothing:
+    /// - an action asked for meanwhile (`cut`) ends the reading: it runs
+    ///   next, at once;
+    /// - no link to the car after a part failed (the car away, the phone
+    ///   key off) ends it: the next would try to connect again;
+    /// - an infotainment part failed (asleep): the others are the same
+    ///   domain, and say the same. The body controller's answer still
+    ///   counts (it answers while the infotainment sleeps).
+    ///
+    /// A read not sent (`RunOutcome::not_sent`, the edge of range) is not
+    /// tried the way out of range, as a command is: through Tesla it would
+    /// be a billed read, not worth a status.
+    #[cfg(feature = "runtime")]
+    async fn bluetooth_status(
+        &self,
+        expected: Option<Vin>,
+        parts: &[crate::reply::Read],
+        cut: &tokio_util::sync::CancellationToken,
+    ) -> Vec<Result<String, String>> {
+        let mut read: Vec<Result<String, String>> = Vec::new();
+        for &part in parts {
+            if cut.is_cancelled() {
+                read.resize(parts.len(), Err(STATUS_CUT.into()));
+                break;
             }
-            return Ok(outcome);
+            if let Some(Err(asleep)) = read
+                .last()
+                .filter(|_| part != crate::reply::Read::Body && read.len() > 1)
+            {
+                // The infotainment part before failed: so does this one.
+                let asleep = Err(asleep.clone());
+                read.push(asleep);
+                continue;
+            }
+            let (cmd, args) = status_command(part);
+            let ran = match crate::protocol_commands::parse(cmd, &args) {
+                Ok(operation) => self
+                    .run_over_bluetooth(expected, cmd, operation, &args, false)
+                    .await
+                    .map_err(|e| e.to_string()),
+                Err(error) => Err(error),
+            };
+            match ran {
+                Ok(outcome) if outcome.ok => read.push(Ok(outcome.stdout)),
+                Ok(outcome) if self.phone_key_linked() => read.push(Err(outcome.stderr)),
+                // No link left: the car away, or the phone key off.
+                Ok(outcome) => {
+                    read.resize(parts.len(), Err(outcome.stderr));
+                    break;
+                }
+                Err(error) => {
+                    read.resize(parts.len(), Err(error));
+                    break;
+                }
+            }
+        }
+        // The car's name, not known yet, once every part was read (the
+        // infotainment awake): with the status, which gives an action its
+        // place, not as a command of its own, which held it.
+        if read.iter().all(Result::is_ok) && self.vehicle_name().is_empty() && !cut.is_cancelled() {
+            let cmd = Command::VehicleName;
+            if let Ok(operation) = crate::protocol_commands::parse(cmd, &[]) {
+                // Remembered by `after_command`; a failure leaves it unknown.
+                let _ = self
+                    .run_over_bluetooth(expected, cmd, operation, &[], false)
+                    .await;
+            }
+        }
+        read
+    }
+
+    /// [`Self::run_for`] for a command parsed already (`submit` does, once),
+    /// on the Bluetooth queue. `route`: a way decided already (Bluetooth,
+    /// for one Tesla handed back: `run_remote_for`); `None` decides it here.
+    pub(crate) async fn run_command_for(
+        &self,
+        expected: Option<Vin>,
+        cmd: Command,
+        args: &[String],
+        #[cfg(feature = "runtime")] route: Option<Route>,
+    ) -> Result<RunOutcome, HelperError> {
+        if self.vin() != expected {
+            return Ok(RunOutcome::failed(COMMAND_VIN_CHANGED.into()));
+        }
+        let operation = parse_command(cmd, args)?;
+        #[cfg(feature = "runtime")]
+        {
+            let route = route.unwrap_or_else(|| self.route(cmd, args));
+            let handed_back = route != Route::Bluetooth;
+            let operation = if handed_back {
+                match self
+                    .run_away(route, expected, cmd, args, operation, true)
+                    .await
+                {
+                    Ok(outcome) => return Ok(outcome),
+                    Err(operation) => {
+                        crate::keylog::log(
+                            "core",
+                            &format!(
+                                "command {cmd}: the phone key reaches the car, over Bluetooth"
+                            ),
+                        );
+                        operation
+                    }
+                }
+            } else {
+                operation
+            };
+            let outcome = self
+                .run_over_bluetooth(expected, cmd, operation, args, true)
+                .await?;
+            // Back from Tesla already: not sent there again
+            // (`runtime.rs` `run_command` sends one not sent over
+            // Bluetooth the way out of range, on its own worker).
+            Ok(RunOutcome {
+                not_sent: outcome.not_sent && !handed_back,
+                ..outcome
+            })
         }
         #[cfg(not(feature = "runtime"))]
-        let _ = id;
-        let (vin, key, timeouts) = self.snapshot().await?;
-        // PINs are always redacted; schedule coordinates are location data
-        // and get the same treatment (arg count only, never values).
-        if cmd.has_pin() || cmd.has_location() {
-            eprintln!("Core: run({cmd}, [{} redacted args])", args.len());
-        } else {
-            eprintln!("Core: run({cmd}, {args:?})");
+        self.run_over_bluetooth(expected, cmd, operation, args, true)
+            .await
+    }
+
+    /// Runs `cmd` the way out of range that can do it, the phone key's
+    /// reach aside: one Bluetooth did not send (`RunOutcome::not_sent`).
+    /// Tesla's answer stands, asleep included: Bluetooth failed already.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn run_away_for(
+        &self,
+        expected: Option<Vin>,
+        cmd: Command,
+        args: &[String],
+    ) -> Result<RunOutcome, HelperError> {
+        if self.vin() != expected {
+            return Ok(RunOutcome::failed(COMMAND_VIN_CHANGED.into()));
         }
+        let Some(route) = self.way_away(cmd, args) else {
+            return Ok(RunOutcome::failed(
+                "not sent over Bluetooth, and no other way can do it".into(),
+            ));
+        };
+        let operation = parse_command(cmd, args)?;
+        Ok(self
+            .run_away(route, expected, cmd, args, operation, false)
+            .await
+            .unwrap_or_else(|_| RunOutcome::failed(UNREACHED.into())))
+    }
+
+    /// Runs `cmd` the way out of range `route` the internet worker found
+    /// for it, on that worker. `None`: Tesla handed it back (the phone key
+    /// connected meanwhile, or hears the car Tesla finds asleep), not run:
+    /// for the Bluetooth queue, where a settings save waits for it rather
+    /// than cut it.
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn run_remote_for(
+        &self,
+        expected: Option<Vin>,
+        cmd: Command,
+        args: &[String],
+        route: Route,
+    ) -> Result<Option<RunOutcome>, HelperError> {
+        if self.vin() != expected {
+            return Ok(Some(RunOutcome::failed(COMMAND_VIN_CHANGED.into())));
+        }
+        let operation = parse_command(cmd, args)?;
+        Ok(self
+            .run_away(route, expected, cmd, args, operation, true)
+            .await
+            .ok())
+    }
+
+    /// Quitting begun, the sessions not yet stopped: for tests.
+    #[cfg(all(feature = "runtime", test))]
+    pub(crate) fn begin_quitting(&self) {
+        self.quitting.cancel();
+    }
+
+    /// Whether the app is quitting (`cancel_session`).
+    #[cfg(feature = "runtime")]
+    pub(crate) fn is_quitting(&self) -> bool {
+        self.quitting.is_cancelled()
+    }
+
+    /// Runs `cmd` the way out of range `route` (Home Assistant or Tesla),
+    /// said and logged as such. `Err`: Tesla handed it back (the car asleep
+    /// or offline, and the phone key hears it), for Bluetooth; not with
+    /// `hand_back` false (Bluetooth failed already: Tesla's answer stands).
+    #[cfg(feature = "runtime")]
+    async fn run_away(
+        &self,
+        route: Route,
+        expected: Option<Vin>,
+        cmd: Command,
+        args: &[String],
+        operation: crate::tesla_ble::Operation,
+        hand_back: bool,
+    ) -> Result<RunOutcome, crate::tesla_ble::Operation> {
+        if route == Route::HomeAssistant {
+            let outcome = RunOutcome {
+                via: route.via(),
+                ..self.run_through_home_assistant(cmd, args).await
+            };
+            log_outcome(cmd, " through Home Assistant", &outcome);
+            return Ok(outcome);
+        }
+        let read = crate::reply::read_plan(cmd, args);
+        let domain = crate::protocol_commands::domain(cmd);
+        let outcome = self
+            .run_through_fleet(expected, Some(cmd), domain, read, operation, hand_back)
+            .await?;
+        let outcome = RunOutcome {
+            via: route.via(),
+            ..outcome
+        };
+        if let Some(vin) = expected {
+            self.after_command(vin, cmd, args, &outcome);
+        }
+        log_outcome(cmd, " through Tesla's servers", &outcome);
+        Ok(outcome)
+    }
+
+    /// What a command that succeeded changes here, whichever way it went:
+    /// the car's name, a removed key's.
+    fn after_command(&self, vin: Vin, cmd: Command, args: &[String], outcome: &RunOutcome) {
+        if !outcome.ok {
+            return;
+        }
+        match cmd {
+            Command::VehicleName => self.remember_vehicle_name(vin.as_str(), &outcome.stdout),
+            Command::SetVehicleName => self.remember_vehicle_name(vin.as_str(), &args[0]),
+            // Its name has nothing left to name.
+            // (Named by its point: a key given as a file or PEM is read for
+            // it.)
+            Command::RemoveKey => {
+                let forgotten = rt::blocking(|| crate::protocol_commands::public_key(&args[0]))
+                    .and_then(|point| self.set_key_name(&crate::keys::hex(&point), ""));
+                if let Err(error) = forgotten {
+                    crate::keylog::log("core", &format!("key name not forgotten: {error}"));
+                }
+            }
+            _ => (),
+        }
+    }
+
+    /// Runs `cmd` through the phone key's own link: the protocol library,
+    /// over Bluetooth. `by_user`: as `ensure_ready`'s.
+    async fn run_over_bluetooth(
+        &self,
+        expected: Option<Vin>,
+        cmd: Command,
+        operation: crate::tesla_ble::Operation,
+        args: &[String],
+        by_user: bool,
+    ) -> Result<RunOutcome, HelperError> {
+        let (vin, key, timeouts) = self.snapshot(by_user).await?;
+        if Some(vin) != expected {
+            return Ok(RunOutcome::failed(COMMAND_VIN_CHANGED.into()));
+        }
+        // The command and its argument count only: arguments can be a PIN,
+        // a place, a key or the car's name, and this log is kept in
+        // Documents (`log_outcome`'s rule).
+        eprintln!("Core: run({cmd}, {} args)", args.len());
         let result = self
             .library()?
             .run(cmd, operation, vin, &key, timeouts)
             .await
             .map_err(|e| HelperError::SessionUnavailable(format!("{cmd}: {e}")));
         if let Ok(outcome) = &result {
-            if outcome.ok {
-                match cmd {
-                    Command::VehicleName => self.remember_vehicle_name(&outcome.stdout),
-                    Command::SetVehicleName => self.remember_vehicle_name(&args[0]),
-                    // Its name has nothing left to name.
-                    Command::RemoveKey => {
-                        if let Err(error) = self.set_key_name(&args[0], "") {
-                            crate::keylog::log("core", &format!("key name not forgotten: {error}"));
-                        }
-                    }
-                    _ => (),
-                }
-            }
+            self.after_command(vin, cmd, args, outcome);
         }
-        // Outcomes reach the UI only as transient text; keep them in the
-        // phone-key log too. Never log arguments (PINs, coordinates, keys).
         match &result {
-            Ok(outcome) if outcome.ok => crate::keylog::log("core", &format!("command {cmd} ok")),
-            Ok(outcome) => crate::keylog::log(
-                "core",
-                &format!(
-                    "command {cmd} failed exit={}: {}",
-                    outcome.exit_code,
-                    outcome.stderr.trim()
-                ),
-            ),
+            Ok(outcome) => log_outcome(cmd, "", outcome),
             Err(error) => crate::keylog::log("core", &format!("command failed: {error}")),
         }
         result
@@ -1044,7 +1040,7 @@ impl Core {
                     .map_err(OperationError::KeygenFailed);
             }
             (KeyState::Invalid(error), false) => {
-                return Err(OperationError::KeygenFailed(error.clone()));
+                return Err(OperationError::KeyUnusable(error.clone()));
             }
             // Replacing a key that can't be read could unpair the phone for
             // nothing: the vault would most likely refuse the write too.
@@ -1078,12 +1074,16 @@ impl Core {
 
     /// [`Self::generate_key`]'s vault and file work.
     fn store_key(&self, key: &PrivateKey) -> Result<String, OperationError> {
-        let stored = key
-            .to_pem()
-            .and_then(|pem| self.vault.store(pem.as_bytes()));
+        let stored = key.to_pem().and_then(|pem| {
+            let _shown = self.prompt_pause.showing();
+            self.vault.store(pem.as_bytes())
+        });
         if let Err(error) = stored {
-            // The vault may have dropped the old key before failing.
-            *lock(&self.key) = Self::open_key(self.vault.as_ref(), &self.private_key_path());
+            // The vault may have dropped the old key before failing: read
+            // back without a prompt (the store's was just dismissed, maybe),
+            // and none shown again for the pause.
+            self.prompt_pause.refused(&error);
+            *lock(&self.key) = Self::open_key(self.vault.as_ref(), &self.private_key_path(), false);
             crate::keylog::log("core", &format!("key not stored: {error}"));
             return Err(OperationError::KeygenFailed(format!(
                 "could not store the key in secure storage: {error}"
@@ -1136,7 +1136,7 @@ impl Core {
         // the presence stopped here may still be queued, and must not match
         // (and retire) the restarted one (see model/phone_key_lifecycle.qnt).
         session.invalidate().await;
-        let (vin, key, timeouts) = self.snapshot_locked()?;
+        let (vin, key, timeouts) = self.snapshot_ungated(true)?;
         let public_key_path = self.public_key_path();
         let data = match rt::blocking(|| std::fs::read(&public_key_path)) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1533,15 +1533,34 @@ impl Core {
 
     /// Non-blocking shutdown request (safe on the GUI thread).
     pub(crate) fn cancel_session(&self) {
+        #[cfg(feature = "runtime")]
+        self.quitting.cancel();
         self.set_phone_key_enabled(false);
         if let Some(session) = &self.session {
             session.cancel();
         }
     }
 
+    /// Awaits `wait`, unless the app quits first: then it is dropped (a
+    /// network wait with nothing written yet) and this says so. Not for a
+    /// write, nor a token refresh (Tesla spends the old token).
+    #[cfg(feature = "runtime")]
+    pub(crate) async fn until_quit<Wait: std::future::Future>(
+        &self,
+        wait: Wait,
+    ) -> Result<Wait::Output, String> {
+        tokio::select! {
+            biased;
+            () = self.quitting.cancelled() => Err("cancelled: the app is quitting".into()),
+            done = wait => Ok(done),
+        }
+    }
+
     pub(crate) async fn reap_session(&self) {
         if let Some(session) = &self.session {
             session.invalidate().await;
+            #[cfg(feature = "runtime")]
+            session.close_internet().await;
         }
     }
 
@@ -1549,12 +1568,25 @@ impl Core {
         *lock(&self.phone_key_retry_at) = Some(Instant::now() + PHONE_KEY_RETRY);
     }
 
-    /// Called when the device resumes from system suspend. The `org.bluez`
-    /// system-bus connection and any live GATT link are typically stale after
-    /// the freezer, so retire the session; the caller then starts presence
-    /// on a fresh one ([`Self::start_phone_key`]).
+    /// Called when the device resumes from system suspend. Without a link
+    /// to the car, the `org.bluez` connection may be stale after the
+    /// freezer: the session is retired, and the caller starts presence on a
+    /// fresh one ([`Self::start_phone_key`]). A phone-key link that is up
+    /// is kept: the link itself can wake the phone (field tests), and one
+    /// lost meanwhile is found by presence's status poll, due by then.
     pub(crate) async fn handle_resume(&self) {
         let _gate = self.phone_key_gate.lock().await;
+        if self
+            .session
+            .as_ref()
+            .is_some_and(ProtocolClient::is_connected)
+        {
+            crate::keylog::log(
+                "core",
+                "resume from suspend - phone key linked, session kept",
+            );
+            return;
+        }
         crate::keylog::log("core", "resume from suspend - recycling BLE session");
         // Allow `start_phone_key` to claim the flag again.
         self.phone_key_started.store(false, Ordering::SeqCst);
@@ -1638,6 +1670,11 @@ impl Core {
                     // learned again.
                     cfg.vehicle_name.clear();
                     cfg.vehicle_address = None;
+                    // Home Assistant's entities were the old car's: none
+                    // until it is connected again for this one.
+                    if let Some(ha) = cfg.remote.home_assistant.as_mut() {
+                        ha.found.entities.clear();
+                    }
                 }
                 Ok(())
             },
@@ -1657,15 +1694,13 @@ impl Core {
         if !session_changed {
             return Ok(());
         }
-        // Presence runs with the old VIN/timeouts: retire it.
+        // Presence runs with the old VIN/timeouts: retire it. The runtime
+        // starts it again, once (`FollowUp::RestartPhoneKey`).
         self.stop_phone_key_locked().await;
         if let Some(session) = &self.session {
             session.invalidate().await;
         }
         drop(gate);
-        if !vin_changed {
-            let _ = self.start_phone_key().await;
-        }
         Ok(())
     }
 
@@ -1684,16 +1719,38 @@ impl Core {
     /// Sends a parsed destination to the car navigation over the live BLE
     /// session (signed field-53/field-21 actions — see
     /// `docs/navigation-share.md`). Serializes against other BLE commands.
+    #[cfg(test)]
     pub(crate) async fn share_destination(
         &self,
         text: &str,
     ) -> Result<(bool, String, String), HelperError> {
+        let shared = self
+            .share_destination_for(self.vin(), text, Way::Decide, None)
+            .await?
+            .expect("decided here: never handed back");
+        Ok((shared.ok, shared.stdout, shared.stderr))
+    }
+
+    /// [`Self::share_destination`] for the car `expected`, configured when
+    /// it was asked for: refused once the VIN changed (it may have waited in
+    /// a queue), as commands are (`run_for`). `way` and `route` as a
+    /// command's (`runtime::run_command`): through Tesla, the only way a
+    /// destination goes out of range, or over Bluetooth. `not_sent`: not
+    /// sent over Bluetooth, and Tesla not tried yet (`Way::Away` may).
+    /// `None`: Tesla handed it back on the internet worker (`route`
+    /// Tesla), not sent, for the Bluetooth queue.
+    pub(crate) async fn share_destination_for(
+        &self,
+        expected: Option<Vin>,
+        text: &str,
+        way: Way,
+        route: Option<Route>,
+    ) -> Result<Option<RunOutcome>, HelperError> {
+        if self.vin() != expected {
+            return Ok(Some(RunOutcome::failed(COMMAND_VIN_CHANGED.into())));
+        }
         let dest =
             parse_shared_text(text).map_err(|e| HelperError::InvalidArgument(e.to_string()))?;
-        let (vin, key, timeouts) = self.snapshot().await?;
-        let session = self.session.as_ref().ok_or_else(|| {
-            HelperError::SessionUnavailable("persistent BLE session is unavailable".to_string())
-        })?;
         let operation = match dest {
             Destination::LatLon { lat, lon } => Operation::NavigateGps {
                 latitude: lat,
@@ -1701,12 +1758,73 @@ impl Core {
             },
             Destination::Address(address) => Operation::NavigateAddress(address),
         };
+        // Away from the car, through Tesla when logged in (Home Assistant's
+        // integration cannot send a destination). Found for Tesla on the
+        // internet worker (`route`), one Tesla hands back goes to the
+        // Bluetooth queue.
+        let found_remote = route.is_some_and(|route| route != Route::Bluetooth);
+        #[cfg(feature = "runtime")]
+        let through_tesla = match (way, route) {
+            (Way::Away, _) => true,
+            _ if found_remote => true,
+            (Way::Bluetooth, _) | (_, Some(_)) => false,
+            (Way::Decide, None) => self.destination_goes_remote(),
+        };
+        // No way but Bluetooth without the runtime.
+        #[cfg(not(feature = "runtime"))]
+        let through_tesla = {
+            let _ = found_remote;
+            false
+        };
+        #[cfg(feature = "runtime")]
+        let operation = if through_tesla {
+            match self
+                .run_through_fleet(
+                    expected,
+                    None,
+                    Domain::Infotainment,
+                    None,
+                    operation,
+                    way != Way::Away,
+                )
+                .await
+            {
+                Ok(outcome) => {
+                    log_destination(" through Tesla's servers", &outcome);
+                    return Ok(Some(outcome));
+                }
+                // The phone key connected meanwhile, or hears the car
+                // Tesla finds asleep: on the internet worker, for the
+                // Bluetooth queue.
+                Err(_) if found_remote => return Ok(None),
+                Err(operation) => operation,
+            }
+        } else {
+            operation
+        };
+        let (vin, key, timeouts) = self.snapshot(true).await?;
+        if Some(vin) != expected {
+            return Ok(Some(RunOutcome::failed(COMMAND_VIN_CHANGED.into())));
+        }
+        let session = self.session.as_ref().ok_or_else(|| {
+            HelperError::SessionUnavailable("persistent BLE session is unavailable".to_string())
+        })?;
         eprintln!("Core: share_destination()");
-        session
+        let outcome = session
             .execute_in(Domain::Infotainment, operation, vin, &key, timeouts)
             .await
-            .map(|o| (o.ok, o.stdout, o.stderr))
-            .map_err(|e| HelperError::SessionUnavailable(format!("navigation share failed: {e}")))
+            .map_err(|e| HelperError::SessionUnavailable(format!("navigation share failed: {e}")));
+        match &outcome {
+            Ok(outcome) => log_destination(" over Bluetooth", outcome),
+            Err(error) => crate::keylog::log("core", &format!("destination not sent: {error}")),
+        }
+        // Back from Tesla already: not sent there again.
+        outcome.map(|o| {
+            Some(RunOutcome {
+                not_sent: o.not_sent && !through_tesla && way == Way::Decide,
+                ..o
+            })
+        })
     }
 
     /// The configured VIN, without any filesystem access.
@@ -1714,31 +1832,34 @@ impl Core {
         lock(&self.cfg).vin
     }
 
+    #[cfg(test)]
     pub(crate) fn get_config(&self) -> GetConfigReply {
-        // Snapshot config under the lock, then do filesystem I/O unlocked.
-        let (vin, model, key_name, connect_timeout_sec, command_timeout_sec) = {
-            let cfg = lock(&self.cfg);
-            (
-                cfg.vin,
-                cfg.model,
-                cfg.key_name.clone(),
-                cfg.connect_timeout_sec,
-                cfg.command_timeout_sec,
-            )
-        };
-        // A key needs both halves: the public file and a stored private key.
-        let pub_key =
-            rt::blocking(|| std::fs::read_to_string(self.public_key_path())).unwrap_or_default();
-        let has_key = !pub_key.trim().is_empty() && self.key_stored();
+        let cfg = self.config();
+        let (has_key, pem) = self.public_key_pem();
         (
-            vin,
-            model,
-            key_name,
-            connect_timeout_sec,
-            command_timeout_sec,
+            cfg.vin,
+            cfg.model,
+            cfg.key_name,
+            cfg.connect_timeout_sec,
+            cfg.command_timeout_sec,
             has_key,
-            pub_key,
+            pem,
         )
+    }
+
+    /// The configuration, all of it as of one moment (one lock): what the
+    /// UI shows is never half one save, half the next.
+    pub(crate) fn config(&self) -> Config {
+        lock(&self.cfg).clone()
+    }
+
+    /// Whether there is a key, and its public PEM (read from its file, so
+    /// outside the configuration's lock). A key needs both halves: the
+    /// public file and a stored private key.
+    pub(crate) fn public_key_pem(&self) -> (bool, String) {
+        let pem =
+            rt::blocking(|| std::fs::read_to_string(self.public_key_path())).unwrap_or_default();
+        (!pem.trim().is_empty() && self.key_stored(), pem)
     }
 
     /// Persists the status-notification settings alone; a cosmetic change
@@ -1761,43 +1882,52 @@ impl Core {
         Ok(())
     }
 
-    /// Caches the car's own name in the config. Best effort: an unchanged
-    /// or invalid name, or a failed save, keeps the previous one.
     /// The names the user gave the car's keys, by public key (hex point).
+    #[cfg(test)]
     pub(crate) fn key_names(&self) -> std::collections::BTreeMap<String, String> {
         lock(&self.cfg).key_names.clone()
     }
 
-    /// Names the key `public_key` (hex, PEM or a file, as `add-key` takes
-    /// it); an empty name forgets it.
+    /// Names the key `public_key` (its point, hex: never a file, which the
+    /// control loop would read, and which may have changed since the key
+    /// was added); an empty name forgets it.
     pub(crate) fn set_key_name(&self, public_key: &str, name: &str) -> Result<(), String> {
-        /// Longer is not a name: the list shows one line.
-        const MAX: usize = 64;
-        let point = crate::keys::hex(&crate::protocol_commands::public_key(public_key)?);
-        let name = name.trim();
-        if name.chars().count() > MAX || name.chars().any(char::is_control) {
-            return Err(format!("a key name is one line of up to {MAX} characters"));
+        // Longer is not a name: the list shows one line. As long as the
+        // app's own key's name may be.
+        const MAX: usize = crate::ids::MAX_KEY_NAME_LEN;
+        let hex = public_key.trim();
+        if hex.len() != 130 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("a key is named by its point, in hex".into());
         }
-        self.update_config(
-            |cfg| {
-                if name.is_empty() {
-                    cfg.key_names.remove(&point);
-                } else {
-                    cfg.key_names.insert(point, name.to_string());
-                }
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
+        let point = crate::keys::hex(&crate::protocol_commands::public_key(hex)?);
+        let name = crate::config::one_line(name, MAX)
+            .ok_or_else(|| format!("a key name is one line of up to {MAX} characters"))?;
+        self.save_config(|cfg| {
+            if name.is_empty() {
+                cfg.key_names.remove(&point);
+            } else {
+                cfg.key_names.insert(point, name.to_string());
+            }
+            Ok(())
+        })
     }
 
-    fn remember_vehicle_name(&self, name: &str) {
+    /// Caches the car's own name in the config. Best effort: an unchanged
+    /// or invalid name, or a failed save, keeps the previous one.
+    /// `vin`: the car the name was read from. The VIN may have changed
+    /// since (reads through Tesla run beside Settings): then it is not this
+    /// car's name, and is not kept.
+    pub(crate) fn remember_vehicle_name(&self, vin: &str, name: &str) {
         let Ok(name) = crate::config::validate_vehicle_name(name) else {
             return;
         };
         let saved = self.update_config(
             |cfg| {
+                if cfg.vin.as_ref().map(Vin::as_str) != Some(vin) {
+                    return Err(std::io::Error::other(
+                        "the VIN changed since the name was read",
+                    ));
+                }
                 cfg.vehicle_name = name.to_string();
                 Ok(())
             },
@@ -1818,22 +1948,18 @@ impl Core {
         }
     }
 
-    #[cfg(feature = "runtime")]
+    #[cfg(all(test, feature = "runtime"))]
     pub(crate) fn changelog_pending(&self) -> bool {
-        !self.changelog(true).is_empty()
+        crate::changelog::any_unseen(&lock(&self.cfg).seen_version)
     }
 
     /// This version's changes were shown.
     #[cfg(feature = "runtime")]
     pub(crate) fn mark_changelog_seen(&self) -> Result<(), String> {
-        self.update_config(
-            |cfg| {
-                env!("CARGO_PKG_VERSION").clone_into(&mut cfg.seen_version);
-                Ok(())
-            },
-            |error| error.to_string(),
-        )
-        .map(drop)
+        self.save_config(|cfg| {
+            env!("CARGO_PKG_VERSION").clone_into(&mut cfg.seen_version);
+            Ok(())
+        })
     }
 
     #[cfg(feature = "runtime")]
@@ -1841,20 +1967,38 @@ impl Core {
         lock(&self.cfg).vehicle_name.clone()
     }
 
-    #[cfg(feature = "runtime")]
+    #[cfg(all(test, feature = "runtime"))]
     pub(crate) fn notification_settings(&self) -> (bool, Vec<CoverAction>) {
         let cfg = lock(&self.cfg);
         (cfg.notification_enabled, cfg.notification_actions.clone())
     }
+}
 
-    #[cfg(feature = "runtime")]
-    pub(crate) fn cover_actions(&self) -> (CoverAction, CoverAction) {
-        let cfg = lock(&self.cfg);
-        (
-            cfg.cover_left_action.unwrap_or(CoverAction::FrunkOpen),
-            cfg.cover_right_action.unwrap_or(CoverAction::TrunkOpen),
+/// Logs how command `cmd` went (`via`: which way, after "ok"/"failed").
+/// Outcomes reach the UI only as transient text; they are kept in the
+/// phone-key log too. Never with arguments (PINs, coordinates, keys).
+fn log_outcome(cmd: Command, via: &str, outcome: &RunOutcome) {
+    let line = if outcome.ok {
+        format!("command {cmd} ok{via}")
+    } else {
+        format!(
+            "command {cmd} failed{via} exit={}: {}",
+            outcome.exit_code,
+            outcome.stderr.trim()
         )
-    }
+    };
+    crate::keylog::log("core", &line);
+}
+
+/// A shared destination's outcome, `via` how it went; never the
+/// destination itself (a place).
+fn log_destination(via: &str, outcome: &RunOutcome) {
+    let line = if outcome.ok {
+        format!("destination sent{via}")
+    } else {
+        format!("destination not sent{via}: {}", outcome.stderr.trim())
+    };
+    crate::keylog::log("core", &line);
 }
 
 impl Drop for Core {
@@ -1867,6 +2011,60 @@ impl Drop for Core {
     }
 }
 
+// Only the runtime goes out of Bluetooth range: without it, these name
+// Bluetooth alone.
+/// Which way a command goes (`Core::route`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "runtime"),
+    expect(dead_code, reason = "only the runtime goes out of range")
+)]
+pub(crate) enum Route {
+    /// The phone key's own link.
+    Bluetooth,
+    HomeAssistant,
+    /// Tesla's Fleet API.
+    Fleet,
+}
+
+impl Route {
+    /// As the UI names it (`RunOutcome::via`): "" for Bluetooth.
+    pub(crate) fn via(self) -> &'static str {
+        match self {
+            Route::Bluetooth => "",
+            Route::HomeAssistant => "home_assistant",
+            Route::Fleet => "fleet_api",
+        }
+    }
+}
+
+/// Which way a command or shared destination goes (`ExecutorRequest`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "runtime"),
+    expect(dead_code, reason = "only the runtime goes out of range")
+)]
+pub(crate) enum Way {
+    /// Decided at its turn (`Core::route`).
+    #[default]
+    Decide,
+    /// Not sent over Bluetooth (the edge of range): the way out of range,
+    /// on its worker (`Dispatched::Away`).
+    Away,
+    /// Handed back by Tesla (the phone key reaches the car): over
+    /// Bluetooth, on its queue (`Dispatched::Back`).
+    Bluetooth,
+}
+
+#[cfg(feature = "runtime")]
+mod bound;
+#[cfg(feature = "runtime")]
+mod remote;
+#[cfg(feature = "runtime")]
+mod secret;
+#[cfg(all(feature = "runtime", test))]
+pub(crate) use remote::HomeAssistantConnected;
+#[cfg(feature = "runtime")]
 #[cfg(test)]
 mod replay_tests;
 
@@ -1911,6 +2109,241 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    /// Only a VIN or timeout change retires the phone key's session: a
+    /// cosmetic or identical Settings save keeps it (same generation).
+    /// (Every save stopped presence and tore down the link and the Go
+    /// session: in the car, saving the cover's buttons dropped the phone
+    /// key.)
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn cosmetic_settings_save_keeps_the_live_phone_key_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF300001";
+        let core =
+            crate::core::testing::fake_core(dir.path(), vin, crate::config::VinState::Paired);
+        crate::rt::test_block_on(core.start_phone_key()).unwrap();
+        assert!(core.phone_key_enabled());
+        let generation = core.session_generation();
+
+        crate::rt::test_block_on(core.set_config_with_cover_actions(
+            vin,
+            "model3",
+            "harbour-electric-eel",
+            20,
+            5,
+            Some((
+                Some(crate::cover_action::CoverAction::Lock),
+                Some(crate::cover_action::CoverAction::Unlock),
+            )),
+        ))
+        .unwrap();
+
+        assert_eq!(
+            core.session_generation(),
+            generation,
+            "a cover/model-only save must not tear down the phone-key session"
+        );
+        crate::rt::test_block_on(core.stop_phone_key());
+    }
+
+    /// An argument the typed parser refuses is said as an invalid argument
+    /// (`HelperError::InvalidArgument`), as every other argument check.
+    /// (It was said as the Bluetooth session failing, though nothing
+    /// touched it.)
+    #[test]
+    fn typed_argument_errors_are_reported_as_invalid_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = crate::core::testing::fake_core(
+            dir.path(),
+            "5YJ3E1EA0PF300003",
+            crate::config::VinState::Unpaired,
+        );
+        let result = crate::rt::test_block_on(
+            core.run("seat-heater", &["bogus-seat".into(), "high".into()]),
+        );
+        assert!(
+            matches!(result, Err(crate::error::HelperError::InvalidArgument(_))),
+            "bad enum argument misreported as {result:?}"
+        );
+    }
+
+    /// What the argument check accepts, the typed parser runs: "21 C" is
+    /// 21 °C. (The two parsers trimmed differently, and a value checked
+    /// fine failed afterwards.)
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn temperature_accepted_by_validator_is_accepted_by_typed_parser() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = crate::core::testing::fake_core(
+            dir.path(),
+            "5YJ3E1EA0PF300004",
+            crate::config::VinState::Unpaired,
+        );
+        let result = crate::rt::test_block_on(core.run("climate-set-temp", &["21 C".into()]));
+        assert!(
+            result.as_ref().is_ok_and(|outcome| outcome.ok),
+            "validated temperature was rejected later: {result:?}"
+        );
+    }
+
+    /// A status reading over Bluetooth stops early rather than wait for
+    /// nothing: the car out of reach ends it at the first part; the
+    /// infotainment asleep ends its other parts; an action asked for ends it.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_bluetooth_status_reading_stops_rather_than_wait_for_nothing() {
+        use crate::tesla_ble::fake;
+        let count = |vin: &str, op: u32| fake::submitted(vin).iter().filter(|o| **o == op).count();
+        let failing = |op: u32| fake::Script {
+            statuses: [(op, (fake::TIMED_OUT, "no answer".to_string()))].into(),
+            ..fake::Script::default()
+        };
+        // Out of reach: the first connect fails, no other is tried.
+        let away = "5YJ3E1EA0PF200051";
+        fake::script(away, failing(fake::CONNECT));
+        let dir = tempfile::tempdir().unwrap();
+        let core = fake_core(dir.path(), away, VinState::Paired);
+        let read = crate::rt::block_on(core.read_status(
+            core.vin(),
+            &tokio_util::sync::CancellationToken::default(),
+            None,
+        ));
+        assert!(!read.ok);
+        assert_eq!(
+            count(away, fake::CONNECT),
+            1,
+            "connected again for each part"
+        );
+        // The infotainment asleep, next to the car: the body read, one
+        // infotainment part tried (the phone key keeps the link).
+        let asleep = "5YJ3E1EA0PF200052";
+        let planned = |status: u32| fake::Planned {
+            status,
+            error: if status == 0 {
+                String::new()
+            } else {
+                "no answer".into()
+            },
+            close: None,
+        };
+        // The phone key's link and the body's handshake answered; the
+        // infotainment's unanswered (Go keeps the link).
+        fake::script(
+            asleep,
+            fake::Script {
+                planned: [(
+                    fake::CONNECT,
+                    [0, 0, fake::TIMED_OUT, fake::TIMED_OUT, fake::TIMED_OUT]
+                        .map(planned)
+                        .into(),
+                )]
+                .into(),
+                ..fake::Script::default()
+            },
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let core = fake_core(dir.path(), asleep, VinState::Paired);
+        crate::rt::test_block_on(core.start_phone_key()).unwrap();
+        fake::observe_target(asleep, fake::ObservationKind::Advertisement, 0, 7, 0);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !core.phone_key_linked() {
+            assert!(Instant::now() < deadline, "the phone key never linked");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let connects = count(asleep, fake::CONNECT);
+        let read = crate::rt::block_on(core.read_status(
+            core.vin(),
+            &tokio_util::sync::CancellationToken::default(),
+            None,
+        ));
+        // (The fake answers the body with nothing: not a reply.)
+        let reply: serde_json::Value = serde_json::from_str(&read.stdout).unwrap();
+        for part in ["closures", "climate", "charge"] {
+            assert_eq!(reply["errors"][part], "no answer", "{reply}");
+        }
+        assert!(core.phone_key_linked());
+        let tried = count(asleep, fake::CONNECT) - connects;
+        assert_eq!(tried, 2, "each asleep part waited");
+        // An action asked for: nothing more is read.
+        let cut = tokio_util::sync::CancellationToken::new();
+        cut.cancel();
+        let before = fake::submitted(asleep).len();
+        let read = crate::rt::block_on(core.read_status(core.vin(), &cut, None));
+        assert!(!read.ok);
+        assert_eq!(fake::submitted(asleep).len(), before);
+        crate::rt::test_block_on(core.stop_phone_key());
+    }
+
+    /// The status parts as one reply: those read under their names, the
+    /// others' errors under `errors`, the first said; done when one was
+    /// read (the body controller answers while the infotainment sleeps).
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn the_status_parts_make_one_reply() {
+        let read = [
+            Ok(r#"{"vehicleLockState":"VEHICLELOCKSTATE_LOCKED"}"#.to_string()),
+            Err("infotainment asleep".to_string()),
+            Err("infotainment asleep too".to_string()),
+            Ok("not json".to_string()),
+        ];
+        let outcome = super::status_outcome(&read);
+        assert!(outcome.ok);
+        assert_eq!(outcome.stderr, "infotainment asleep");
+        let reply: serde_json::Value = serde_json::from_str(&outcome.stdout).unwrap();
+        assert_eq!(reply["body"]["vehicleLockState"], "VEHICLELOCKSTATE_LOCKED");
+        assert_eq!(reply["errors"]["closures"], "infotainment asleep");
+        assert!(reply["errors"]["charge"].is_string(), "{reply}");
+        assert!(reply.get("climate").is_none());
+        let none = super::status_outcome(&[
+            Err("not nearby".into()),
+            Err("not nearby".into()),
+            Err("not nearby".into()),
+            Err("not nearby".into()),
+        ]);
+        assert!(!none.ok);
+        assert_eq!(none.stderr, "not nearby");
+    }
+
+    /// Through Home Assistant, the status reads every entity it uses once,
+    /// all at once, and says it went that way.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the network stack")]
+    #[test]
+    fn the_status_through_home_assistant_reads_each_entity_once() {
+        use crate::ha::testing::{fake_home_assistant, TOKEN, VIN};
+        let dir = tempfile::tempdir().unwrap();
+        let core = crate::core::testing::fake_core(dir.path(), VIN, VinState::Paired);
+        let (outcome, received) = crate::rt::test_block_on(async {
+            let (base, received) = fake_home_assistant("200 OK").await;
+            core.connect_home_assistant(&base, TOKEN).await.unwrap();
+            received.lock().unwrap().clear();
+            (
+                core.read_status(
+                    core.vin(),
+                    &tokio_util::sync::CancellationToken::default(),
+                    None,
+                )
+                .await,
+                received,
+            )
+        });
+        assert_eq!(outcome.via, "home_assistant");
+        assert!(outcome.ok, "{}", outcome.stderr);
+        let reply: serde_json::Value = serde_json::from_str(&outcome.stdout).unwrap();
+        assert!(reply["body"].is_object(), "{reply}");
+        let paths: Vec<String> = received
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.path.clone())
+            .collect();
+        let mut unique = paths.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(paths.len(), unique.len(), "an entity read twice: {paths:?}");
+    }
+
     use super::Core;
     use crate::config::{Config, VinState};
     use crate::keys::PrivateKey;
@@ -1924,6 +2357,19 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::testing::fake_core;
+
+    /// A name read for one car is not kept once the VIN is another's: a
+    /// read through Tesla may finish after Settings changed it.
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn a_name_read_for_another_car_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = fake_core(dir.path(), "5YJ3E1EA0PF100011", VinState::Paired);
+        core.remember_vehicle_name("5YJ3E1EA0PF100012", "Other car");
+        assert_eq!(core.vehicle_name(), "");
+        core.remember_vehicle_name("5YJ3E1EA0PF100011", "Teresa");
+        assert_eq!(core.vehicle_name(), "Teresa");
+    }
 
     #[test]
     fn vehicle_address_is_saved_for_its_vin_and_cleared_with_the_vin() {
@@ -2047,6 +2493,7 @@ mod tests {
 
     /// A setting saved as it already is writes nothing: no file write, no
     /// fsync on the phone's flash.
+    #[cfg(feature = "runtime")]
     #[test]
     fn unchanged_settings_are_not_written() {
         let dir = tempfile::tempdir().unwrap();
@@ -2672,9 +3119,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (core, vault) = vault_core(dir.path());
         vault.fail_store.store(true, Ordering::SeqCst);
-        let error = rt::test_block_on(core.generate_key(false))
-            .unwrap_err()
-            .to_string();
+        let error = rt::test_block_on(core.generate_key(false)).unwrap_err();
+        // A key never stored is not one to replace.
+        assert!(!matches!(
+            error,
+            crate::error::OperationError::KeyUnusable(_)
+        ));
+        let error = error.to_string();
         assert!(error.contains("secure storage"), "{error}");
         assert!(!core.private_key_path().exists());
         assert!(!core.public_key_path().exists());
@@ -2770,7 +3221,11 @@ mod tests {
         let vault = Arc::new(TestVault::in_dir(dir.path()));
         vault.store(b"corrupt").unwrap();
         let core = Core::with_vault(dir.path(), None, vault.clone()).unwrap();
-        assert!(rt::test_block_on(core.generate_key(false)).is_err());
+        // Said as unusable: the one failure the UI offers Replace Key for.
+        assert!(matches!(
+            rt::test_block_on(core.generate_key(false)),
+            Err(crate::error::OperationError::KeyUnusable(_))
+        ));
         assert_eq!(vault.stored().unwrap(), b"corrupt");
         // Replace Key is the explicit recovery.
         let public = rt::test_block_on(core.generate_key(true)).unwrap();

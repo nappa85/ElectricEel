@@ -17,7 +17,9 @@ import (
 )
 
 // IDs are stable ABI values; append new operations rather than reorder them.
-// Match Rust COMMAND_CATALOG. Account-only IDs are explicitly unsupported BLE.
+// Rust's `Command` (helper/src/commands.rs) is checked against this table by
+// its tests (`library_commands`). Account-only IDs are explicitly unsupported
+// BLE.
 var commandNames = [...]string{
 	"valet-mode-on", "valet-mode-off", "unlock", "lock", "drive",
 	"climate-on", "climate-off", "climate-set-temp", "add-key", "add-key-request",
@@ -43,9 +45,9 @@ const maxVehicleNameBytes = 256
 // user parsing, schedule IDs and optional fields before crossing the ABI.
 var commandSchema = [...]string{
 	"b", "", "", "", "", "", "", "f", "bii", "bii", "b", "", "", "", "", "",
-	"i", "i", "i", "i", "", "", "i", "", "iiiiiiffii", "ii", "f", "", "", "", "", "", "", "",
+	"i", "i", "i", "i", "", "", "i", "", "iiiiiiffiib", "ii", "f", "", "", "", "", "", "", "",
 	"i", "", "i", "", "", "", "", "", "", "", "", "", "", "", "bi", "ii", "i", "ii", "", "", "", "", "", "",
-	"iiiiffii", "ii", "", "i",
+	"iiiiffiib", "ii", "", "i",
 	"", "b",
 }
 
@@ -228,7 +230,7 @@ func (t *Tesla) command(ctx context.Context, req Request) Result {
 	case "charging-schedule-cancel":
 		err = car.ScheduleCharging(ctx, false, 0)
 	case "charging-schedule-add":
-		schedule := vehicle.ChargeSchedule{Id: i(0), DaysOfWeek: int32(i(1)), StartTime: int32(i(2)), EndTime: int32(i(3)), StartEnabled: i(4) != 0, EndEnabled: i(5) != 0, Latitude: f(6), Longitude: f(7), OneTime: i(8) != 0, Enabled: i(9) != 0}
+		schedule := vehicle.ChargeSchedule{Id: i(0), Name: string(b(10)), DaysOfWeek: int32(i(1)), StartTime: int32(i(2)), EndTime: int32(i(3)), StartEnabled: i(4) != 0, EndEnabled: i(5) != 0, Latitude: f(6), Longitude: f(7), OneTime: i(8) != 0, Enabled: i(9) != 0}
 		err = car.AddChargeSchedule(ctx, &schedule)
 		if err == nil {
 			payload = []byte(fmt.Sprint(schedule.Id))
@@ -309,7 +311,7 @@ func (t *Tesla) command(ctx context.Context, req Request) Result {
 	case "erase-guest-data":
 		err = car.EraseGuestData(ctx)
 	case "precondition-schedule-add":
-		schedule := vehicle.PreconditionSchedule{Id: i(0), DaysOfWeek: int32(i(1)), PreconditionTime: int32(i(2)), Latitude: f(4), Longitude: f(5), OneTime: i(6) != 0, Enabled: i(7) != 0}
+		schedule := vehicle.PreconditionSchedule{Id: i(0), Name: string(b(8)), DaysOfWeek: int32(i(1)), PreconditionTime: int32(i(2)), Latitude: f(4), Longitude: f(5), OneTime: i(6) != 0, Enabled: i(7) != 0}
 		err = car.AddPreconditionSchedule(ctx, &schedule)
 		if err == nil {
 			payload = []byte(fmt.Sprint(schedule.Id))

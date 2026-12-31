@@ -2,10 +2,13 @@
 """Merge app/translations/harbour-electric-eel.ts (lupdate template) into per-language files.
 
 For each app/translations/harbour-electric-eel_<lang>.ts present: keep existing finished
-translations whose source still exists, carry them onto matching new
-messages (by source text, across contexts), leave genuinely new strings
-unfinished, drop vanished ones (and the empty/stock-qsTrId entries that
-must never ship). Run via tools/build-qm.sh, never by hand.
+translations whose source still exists in its context, carry them onto a
+message whose context changed (a string moved to another file) by its
+source text when every other context translated it alike (two different
+translations: which fits is not known, so it is left unfinished), leave
+genuinely new strings unfinished, drop vanished ones (and the
+empty/stock-qsTrId entries that must never ship). Run via
+tools/build-qm.sh, never by hand.
 """
 import glob
 import copy
@@ -14,7 +17,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TPL = os.path.join(REPO, "app", "translations", "harbour-electric-eel.ts")
+# The catalogues' folder: the app's, or the one given (tests).
+DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "app", "translations")
+TPL = os.path.join(DIR, "harbour-electric-eel.ts")
 
 
 def messages(path):
@@ -54,15 +59,19 @@ def main():
 
     langs = sorted(
         os.path.basename(p)[len("harbour-electric-eel_") : -len(".ts")]
-        for p in glob.glob(os.path.join(REPO, "app", "translations", "harbour-electric-eel_*.ts"))
+        for p in glob.glob(os.path.join(DIR, "harbour-electric-eel_*.ts"))
     )
     if not langs:
         print("no language files (app/translations/harbour-electric-eel_<lang>.ts); template only")
         return
 
     for lang in langs:
-        path = os.path.join(REPO, "app", "translations", f"harbour-electric-eel_{lang}.ts")
+        path = os.path.join(DIR, f"harbour-electric-eel_{lang}.ts")
         old = messages(path)
+        # Each source's translations, whatever their context.
+        by_source = {}
+        for (_, src), text in old.items():
+            by_source.setdefault(src, set()).add(text)
         root = ET.Element("TS", {"version": "2.1", "language": lang})
         counts = {"kept": 0, "new": 0}
         by_ctx = {}
@@ -79,6 +88,9 @@ def main():
                 tr = ET.SubElement(m, "translation")
                 if (ctx_name, src) in old:
                     tr.text = old[(ctx_name, src)]
+                    counts["kept"] += 1
+                elif len(by_source.get(src, ())) == 1:
+                    tr.text = next(iter(by_source[src]))
                     counts["kept"] += 1
                 else:
                     tr.set("type", "unfinished")

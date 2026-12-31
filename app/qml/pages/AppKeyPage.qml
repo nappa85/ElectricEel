@@ -1,7 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
-import "../js/CommandText.js" as CommandText
 import "../js/CommandResult.js" as Result
+import "../components"
 
 // An app (Home Assistant's Tesla Fleet, for one) asked for a key with a
 // tesla.com/_ak/<domain> link: the key its domain publishes is added to the
@@ -13,66 +13,87 @@ import "../js/CommandResult.js" as Result
 // connected to the car.
 Page {
     id: page
+    // Found by a second link for the same domain (harbour-electric-eel.qml).
+    objectName: "appKeyPage"
     property var teslaClient
     property string domain
 
     // The key's point, hex, once fetched.
     property string key: ""
     // "fetch", "add" or "" while nothing runs.
-    property string running: ""
-    property string requestId: ""
-    property string status: ""
+    readonly property string running: page.fetchRequest.length > 0 ? "fetch" : commands.running
+    property string fetchRequest: ""
+    property string message: ""
     property bool statusOk: true
     property bool added: false
 
+    // Another car: the key was added to the car before, not to this one.
+    // (An add under way is dropped by `commands`, `cancelled`.)
+    readonly property string vin: teslaClient ? teslaClient.vin : ""
+    onVinChanged: {
+        page.added = false
+        page.statusOk = true
+        page.message = ""
+    }
+
     function fetch() {
-        page.status = ""
-        page.running = "fetch"
-        page.requestId = teslaClient.newRequestId("appkey:fetch", teslaClient.vin)
-        teslaClient.fetchAppKey(page.requestId, page.domain)
+        page.message = ""
+        page.fetchRequest = teslaClient.newRequestId("appkey:fetch", teslaClient.vin)
+        teslaClient.fetchAppKey(page.fetchRequest, page.domain)
     }
 
     function add() {
-        page.status = ""
-        page.running = "add"
-        page.requestId = teslaClient.newRequestId("appkey:add-key", teslaClient.vin)
-        teslaClient.runCommand(page.requestId, "add-key",
-                               [page.key, "fm", "unknown"], false)
+        page.message = ""
+        // The car keeps no names: the Keys page shows this one by its
+        // app's domain, unless it has a name already (added again, a name
+        // the user gave stays). The name goes with the add, so leaving the
+        // page before it ends does not lose it.
+        commands.run("add", "add-key", [page.key, "fm", "unknown"],
+                     { keyName: teslaClient.keyNames[page.key] ? "" : page.keyName(page.domain) })
+    }
+
+    CommandRunner {
+        id: commands
+        client: page.teslaClient
+        prefix: "appkey"
+        onFinished: page.addFinished(ok, error)
+    }
+
+    function addFinished(ok, error) {
+        page.statusOk = ok
+        page.added = ok
+        page.message = ok ? qsTr("Key added. The car lists it under Locks.") : error
+    }
+
+    // The key is added, its name not saved; saved after all, the add's
+    // success is said again.
+    KeyNameFailure {
+        client: page.teslaClient
+        onFailed: {
+            page.statusOk = false
+            page.message = message
+        }
+        // Not cleared by a later save: this page names no key itself, and
+        // one saved since is another's (Rust says not which).
     }
 
     Connections {
         target: page.teslaClient
+        ignoreUnknownSignals: true
         onAppKeyFetched: {
-            if (requestId !== page.requestId)
+            if (requestId !== page.fetchRequest)
                 return
-            page.running = ""
-            page.requestId = ""
+            page.fetchRequest = ""
             page.key = ok ? key : ""
             page.statusOk = ok
-            page.status = ok ? "" : qsTr("The key of %1 could not be read: %2").arg(page.domain).arg(errorMessage)
+            page.message = ok ? "" : qsTr("The key of %1 could not be read: %2").arg(page.domain).arg(errorMessage)
         }
-        onCommandFinished: {
-            if (requestId !== page.requestId)
-                return
-            page.running = ""
-            page.requestId = ""
-            page.statusOk = ok
-            page.added = ok
-            // The car keeps no names: the Keys page shows this one by its
-            // app's domain.
-            if (ok)
-                teslaClient.setKeyName(page.key, page.domain)
-            page.status = ok ? qsTr("Key added. The car lists it under Locks.")
-                             : CommandText.failure(stdErr, exitCode)
-        }
-        onCommandError: {
-            if (requestId !== page.requestId)
-                return
-            page.running = ""
-            page.requestId = ""
-            page.statusOk = false
-            page.status = message
-        }
+    }
+
+    // The domain as the key's name, within what the core keeps (64
+    // characters, core.rs set_key_name): a longer one is cut, with "…".
+    function keyName(domain) {
+        return domain.length <= 64 ? domain : domain.slice(0, 63) + "…"
     }
 
     Component.onCompleted: fetch()
@@ -88,11 +109,8 @@ Page {
 
             PageHeader { title: qsTr("Add App Key") }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
+            NoteLabel {
+                font.pixelSize: Theme.fontSizeMedium
                 color: Theme.highlightColor
                 text: qsTr("%1 asks for a key to your car. Once added, that app can send commands to the car through Tesla's servers. Add it only if you set up that app yourself.").arg(page.domain)
             }
@@ -107,12 +125,7 @@ Page {
                        : page.running === "fetch" ? qsTr("Reading...") : "-"
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
+            NoteLabel {
                 text: qsTr("Added as Tesla's own app adds it: a fleet manager key, which controls the car but cannot manage keys.")
             }
 
@@ -120,7 +133,7 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: page.key.length > 0 ? qsTr("Add to the car") : qsTr("Try again")
                 visible: !page.added
-                enabled: page.running.length === 0
+                enabled: page.running.length === 0 && commands.idle
                 onClicked: page.key.length > 0 ? page.add() : page.fetch()
             }
 
@@ -131,23 +144,15 @@ Page {
                 visible: running
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
+            NoteLabel {
                 visible: text.length > 0
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeMedium
                 color: page.statusOk ? Theme.highlightColor : Theme.errorColor
-                text: page.running === "add" ? qsTr("Adding the key...") : page.status
+                text: page.running === "add" ? qsTr("Adding the key...") : page.message
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
+            NoteLabel {
                 visible: !page.added
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
                 text: qsTr("The phone adds the key over Bluetooth: the phone key must be connected to the car.")
             }
         }

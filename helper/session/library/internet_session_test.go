@@ -5,11 +5,14 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/teslamotors/vehicle-command/pkg/cache"
+	"github.com/teslamotors/vehicle-command/pkg/protocol"
 	"github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/signatures"
 	universal "github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/universalmessage"
 	"google.golang.org/protobuf/proto"
@@ -82,6 +85,46 @@ func TestAnInternetLinkReusesTheCarsSessionWithoutAHandshake(t *testing.T) {
 	}
 }
 
+func TestTheKeptSessionsTimesAreWallClockOnly(t *testing.T) {
+	// Go's monotonic clock stops while the phone sleeps: a time kept with
+	// it would date the next link's messages behind the car's clock by the
+	// time asleep, and the car refuse them as expired.
+	backend, fake := silentTesla(t, InternetLink|1)
+	backend.internetSessions = cachedVCSEC(t, backend.vin)
+	if result := connectVCSEC(backend, fake.link); result.Status != OK {
+		t.Fatalf("connect: %+v", result)
+	}
+	backend.Execute(context.Background(), Request{Operation: Disconnect})
+	entries, ok := backend.internetSessions.GetEntry(backend.vin)
+	if !ok || len(entries) == 0 {
+		t.Fatal("the session was not kept for the next internet link")
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.CreatedAt.String(), "m=") {
+			t.Fatalf("kept with the monotonic clock: %v", entry.CreatedAt)
+		}
+	}
+}
+
+func TestASessionTheCarDoesNotAnswerIsNotKept(t *testing.T) {
+	// Kept, a session the car keeps refusing would be saved again at each
+	// disconnect: every command would fail, each message billed.
+	backend, fake := silentTesla(t, InternetLink|1)
+	backend.internetSessions = cachedVCSEC(t, backend.vin)
+	if result := connectVCSEC(backend, fake.link); result.Status != OK {
+		t.Fatalf("connect: %+v", result)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if result := backend.Execute(ctx, Request{Operation: BodyControllerState}); result.Status == OK {
+		t.Fatalf("the silent car answered: %+v", result)
+	}
+	backend.Execute(context.Background(), Request{Operation: Disconnect})
+	if _, ok := backend.internetSessions.GetEntry(backend.vin); ok {
+		t.Fatal("the refused session was kept for the next link")
+	}
+}
+
 func TestABluetoothLinkDoesNotUseTheInternetSessions(t *testing.T) {
 	backend, fake := silentTesla(t, 7)
 	backend.internetSessions = cachedVCSEC(t, backend.vin)
@@ -105,5 +148,32 @@ func TestAnUnreadableCacheCostsOnlyTheHandshake(t *testing.T) {
 	}
 	if len(fake.messages) == 0 {
 		t.Fatal("no handshake after dropping the unreadable cache")
+	}
+}
+
+func TestACommandTheCarDeclinesKeepsTheSession(t *testing.T) {
+	// The car authenticated the command and declined it (a NominalError:
+	// the charge port already open, say): the session is good. Dropped,
+	// the next command through Tesla paid another, billed, handshake.
+	declined := classify(fmt.Errorf("charge port: %w", &protocol.NominalError{Details: errors.New("already open")}))
+	if declined.Status == OK || !declined.declined {
+		t.Fatalf("not read as declined: %+v", declined)
+	}
+	if dropsInternetSessions(declined) {
+		t.Fatal("a session the car answered with was dropped")
+	}
+	for _, failed := range []Result{
+		{Status: Failed, Error: "no answer"},
+		{Status: TimedOut},
+		{Status: Uncertain},
+	} {
+		if !dropsInternetSessions(failed) {
+			t.Fatalf("kept after %+v", failed)
+		}
+	}
+	for _, kept := range []Result{{Status: OK}, {Status: Cancelled}} {
+		if dropsInternetSessions(kept) {
+			t.Fatalf("dropped after %+v", kept)
+		}
 	}
 }

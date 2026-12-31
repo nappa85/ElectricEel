@@ -64,7 +64,7 @@ Go-to-Rust observation, mapped by Rust to the public event); diagnostic wording 
 
 | Kind | Meaning |
 | --- | --- |
-| `presence_near` | An authenticated phone-key session was established. |
+| `presence_near` | An authenticated phone-key session was established: by the phone key's own connect, or a command's. |
 | `presence_inside` | The current session has remained up for at least 45 seconds and a recent VCSEC status reports a user present. Emitted once per connection. |
 | `presence_auth_ok` | An authentication response was sent successfully. Can occur repeatedly. |
 | `presence_auth_failed` | An authentication response failed. |

@@ -2,10 +2,11 @@ import QtQuick 2.6
 import Nemo.DBus 2.0
 import Nemo.Notifications 1.0
 import "js/CommandCatalog.js" as Catalog
-import "js/CommandText.js" as CommandText
 import "js/CoverActions.js" as CoverActions
 import "js/PhoneKeyState.js" as PhoneKey
 import "js/StatusSummary.js" as Summary
+import "js/AppBus.js" as AppBus
+import "components"
 
 // Persistent, silently updated status notification with the quick actions
 // chosen in Settings. A Harbour-safe stand-in for an Events view widget:
@@ -20,7 +21,7 @@ Item {
     // Opens the main window; set by the application window.
     property var activateApp: null
 
-    readonly property string dbusService: "org.electriceel.harbour-electric-eel"
+    readonly property string dbusService: AppBus.SERVICE
     readonly property string dbusPath: "/org/electriceel/QuickAction"
     readonly property string dbusInterface: "org.electriceel.QuickAction1"
 
@@ -30,8 +31,8 @@ Item {
 
     // Outcome of the last notification action, shown until the next one.
     property string actionText: ""
-    property string pendingRequestId: ""
-    property string pendingAction: ""
+    // An action runs: one at a time (`commands`).
+    readonly property bool busy: !commands.idle
     // When a notification button last called us: lipstick may close the
     // notification as part of invoking an action, which is not a dismissal.
     property real lastActionAt: 0
@@ -100,7 +101,7 @@ Item {
 
     function runAction(id) {
         lastActionAt = Date.now()
-        if (!enabled || !paired || pendingRequestId.length > 0)
+        if (!enabled || !paired || busy)
             return
         // Only the actions offered on the notification: the D-Bus method is
         // reachable by any session process.
@@ -108,10 +109,16 @@ Item {
         // notification, which already guards against stray touches.
         if (actionIds.indexOf(id) < 0)
             return
-        pendingAction = id
-        pendingRequestId = client.newRequestId("notification:" + id, client.vin)
         actionText = qsTr("%1…").arg(actionTitle(id))
-        client.runCommand(pendingRequestId, id, [], Catalog.refreshesStatus(id))
+        commands.run(id, id, [], { refresh: Catalog.refreshesStatus(id) })
+    }
+
+    CommandRunner {
+        id: commands
+        client: root.client
+        prefix: "notification"
+        onFinished: root.actionText = ok ? qsTr("%1 done").arg(root.actionTitle(what))
+                                         : root.actionTitle(what) + ": " + error
     }
 
     Notification {
@@ -155,25 +162,8 @@ Item {
     Connections {
         target: root.client
         ignoreUnknownSignals: true
-        onCommandFinished: {
-            if (requestId !== root.pendingRequestId)
-                return
-            root.actionText = ok ? qsTr("%1 done").arg(root.actionTitle(root.pendingAction))
-                                 : root.actionTitle(root.pendingAction) + ": "
-                                   + CommandText.failure(stdErr, exitCode)
-            root.pendingRequestId = ""
-        }
-        onCommandError: {
-            if (requestId !== root.pendingRequestId)
-                return
-            root.actionText = root.actionTitle(root.pendingAction) + ": " + message
-            root.pendingRequestId = ""
-        }
         onNotificationSettingsChanged: root.dismissed = false
-        onVinChanged: {
-            root.actionText = ""
-            root.pendingRequestId = ""
-        }
+        onVinChanged: root.actionText = ""
     }
 
     onEnabledChanged: sync()

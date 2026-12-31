@@ -14,7 +14,7 @@ path = "src/lib.rs"
 [features]
 default = []
 app-entry = ["runtime"]
-runtime = ["dep:reqwest", "dep:reqwest-websocket", "dep:futures-util", "dep:rustls-graviola", "dep:sha1", "dep:tokio-stream", "dep:zbus", "dep:sha2", "dep:base64ct", "dep:getrandom"]
+runtime = ["dep:reqwest", "dep:reqwest-websocket", "dep:futures-util", "dep:rustls-graviola", "dep:graviola", "dep:sha1", "dep:zbus", "dep:sha2", "dep:base64ct", "dep:getrandom"]
 
 [lints.clippy]
 pedantic = "warn"
@@ -24,14 +24,16 @@ pedantic = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [dependencies]
+# Public keys as hex (`keys.rs`); already p256's.
+base16ct = { version = "1.0", features = ["alloc"] }
 # The async runtime (rt.rs). Its drivers run on two worker threads.
 tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
-# `next()` on zbus message streams.
-tokio-stream = { version = "0.1", default-features = false, optional = true }
-# CancellationToken.
-tokio-util = { version = "0.7", default-features = false }
+# CancellationToken; TaskTracker (`rt`: no crate more).
+tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 regex = "1"
 url = "2"
+# A map link's path segments decoded (`share.rs`); already url's own.
+percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 strum = { version = "0.28", features = ["derive"] }
@@ -44,19 +46,22 @@ zeroize = "1"
 heapless = { version = "0.9", default-features = false }
 # On the Tokio runtime (rt.rs): a connection runs on the runtime current on the
 # thread that builds it, whose workers run its tasks.
-zbus = { version = "6", default-features = false, features = ["tokio"], optional = true }
+zbus = { version = "6.12", default-features = false, features = ["tokio"], optional = true }
 sha1 = { version = "0.11.0", optional = true }
 # The update check (update.rs). TLS in the binary (rustls), with graviola's
 # crypto (Rust and assembly) rather than reqwest's default aws-lc-rs: no C
 # compiler needed to cross-build. Certificates are checked against the
 # phone's own store.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "form"], optional = true }
 rustls-graviola = { version = "0.4", optional = true }
+# rustls-graviola's own crypto library: asked whether this CPU can run it
+# (http.rs), with its own test of its requirements.
+graviola = { version = "0.4", optional = true }
 # Home Assistant's entity registry is only on its WebSocket API (ha.rs):
 # over reqwest's own connection, so with the same TLS.
 reqwest-websocket = { version = "0.6", default-features = false, optional = true }
 # Its message stream and sink.
-futures-util = { version = "0.3", default-features = false, features = ["sink"], optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"], optional = true }
 # The Fleet API login's PKCE challenge and random state (fleet.rs): the
 # versions p256 already brings.
 sha2 = { version = "0.11", default-features = false, optional = true }
@@ -67,19 +72,19 @@ getrandom = { version = "0.4", optional = true }
 # A fake Home Assistant WebSocket server (ha.rs tests).
 async-tungstenite = { version = "0.32", default-features = false, features = ["tokio-runtime", "handshake"] }
 # The keepalive tests serve a fake MCE interface.
-zbus = { version = "6", default-features = false, features = ["tokio", "service"] }
+zbus = { version = "6.12", default-features = false, features = ["tokio", "service"] }
 
 [build-dependencies]
-cbindgen = "0.29"
+# Its default features are its command-line tool's (clap): not needed for
+# build.rs, which generates the same header without them.
+cbindgen = { version = "0.29", default-features = false }
 
-# A panic is a bug: the process ends (after the crash log records it and
-# tells the user, `crashlog.rs`) rather than carry on from the state it left.
-# Without this, Tokio would catch a task's panic and leave the task dead,
-# unnoticed. Tests ignore it: they unwind.
-[profile.dev]
-panic = "abort"
-
+# A panic unwinds: the panic hook (`crashlog.rs`) records it, tells the user,
+# and asks the app to stop (`runtime.rs` `Stop`), whatever task or thread it
+# happened on, so none dies unnoticed; the app then shuts down as at any
+# quit, its sessions closed and writes finished, within a time limit past
+# which it aborts. A panic in a function C++ or Go calls into still aborts:
+# Rust cannot unwind there.
 [profile.release]
 strip = true
 lto = true
-panic = "abort"

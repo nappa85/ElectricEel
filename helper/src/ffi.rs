@@ -32,6 +32,25 @@ pub unsafe extern "C" fn runtime_submit(
         .is_ok_and(|request| runtime.submit(request))
 }
 
+/// Whether the login page's `url` is at the redirect address `redirect`
+/// (`fleet::is_redirect`): the page stops there. The core checks the answer
+/// again, with the login's state; asked here so the two never disagree.
+/// # Safety
+/// `url` and `redirect` must be NUL-terminated strings (or NULL: false).
+#[cfg(feature = "runtime")]
+#[no_mangle]
+pub unsafe extern "C" fn fleet_is_redirect(url: *const c_char, redirect: *const c_char) -> bool {
+    if url.is_null() || redirect.is_null() {
+        return false;
+    }
+    // SAFETY: the caller passes NUL-terminated strings.
+    let (url, redirect) = unsafe { (CStr::from_ptr(url), CStr::from_ptr(redirect)) };
+    match (url.to_str(), redirect.to_str()) {
+        (Ok(url), Ok(redirect)) => crate::fleet::is_redirect(url, redirect),
+        _ => false,
+    }
+}
+
 /// Attach a UI sink, or detach with NULL. Detachment waits for in-flight
 /// callbacks, so the UI can safely destroy its context after this returns.
 /// # Safety
@@ -51,6 +70,7 @@ pub unsafe extern "C" fn runtime_observe(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "runtime")]
     use super::*;
 
     #[cfg(feature = "runtime")]

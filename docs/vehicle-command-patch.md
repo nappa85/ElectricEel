@@ -21,8 +21,9 @@ Files taken from that PR, verbatim:
 
 Deliberately NOT included:
 
-- the PR's `pkg/proxy/command.go` hunk — the proxy is the Fleet/internet
-  path; this app is BLE-only.
+- the PR's `pkg/proxy/command.go` hunk — the app does not run the proxy:
+  its commands through Tesla's servers are signed by this library and
+  carried by its own internet link (`fleet.rs` `signed_command`).
 
 ElectricEel additions on top (same "minimum copy" principle):
 

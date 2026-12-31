@@ -16,11 +16,18 @@ TestCase {
         id: client
         property string vin: "VIN"
         property var requests: []
+        // As TeslaClient's: any command runs from its send to its answer.
+        property bool actionRunning: false
         signal commandFinished(string requestId, bool ok, string stdOut, string stdErr, int exitCode)
         signal commandError(string requestId, string message)
         function newRequestId(prefix, vin) { return prefix + ":" + requests.length }
         function runCommand(requestId, cmd, args, refresh) {
+            actionRunning = true
             requests = requests.concat([{ id: requestId, cmd: cmd, args: args }])
+        }
+        function finish(requestId, ok, stdOut, stdErr, exitCode) {
+            actionRunning = false
+            commandFinished(requestId, ok, stdOut, stdErr, exitCode)
         }
     }
 
@@ -31,6 +38,7 @@ TestCase {
 
     function init() {
         client.requests = []
+        client.actionRunning = false
     }
 
     function field(dialog, label) {
@@ -55,18 +63,44 @@ TestCase {
         compare(client.requests[0].cmd, "state")
         compare(client.requests[0].args, ["location"])
         verify(!dialog.canAccept, "Save allowed without a place")
-        client.commandFinished(client.requests[0].id, true,
+        client.finish(client.requests[0].id, true,
                                JSON.stringify({ locationState: { latitude: 45.5, longitude: 9.25 } }), "", 0)
         compare(field(dialog, "Latitude").text, "45.5")
         compare(field(dialog, "Longitude").text, "9.25")
         verify(dialog.canAccept)
         dialog.accept()
         // Every day, from 22:00, no end, weekly, a new ID, enabled.
-        compare(dialog.values, ["all", "22:00-", "45.5", "9.25", "", "", "true"])
+        compare(dialog.values, ["all", "22:00-", "45.5", "9.25", "", "", "true", ""])
+    }
+
+    function test_a_place_typed_meanwhile_is_kept() {
+        var dialog = createTemporaryObject(dialogComponent, test, { teslaClient: client, kind: "charge" })
+        compare(client.requests.length, 1)
+        field(dialog, "Latitude").text = "41.9"
+        field(dialog, "Longitude").text = "12.5"
+        client.finish(client.requests[0].id, true,
+                               JSON.stringify({ locationState: { latitude: 45.5, longitude: 9.25 } }), "", 0)
+        compare(field(dialog, "Latitude").text, "41.9")
+        compare(field(dialog, "Longitude").text, "12.5")
+        compare(dialog.locationStatus, "")
+    }
+
+    // The place typed, the car's location no longer awaited still holds
+    // the car: Save waits for it, or it would be refused with the dialog
+    // closed, what was typed lost.
+    function test_save_waits_for_the_location_no_longer_awaited() {
+        var dialog = createTemporaryObject(dialogComponent, test, { teslaClient: client, kind: "charge" })
+        field(dialog, "Latitude").text = "41.9"
+        field(dialog, "Longitude").text = "12.5"
+        verify(!dialog.canAccept, "Save allowed while the car's location is read")
+        client.finish(client.requests[0].id, true,
+                      JSON.stringify({ locationState: { latitude: 45.5, longitude: 9.25 } }), "", 0)
+        verify(dialog.canAccept)
+        compare(field(dialog, "Latitude").text, "41.9")
     }
 
     function test_a_changed_schedule_keeps_its_id() {
-        var schedule = { id: "1735000000123456789", name: "", days: 62, start: 1320, end: 360, time: 0,
+        var schedule = { id: "1735000000123456789", name: "Home", days: 62, start: 1320, end: 360, time: 0,
                          once: true, enabled: false, latitude: -33.5, longitude: 151.25 }
         var dialog = createTemporaryObject(dialogComponent, test,
                                            { teslaClient: client, kind: "charge", schedule: schedule })
@@ -74,7 +108,7 @@ TestCase {
         verify(dialog.canAccept)
         dialog.accept()
         compare(dialog.values, ["mon,tue,wed,thu,fri", "22:00-06:00", "-33.5", "151.25", "once",
-                                "1735000000123456789", "false"])
+                                "1735000000123456789", "false", "Home"])
     }
 
     // The day switches, Monday first, with their names.
@@ -134,6 +168,6 @@ TestCase {
         var dialog = createTemporaryObject(dialogComponent, test,
                                            { teslaClient: client, kind: "precondition", schedule: schedule })
         dialog.accept()
-        compare(dialog.values, ["sun,sat", "07:30", "1.5", "2.5", "", "3", "true"])
+        compare(dialog.values, ["sun,sat", "07:30", "1.5", "2.5", "", "3", "true", ""])
     }
 }

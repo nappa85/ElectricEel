@@ -5,7 +5,7 @@
 //! first unlock instead. Nothing runs once that has happened.
 use std::time::Duration;
 
-use tokio_stream::StreamExt;
+use futures_util::StreamExt;
 
 use crate::dbus::{MCE_REQUEST_INTERFACE, MCE_REQUEST_PATH, MCE_SERVICE, MCE_SIGNAL_INTERFACE};
 use crate::rt;

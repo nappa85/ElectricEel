@@ -183,6 +183,8 @@ impl Replay {
             "setTimeouts" => {
                 self.connect_timeout = if self.connect_timeout == 20 { 21 } else { 20 };
                 self.set_config(real_vin(before["st"]["cfgVin"].as_str().unwrap()));
+                // The runtime's start after the save (`FollowUp::RestartPhoneKey`).
+                let _ = rt::block_on(self.core.start_phone_key());
             }
             "generateKey" => {
                 rt::block_on(core.generate_key(true)).unwrap();

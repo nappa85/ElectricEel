@@ -1,7 +1,10 @@
 /*
- * The phone key's private key in Sailfish Secrets (helper/src/vault.rs).
+ * The app's secrets in Sailfish Secrets (helper/src/vault.rs): the phone
+ * key's private key, Home Assistant's access token and Tesla's refresh
+ * token, each a secret by its name (vault.rs PHONE_KEY,
+ * HOME_ASSISTANT_TOKEN, FLEET_REFRESH_TOKEN).
  *
- * The key is one secret in an app-owned collection (OwnerOnlyMode) of the
+ * They are secrets in an app-owned collection (OwnerOnlyMode) of the
  * default encrypted storage plugin, encrypted with the device lock key.
  *
  * The daemon does not follow the phone's lock screen. A device-locked
@@ -14,7 +17,9 @@
  *
  * The app reads the key once at startup (interactive: the user just launched
  * it) and writes it only from the pairing page; the phone key itself uses the
- * copy held in Rust memory and never prompts.
+ * copy held in Rust memory and never prompts. The tokens are read at their
+ * first use and written when connecting or logging in (and by each Tesla
+ * refresh, which replaces its token), always on the user's behalf.
  *
  * Uses the GLib C API, not the Qt one: each call runs its own main context
  * on the calling thread, so Rust may call it from any thread, including
@@ -37,9 +42,14 @@ enum {
 
 #define VAULT_COLLECTION "electriceel"
 /* Secrets are named by the caller (vault.rs): "phone_key", the private key;
- * "home_assistant_token", Home Assistant's access token. */
+ * "home_assistant_token", Home Assistant's access token;
+ * "fleet_refresh_token", the Tesla login's refresh token. */
 /* An interactive call waits for the user, up to the D-Bus reply timeout the
- * C API leaves at its default (25 s). */
+ * C API leaves at its default (25 s). The limits are a whole session's, all
+ * its calls together (a store is up to four: open, create the collection,
+ * delete, set): quitting allows one session's time (vault.rs PROMPT_LIMIT,
+ * runtime.rs SHUTDOWN_LIMIT), and cut between a delete and its set, a
+ * secret would be lost. */
 #define VAULT_TIMEOUT_SECONDS 30
 #define VAULT_INTERACTIVE_TIMEOUT_SECONDS 60
 
@@ -53,7 +63,8 @@ typedef struct {
 typedef struct {
     GMainContext *context;
     SfSecretsManager *manager;
-    guint timeout;
+    /* When every call of the session must have ended (g_get_monotonic_time). */
+    gint64 deadline;
 } Session;
 
 static void call_done(GObject *source, GAsyncResult *result, gpointer data)
@@ -73,7 +84,9 @@ static void call_begin(Call *call, Session *session)
     call->context = session->context;
     call->result = NULL;
     call->cancellable = g_cancellable_new();
-    call->timeout = g_timeout_source_new_seconds(session->timeout);
+    /* What is left of the session's time: past it, cancelled at once. */
+    gint64 left = (session->deadline - g_get_monotonic_time()) / 1000;
+    call->timeout = g_timeout_source_new(left > 0 ? (guint)left : 0);
     g_source_set_callback(call->timeout, call_timed_out, call->cancellable, NULL);
     g_source_attach(call->timeout, call->context);
 }
@@ -98,7 +111,9 @@ static gboolean session_open(Session *session, int interactive, GError **error)
 
     session->context = g_main_context_new();
     session->manager = NULL;
-    session->timeout = VAULT_TIMEOUT_SECONDS;
+    session->deadline = g_get_monotonic_time()
+            + (gint64)(interactive ? VAULT_INTERACTIVE_TIMEOUT_SECONDS : VAULT_TIMEOUT_SECONDS)
+              * G_USEC_PER_SEC;
     g_main_context_push_thread_default(session->context);
 
     call_begin(&call, session);
@@ -111,7 +126,6 @@ static gboolean session_open(Session *session, int interactive, GError **error)
     if (interactive) {
         g_object_set(session->manager, "user-interaction-mode",
                      (guint)SF_SECRETS_USER_INTERACTION_MODE_SYSTEM, NULL);
-        session->timeout = VAULT_INTERACTIVE_TIMEOUT_SECONDS;
     }
     return TRUE;
 }
@@ -216,6 +230,30 @@ out:
     return status;
 }
 
+/* Deletes the secret `name` on an open session. Already gone (or never
+ * stored, or no collection yet) is not an error: the result is the same. */
+static int delete_in(Session *session, const char *name, char **error_out)
+{
+    Call call;
+    GAsyncResult *result;
+    GError *error = NULL;
+    int status = VAULT_OK;
+
+    call_begin(&call, session);
+    sf_secrets_manager_delete_secret_by_name(session->manager, name, VAULT_COLLECTION,
+                                             SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
+                                             call.cancellable, call_done, &call);
+    result = call_wait(&call);
+    if (!sf_secrets_manager_delete_secret_finish(result, &error)
+            && !is_error(error, SF_SECRETS_ERROR_INVALID_SECRET)
+            && !is_error(error, SF_SECRETS_ERROR_INVALID_COLLECTION))
+        status = fail(error, error_out);
+    else
+        g_clear_error(&error);
+    g_object_unref(result);
+    return status;
+}
+
 int electric_eel_vault_store(const char *name, const uint8_t *data, size_t length, char **error_out)
 {
     Session session;
@@ -254,19 +292,9 @@ int electric_eel_vault_store(const char *name, const uint8_t *data, size_t lengt
     g_clear_error(&error);
 
     /* The daemon refuses to overwrite a secret: delete the old one first. */
-    call_begin(&call, &session);
-    sf_secrets_manager_delete_secret_by_name(session.manager, name, VAULT_COLLECTION,
-                                             SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
-                                             call.cancellable, call_done, &call);
-    result = call_wait(&call);
-    if (!sf_secrets_manager_delete_secret_finish(result, &error)
-            && !is_error(error, SF_SECRETS_ERROR_INVALID_SECRET)) {
-        g_object_unref(result);
-        status = fail(error, error_out);
+    status = delete_in(&session, name, error_out);
+    if (status != VAULT_OK)
         goto out;
-    }
-    g_object_unref(result);
-    g_clear_error(&error);
 
     /* A private copy, wiped when the request lets go of it. */
     copy = g_new(Copy, 1);
@@ -300,8 +328,6 @@ out:
 int electric_eel_vault_delete(const char *name, char **error_out)
 {
     Session session;
-    Call call;
-    GAsyncResult *result;
     GError *error = NULL;
     int status = VAULT_OK;
 
@@ -311,19 +337,7 @@ int electric_eel_vault_delete(const char *name, char **error_out)
         status = fail(error, error_out);
         goto out;
     }
-
-    call_begin(&call, &session);
-    sf_secrets_manager_delete_secret_by_name(session.manager, name, VAULT_COLLECTION,
-                                             SF_SECRETS_DEAFULT_ENCRYPTED_STORAGE_PLUGIN,
-                                             call.cancellable, call_done, &call);
-    result = call_wait(&call);
-    if (!sf_secrets_manager_delete_secret_finish(result, &error)
-            && !is_error(error, SF_SECRETS_ERROR_INVALID_SECRET)
-            && !is_error(error, SF_SECRETS_ERROR_INVALID_COLLECTION))
-        status = fail(error, error_out);
-    else
-        g_clear_error(&error);
-    g_object_unref(result);
+    status = delete_in(&session, name, error_out);
 
 out:
     session_close(&session);

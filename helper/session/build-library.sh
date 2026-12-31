@@ -16,6 +16,8 @@ if [[ "$output" != /* ]]; then
 fi
 mkdir -p "$(dirname "$output")"
 session_dir="$(cd "$(dirname "$0")" && pwd)"
+# Exactly go.mod's Go, as the shipped library's (build-go-library-sdk.sh).
+export GOTOOLCHAIN="go$(sed -n 's/^go //p' "$session_dir/go.mod")"
 (
     cd "$session_dir"
     CGO_ENABLED=1 go build -buildvcs=false -trimpath -buildmode=c-shared -o "$output" ./cmd/teslable

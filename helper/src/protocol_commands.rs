@@ -170,6 +170,10 @@ arg_enum! {
     }
 }
 
+/// The longest schedule name sent: the app's own bound, the vehicle name's
+/// (Go's `maxVehicleNameBytes`); Go checks none for a schedule's name.
+const MAX_SCHEDULE_NAME_BYTES: usize = 256;
+
 fn integer(value: u64) -> Value {
     Value::Integer(value)
 }
@@ -309,7 +313,12 @@ fn delay_nanos(seconds: f64) -> Result<Value, String> {
 /// The authentication domain a command needs on its link.
 pub(crate) fn domain(cmd: Command) -> Domain {
     match cmd {
-        Command::AddKeyRequest | Command::SessionInfo => Domain::Unauthenticated,
+        // No handshake; rename-key and product-info, which Bluetooth
+        // refuses (`parse`), as the Go library's table says them.
+        Command::AddKeyRequest
+        | Command::SessionInfo
+        | Command::RenameKey
+        | Command::ProductInfo => Domain::Unauthenticated,
         Command::Lock
         | Command::Unlock
         | Command::Drive
@@ -338,7 +347,13 @@ pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> 
         }
         Command::ValetModeOn => {
             arity(args, 1, 1)?;
-            vec![Value::Bytes(args[0].as_bytes().to_vec())]
+            // The car takes a four-digit PIN only: refused here, whoever
+            // asks (the app's field checks it too).
+            let pin = args[0].trim();
+            if pin.len() != 4 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("the valet PIN must be four digits".into());
+            }
+            vec![Value::Bytes(pin.as_bytes().to_vec())]
         }
         Command::SetVehicleName => {
             arity(args, 1, 1)?;
@@ -424,7 +439,7 @@ pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> 
             vec![selection.into(), id]
         }
         Command::ChargingScheduleAdd | Command::PreconditionScheduleAdd => {
-            arity(args, 4, 7)?;
+            arity(args, 4, 8)?;
             let repeat = args
                 .get(4)
                 .filter(|arg| !arg.is_empty())
@@ -467,6 +482,13 @@ pub(crate) fn parse(cmd: Command, args: &[String]) -> Result<Operation, String> 
                 once.into(),
                 enabled,
             ]);
+            // The schedule's name, kept when an edit replaces it (the car
+            // replaces the whole schedule by its ID).
+            let name = args.get(7).map_or("", |name| name.trim());
+            if name.len() > MAX_SCHEDULE_NAME_BYTES {
+                return Err("schedule name too long".into());
+            }
+            values.push(Value::Bytes(name.as_bytes().to_vec()));
             values
         }
         _ => {
@@ -487,9 +509,49 @@ mod proofs;
 mod tests {
     use super::*;
 
+    /// The Go library authenticates each command's domain by its own table
+    /// (`phoneprotocol.CommandDomain`): Rust's, which picks what to
+    /// connect, must say the same of every command.
+    #[test]
+    fn the_domains_are_the_go_librarys() {
+        use strum::VariantArray;
+        let rules = include_str!("../session/internal/phoneprotocol/rules.go");
+        let body = rules
+            .split_once("func CommandDomain(")
+            .and_then(|(_, rest)| rest.split_once("default:"))
+            .expect("CommandDomain's switch")
+            .0;
+        let case = |domain: &str| -> Vec<String> {
+            let line = body
+                .lines()
+                .zip(body.lines().skip(1))
+                .find(|(_, next)| next.trim() == format!("return {domain}"))
+                .expect("a case for the domain")
+                .0;
+            let regex = regex::Regex::new(r#""([a-z0-9-]*)""#).unwrap();
+            regex
+                .captures_iter(line)
+                .map(|c| c[1].to_string())
+                .collect()
+        };
+        let (none, vcsec) = (case("0"), case("1"));
+        assert!(vcsec.contains(&"unlock".to_string()), "Go's table not read");
+        for cmd in Command::VARIANTS {
+            let name: &str = cmd.into();
+            let go = if none.iter().any(|n| n == name) {
+                Domain::Unauthenticated
+            } else if vcsec.iter().any(|n| n == name) {
+                Domain::Vcsec
+            } else {
+                Domain::Infotainment
+            };
+            assert_eq!(domain(*cmd), go, "{name}");
+        }
+    }
+
     /// What `ScheduleDialog` sends (`CommandResult.scheduleArgs`; the same
     /// lists are in `app/tests/commandresult_test.cjs`) reads as the
-    /// schedule it shows: days, times, place, repeat, ID and state.
+    /// schedule it shows: days, times, place, repeat, ID, state and name.
     #[test]
     fn the_schedule_dialogs_arguments_read_as_shown() {
         let read = |cmd, args: &[&str]| {
@@ -501,6 +563,7 @@ mod tests {
         };
         let i = |n: u64| format!("{:?}", Value::Integer(n));
         let f = |n: f64| format!("{:?}", Value::Number(n));
+        let b = |name: &str| format!("{:?}", Value::Bytes(name.into()));
         let list = |items: &[String]| format!("[{}]", items.join(", "));
         assert_eq!(
             read(
@@ -512,11 +575,12 @@ mod tests {
                     "9.191383",
                     "",
                     "1735000000123456789",
-                    "true"
+                    "true",
+                    "Home"
                 ]
             ),
             // ID, days (Monday-Friday), start, end, start on, end on, place,
-            // once, enabled.
+            // once, enabled, name.
             list(&[
                 i(1_735_000_000_123_456_789),
                 i(62),
@@ -527,13 +591,14 @@ mod tests {
                 f(45.464_211),
                 f(9.191_383),
                 i(0),
-                i(1)
+                i(1),
+                b("Home")
             ])
         );
         assert_eq!(
             read(
                 Command::ChargingScheduleAdd,
-                &["all", "-07:00", "0", "0", "once", "7", "false"]
+                &["all", "-07:00", "0", "0", "once", "7", "false", ""]
             ),
             list(&[
                 i(7),
@@ -545,15 +610,26 @@ mod tests {
                 f(0.0),
                 f(0.0),
                 i(1),
-                i(0)
+                i(0),
+                b("")
             ])
         );
         assert_eq!(
             read(
                 Command::PreconditionScheduleAdd,
-                &["sun,sat", "07:30", "-33.5", "151.25", "", "3", "true"]
+                &["sun,sat", "07:30", "-33.5", "151.25", "", "3", "true", ""]
             ),
-            list(&[i(3), i(65), i(450), i(0), f(-33.5), f(151.25), i(0), i(1)])
+            list(&[
+                i(3),
+                i(65),
+                i(450),
+                i(0),
+                f(-33.5),
+                f(151.25),
+                i(0),
+                i(1),
+                b("")
+            ])
         );
     }
 
@@ -613,6 +689,35 @@ mod tests {
         assert!(matches!(values[4], Value::Integer(0)));
         assert!(matches!(values[5], Value::Integer(1)));
         assert!(matches!(values[9], Value::Integer(0)));
+        // No name given: an empty one.
+        assert!(matches!(&values[10], Value::Bytes(name) if name.is_empty()));
+    }
+    /// An edit sends the schedule's name back: the car replaces the whole
+    /// schedule by its ID.
+    #[test]
+    fn a_schedules_name_is_sent() {
+        for (command, name_at) in [
+            (Command::ChargingScheduleAdd, 10),
+            (Command::PreconditionScheduleAdd, 8),
+        ] {
+            let time = if command == Command::ChargingScheduleAdd {
+                "22:00-06:00"
+            } else {
+                "07:30"
+            };
+            let args = ["all", time, "45.4", "9.1", "", "7", "true", " Home "].map(str::to_string);
+            let Operation::Command { values, .. } = parse(command, &args).unwrap() else {
+                panic!("command")
+            };
+            assert_eq!(values.len(), name_at + 1, "{command}");
+            assert!(
+                matches!(&values[name_at], Value::Bytes(name) if name == b"Home"),
+                "{command}"
+            );
+            let mut long = args.clone();
+            long[7] = "x".repeat(257);
+            assert!(parse(command, &long).is_err(), "{command}");
+        }
     }
     #[test]
     fn every_zero_argument_ble_command_has_a_typed_mapping() {
@@ -687,6 +792,10 @@ mod tests {
         assert!(!ok(Command::ChargingSetAmps, &["0"]));
         assert!(!ok(Command::ChargingSetAmps, &["49"]));
         assert!(!ok(Command::ChargingSchedule, &["9999"]));
+        assert!(ok(Command::ValetModeOn, &["1234"]));
+        for pin in ["123", "12345", "12a4", "", "１２３４"] {
+            assert!(!ok(Command::ValetModeOn, &[pin]), "{pin:?}");
+        }
         assert!(ok(Command::MediaSetVolume, &["10"]));
         assert!(!ok(Command::MediaSetVolume, &["99"]));
         assert!(!ok(Command::MediaSetVolume, &["NaN"]));

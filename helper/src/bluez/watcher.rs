@@ -118,9 +118,9 @@ enum Command {
     Probe(oneshot::Sender<Probe>),
     /// The wait in progress is over: the retry wait or the hold refresh is
     /// due, or the pending attempt lasted long enough to have been given up
-    /// by the kernel (see `Pacing::failed_fast`).
+    /// by the kernel (see `Pacing::failed_fast`). Answered once done.
     #[cfg(test)]
-    Expire,
+    Expire(oneshot::Sender<()>),
 }
 
 /// What the watcher is doing, for the model replay.
@@ -255,11 +255,16 @@ impl Resumer {
         answer.await.ok()
     }
 
-    /// Ends the current watcher's wait in progress. False without one.
+    /// Ends the current watcher's wait in progress, and returns once the
+    /// watcher did: what the test does next (the attempt failing) comes
+    /// after it, not before (a short attempt, said a fast failure). False
+    /// without one. Not on a runtime thread: it waits.
     #[cfg(test)]
     pub(crate) fn expire(&self) -> bool {
+        let (sender, done) = oneshot::channel();
         self.commands()
-            .is_some_and(|commands| commands.send(Command::Expire).is_ok())
+            .is_some_and(|commands| commands.send(Command::Expire(sender)).is_ok())
+            && done.blocking_recv().is_ok()
     }
 }
 
@@ -577,7 +582,10 @@ impl Task {
                 let _ = answer.send(self.probe());
             }
             #[cfg(test)]
-            Command::Expire => self.expire().await,
+            Command::Expire(done) => {
+                self.expire().await;
+                let _ = done.send(());
+            }
         }
     }
 

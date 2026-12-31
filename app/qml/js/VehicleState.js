@@ -1,8 +1,6 @@
-// Parses the protojson output of `tesla-control state <category>` (run via
-// TeslaClient.runCommand("state", [category])) into a flat status object the
-// dashboard binds to. One category per BLE round-trip - see FirstPage.qml's
-// refreshStatus() for why they're chained sequentially rather than fired in
-// parallel.
+// Parses the dashboard's status (TeslaClient.readStatus: Rust's `status`,
+// one reply by part, each the protojson of `body-controller-state` or
+// `state <category>`) into a flat status object the dashboard binds to.
 //
 // Two things that are easy to get wrong here, both confirmed against the
 // v0.4.1 tag this project pins (cmd/tesla-control/commands.go,
@@ -27,13 +25,13 @@
 // working fine, if the vehicle is asleep. FirstPage.qml surfaces that as a
 // hint to wake the vehicle rather than a bare "?".
 //
-// protojson.Format (used by tesla-control, see cmd/tesla-control/state.go)
-// omits any field still at its zero value (false/0/"") instead of emitting
-// it - so a missing key means "false"/"0", not "unknown". That's indistin-
-// guishable from a genuinely-absent field here; merge* below treats both the
-// same way (falls back to the zero value), which is the correct read for
-// every field currently surfaced except battery level 0%, a real ambiguity
-// this CLI wrapper has no way to resolve.
+// The state fields the dashboard reads are optional in vehicle.proto
+// (`oneof optional_...`), so the car sends a known false or 0 as such: a
+// missing key means "unknown" - the car, Home Assistant or Tesla had no
+// reading. merge* below keeps the previous value for a missing field (the
+// windows read null: no reading of any of them). The body controller's
+// closure states are plain enums, but its reply is serialized with
+// EmitUnpopulated, so they are always present over Bluetooth.
 
 .pragma library
 
@@ -114,9 +112,9 @@ function guessModel(vin) {
         ["7SAS", "models"],    // Fremont Model S, 2021+ (7SAS...)
         ["7SAX", "modelx"],    // Fremont Model X, 2021+
         ["7SAY", "modely"],    // Fremont/Austin Model Y, 2021+
-        ["7G2Z", "cybertruck"],// Austin Cybertruck (7G2Z...)
-        ["7G2Y", "modely"],    // Berlin Model Y (7G2Y...)
-        ["XP7",  "modely"],    // Fremont Model Y (XP7...)
+        ["7G2C", "cybertruck"],// Austin Cybertruck (7G2C...; NHTSA vPIC)
+        ["7G2Y", "modely"],    // Austin Model Y (7G2: Tesla's Texas WMI; this 4th char unverified)
+        ["XP7",  "modely"],    // Berlin Model Y (XP7: Tesla Brandenburg's WMI)
         ["LRW",  "modely"],    // Shanghai Model 3/Y, unknown 4th char
     ]
     for (var i = 0; i < table.length; i++) {
@@ -140,7 +138,12 @@ function emptyStatus() {
         chargePortOpen: false,
         chargeLimitSoc: null,
         chargeCurrent: null,
+        // The age of what is shown: the oldest of the readings it holds.
         updatedAt: 0,
+        // When each field shown was read: a reply without it keeps its value
+        // and its age (Home Assistant with one entity unavailable).
+        readAt: {},
+        // When each category last answered with a reading.
         bodyUpdatedAt: 0,
         closuresUpdatedAt: 0,
         climateUpdatedAt: 0,
@@ -152,27 +155,63 @@ function clone(status) {
     var copy = {}
     for (var k in status)
         copy[k] = status[k]
+    copy.readAt = {}
+    for (var field in status.readAt || {})
+        copy.readAt[field] = status.readAt[field]
     return copy
 }
 
-// The dashboard's aggregate age is the oldest category still represented in
-// its snapshot. A fresh lock reply must not make an old battery reading fresh.
+// Sets a field from a reading, now: an unknown (null) one has no age.
+function read(status, field, value) {
+    status[field] = value
+    if (value === null)
+        delete status.readAt[field]
+    else
+        status.readAt[field] = Date.now()
+}
+
+// The category answered. The dashboard's age is that of the oldest field it
+// shows: a fresh lock reply, or a charge reply with only the charge port,
+// must not make an old battery reading fresh.
 function markUpdated(status, category) {
     status[category + "UpdatedAt"] = Date.now()
     var oldest = 0
-    var categories = ["body", "closures", "climate", "charge"]
-    for (var i = 0; i < categories.length; i++) {
-        var stamp = status[categories[i] + "UpdatedAt"] || 0
+    for (var field in status.readAt) {
+        var stamp = status.readAt[field]
         if (stamp > 0 && (oldest === 0 || stamp < oldest))
             oldest = stamp
     }
     status.updatedAt = oldest
 }
 
+// When the car was last read, any category: what a refresh through Home
+// Assistant or Tesla goes by (a value one reply leaves out keeps its old age
+// in `updatedAt`, and must not make each return to the app read again).
+function lastReadAt(status) {
+    var newest = 0
+    var categories = ["body", "closures", "climate", "charge"]
+    for (var i = 0; i < categories.length; i++)
+        newest = Math.max(newest, status[categories[i] + "UpdatedAt"] || 0)
+    return newest
+}
+
 function closureIsOpen(state) {
     return state === "CLOSURESTATE_OPEN"
         || state === "CLOSURESTATE_AJAR"
         || state === "CLOSURESTATE_OPENING"
+}
+
+// Whether the car knows the closure's position: closed (or closing) or
+// open (`closureIsOpen`). UNKNOWN and FAILED_UNLATCH say neither.
+function closureKnown(state) {
+    return state === "CLOSURESTATE_CLOSED" || state === "CLOSURESTATE_CLOSING"
+        || closureIsOpen(state)
+}
+
+// A reply as text (a command's output) or already read (a part of the
+// status reply, `mergeStatus`): read once either way.
+function replyOf(reply) {
+    return typeof reply === "string" ? JSON.parse(reply) : reply
 }
 
 // Parses `body-controller-state` (VCSEC VehicleStatus). This is the lock
@@ -182,14 +221,14 @@ function closureIsOpen(state) {
 function mergeBodyControllerState(status, jsonText) {
     var s = clone(status)
     try {
-        var obj = JSON.parse(jsonText) || {}
+        var obj = replyOf(jsonText) || {}
         var lock = obj.vehicleLockState || ""
         var hasReading = false
         if (lock === "VEHICLELOCKSTATE_LOCKED" || lock === "VEHICLELOCKSTATE_INTERNAL_LOCKED") {
-            s.locked = true
+            read(s, "locked", true)
             hasReading = true
         } else if (lock === "VEHICLELOCKSTATE_UNLOCKED" || lock === "VEHICLELOCKSTATE_SELECTIVE_UNLOCKED") {
-            s.locked = false
+            read(s, "locked", false)
             hasReading = true
         }
         // Only touch closure fields when the payload actually carries them:
@@ -206,7 +245,10 @@ function mergeBodyControllerState(status, jsonText) {
             }
             if (hasKnown) {
                 hasReading = true
-                s.trunkRearOpen = closureIsOpen(c.rearTrunk)
+                // Home Assistant or Tesla may know the doors but not the
+                // trunk, nor the car its position: keep what it was.
+                if (c.rearTrunk !== undefined && closureKnown(c.rearTrunk))
+                    read(s, "trunkRearOpen", closureIsOpen(c.rearTrunk))
             }
         }
         if (!hasReading)
@@ -221,14 +263,24 @@ function mergeBodyControllerState(status, jsonText) {
 function mergeClosuresState(status, jsonText) {
     var s = clone(status)
     try {
-        var root = JSON.parse(jsonText)
+        var root = replyOf(jsonText)
         if (!root || !root.closuresState)
             return s
         var obj = root.closuresState
-        s.locked = !!obj.locked
-        s.trunkRearOpen = !!obj.doorOpenTrunkRear
-        s.windowsOpen = !!(obj.windowOpenDriverFront || obj.windowOpenPassengerFront ||
-                            obj.windowOpenDriverRear || obj.windowOpenPassengerRear)
+        // The car sends what it knows, false included (optional fields):
+        // a missing one is unknown (Home Assistant or Tesla had no reading).
+        // The lock and the trunk come with the body read too: keep its.
+        if (obj.locked !== undefined)
+            read(s, "locked", !!obj.locked)
+        if (obj.doorOpenTrunkRear !== undefined)
+            read(s, "trunkRearOpen", !!obj.doorOpenTrunkRear)
+        var windows = [obj.windowOpenDriverFront, obj.windowOpenPassengerFront,
+                       obj.windowOpenDriverRear, obj.windowOpenPassengerRear]
+        var known = windows.filter(function (w) { return w !== undefined })
+        // One open is open; closed needs all four known closed. Unknown is
+        // null: the windows button then offers Close.
+        read(s, "windowsOpen", known.some(function (w) { return !!w }) ? true
+                             : known.length === windows.length ? false : null)
         markUpdated(s, "closures")
     } catch (e) {
         console.log("VehicleState: closures parse failed:", e, jsonText)
@@ -239,13 +291,18 @@ function mergeClosuresState(status, jsonText) {
 function mergeClimateState(status, jsonText) {
     var s = clone(status)
     try {
-        var root = JSON.parse(jsonText)
+        var root = replyOf(jsonText)
         if (!root || !root.climateState)
             return s
         var obj = root.climateState
-        s.insideTemp = obj.insideTempCelsius !== undefined ? obj.insideTempCelsius : null
-        s.driverTempSetting = obj.driverTempSetting !== undefined ? obj.driverTempSetting : null
-        s.isClimateOn = !!obj.isClimateOn
+        // Optional fields, as in closures: a missing one is unknown, and the
+        // reading it had is kept.
+        if (typeof obj.insideTempCelsius === "number")
+            read(s, "insideTemp", obj.insideTempCelsius)
+        if (typeof obj.driverTempSetting === "number")
+            read(s, "driverTempSetting", obj.driverTempSetting)
+        if (obj.isClimateOn !== undefined)
+            read(s, "isClimateOn", !!obj.isClimateOn)
         markUpdated(s, "climate")
     } catch (e) {
         console.log("VehicleState: climate parse failed:", e, jsonText)
@@ -273,23 +330,33 @@ function oneofVariantName(oneofObj) {
 function mergeChargeState(status, jsonText) {
     var s = clone(status)
     try {
-        var root = JSON.parse(jsonText)
+        var root = replyOf(jsonText)
         if (!root || !root.chargeState)
             return s
         var obj = root.chargeState
         // Whole percents: Home Assistant's telemetry sends the raw reading
         // (64.123456789...).
-        s.batteryLevel = typeof obj.batteryLevel === "number" ? Math.round(obj.batteryLevel) : null
-        s.chargingState = oneofVariantName(obj.chargingState)
-        s.chargePortOpen = !!obj.chargePortDoorOpen
+        // Optional fields, as in closures: a missing one is unknown, and
+        // the reading it had is kept.
+        if (typeof obj.batteryLevel === "number")
+            read(s, "batteryLevel", Math.round(obj.batteryLevel))
+        if (obj.chargingState !== undefined)
+            read(s, "chargingState", oneofVariantName(obj.chargingState))
+        if (obj.chargePortDoorOpen !== undefined)
+            read(s, "chargePortOpen", !!obj.chargePortDoorOpen)
         // chargeLimitSoc is the car's configured charge limit in % (the
         // value charging-set-limit writes); chargeCurrent is the charging
         // current setting in A (what charging-set-amps writes), preferring
         // the "requested" current that persists when unplugged and falling
         // back to the currently-flowing amps while charging.
-        s.chargeLimitSoc = typeof obj.chargeLimitSoc === "number" ? Math.round(obj.chargeLimitSoc) : null
-        s.chargeCurrent = obj.chargeCurrentRequest !== undefined ? obj.chargeCurrentRequest
-            : (obj.chargingAmps !== undefined ? obj.chargingAmps : null)
+        if (typeof obj.chargeLimitSoc === "number")
+            read(s, "chargeLimitSoc", Math.round(obj.chargeLimitSoc))
+        // Whole amps, as the slider sets them: telemetry's flowing current
+        // is a reading (15.8).
+        var current = typeof obj.chargeCurrentRequest === "number" ? obj.chargeCurrentRequest
+            : obj.chargingAmps
+        if (typeof current === "number")
+            read(s, "chargeCurrent", Math.round(current))
         markUpdated(s, "charge")
     } catch (e) {
         console.log("VehicleState: charge parse failed:", e, jsonText)
@@ -297,22 +364,33 @@ function mergeChargeState(status, jsonText) {
     return s
 }
 
-// The dashboard refresh chain, in order: body-controller-state first (VCSEC:
-// lock/closures even while infotainment sleeps), then the three
-// infotainment `state` categories. One BLE round-trip per leg.
-var STATUS_LEGS = [
-    { stage: "body", command: "body-controller-state", args: [], merge: mergeBodyControllerState },
-    { stage: "closures", command: "state", args: ["closures"], merge: mergeClosuresState },
-    { stage: "climate", command: "state", args: ["climate"], merge: mergeClimateState },
-    { stage: "charge", command: "state", args: ["charge"], merge: mergeChargeState },
+// The dashboard's status parts, as Rust's `status` reply names them
+// (core.rs STATUS_PARTS): the body controller (VCSEC: lock and doors, even
+// while the infotainment sleeps) and the three infotainment categories.
+var STATUS_PARTS = [
+    { part: "body", merge: mergeBodyControllerState },
+    { part: "closures", merge: mergeClosuresState },
+    { part: "climate", merge: mergeClimateState },
+    { part: "charge", merge: mergeChargeState },
 ]
 
-function statusLegIndex(stage) {
-    for (var i = 0; i < STATUS_LEGS.length; i++) {
-        if (STATUS_LEGS[i].stage === stage)
-            return i
+// Merges Rust's `status` reply (one JSON object by part; "errors" for the
+// parts not read) into `status`: each part read as its own reply would be.
+function mergeStatus(status, jsonText) {
+    var s = status
+    var reply
+    try {
+        reply = JSON.parse(jsonText) || {}
+    } catch (e) {
+        console.log("VehicleState: status parse failed:", e, jsonText)
+        return s
     }
-    return -1
+    for (var i = 0; i < STATUS_PARTS.length; i++) {
+        var part = reply[STATUS_PARTS[i].part]
+        if (part !== undefined && part !== null)
+            s = STATUS_PARTS[i].merge(s, part)
+    }
+    return s
 }
 
 // Returns -1 if there's no reading yet, so callers can hide the "updated

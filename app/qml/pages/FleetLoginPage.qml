@@ -1,7 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Sailfish.WebView 1.0
-import "../js/FleetLogin.js" as FleetLogin
+import Sailfish.WebEngine 1.0
 
 // Tesla's login page for the Fleet API, inside ElectricEel: once Tesla
 // sends the browser to the redirect address, the page stops there and hands
@@ -10,6 +10,7 @@ import "../js/FleetLogin.js" as FleetLogin
 // core.
 WebViewPage {
     id: page
+    property var teslaClient
     property string loginUrl
     property string redirectUri
     property bool done: false
@@ -18,12 +19,36 @@ WebViewPage {
     signal redirected(string url)
 
     function caught(url) {
-        if (page.done || !FleetLogin.isRedirect(String(url), page.redirectUri))
+        // Rust decides (fleet::is_redirect), as it does again with the code.
+        if (page.done || !page.teslaClient.isFleetRedirect(String(url), page.redirectUri))
             return
         page.done = true
         webView.stop()
+        page.forgetSession()
         page.redirected(String(url))
-        pageStack.pop()
+        page.leave()
+    }
+
+    // Tesla's web session (cookies and site data, as the browser's own
+    // "Clear cookies and site data"): with the code, the app needs it no
+    // more, and a forgotten login must not come back by itself at the next
+    // one. Also when the page goes without a login.
+    function forgetSession() {
+        WebEngine.notifyObservers("clear-private-data", "cookies-and-site-data")
+    }
+    Component.onDestruction: page.forgetSession()
+
+    // Back to Settings once the page is in: a pop during its own push (a
+    // saved Tesla session redirects at once) would be ignored.
+    function leave() {
+        if (page.done && !pageStack.busy && page.status === PageStatus.Active)
+            pageStack.pop()
+    }
+    onStatusChanged: page.leave()
+
+    Connections {
+        target: pageStack
+        onBusyChanged: page.leave()
     }
 
     WebView {

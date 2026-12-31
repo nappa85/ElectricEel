@@ -115,9 +115,20 @@ fn capture_stderr(dir: &Path) {
     }
 }
 
-/// A panic is a bug: the process then ends (`panic = "abort"`), rather than
-/// carry on from a state it left behind. Before that, it is recorded and
-/// the user is told the phone key is off: nothing restarts the app.
+/// What a panic asks of the app (`on_panic`): to stop.
+type Stopper = Box<dyn Fn(&str) + Send + Sync>;
+static ON_PANIC: std::sync::OnceLock<Stopper> = std::sync::OnceLock::new();
+
+/// Has every panic call `stop`, with what panicked: the app then stops
+/// cleanly (`runtime.rs` `Stop`), rather than carry on from the state the
+/// panic left behind, whichever task or thread it was on.
+pub(crate) fn on_panic(stop: impl Fn(&str) + Send + Sync + 'static) {
+    let _ = ON_PANIC.set(Box::new(stop));
+}
+
+/// A panic is a bug: the app then stops (`on_panic`), rather than carry on
+/// from a state it left behind. Before that, it is recorded and the user is
+/// told the phone key is off: nothing restarts the app.
 fn install_panic_hook(dir: &'static Path) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -136,6 +147,9 @@ fn install_panic_hook(dir: &'static Path) {
             "The phone key stopped",
             "ElectricEel stopped after an internal error. Open it to start the phone key again.",
         );
+        if let Some(stop) = ON_PANIC.get() {
+            stop(&what);
+        }
         previous(info);
     }));
 }

@@ -1,30 +1,30 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../js/Loading.js" as Loading
 import Nemo.DBus 2.0
 import "../js/VehicleState.js" as VState
 import "../js/CoverActions.js" as CoverActions
-import "../js/CommandText.js" as CommandText
+import "../components"
 
 Page {
     id: page
     property var teslaClient
 
     property string statusText: qsTr("Loading current configuration...")
+
+    // An outcome said (a save's or an export's, done or failed): the
+    // configuration read again after it does not replace it with the key's
+    // state. The next save or export says its own.
+    property bool outcomeShown: false
+    // The setting whose failure is said (`setting_not_saved`'s), if one is.
+    property string failedSetting: ""
+    // What the status line says when nothing else is: the key's state.
+    property string keyStatusText: ""
     // Set while onConfigLoaded is repopulating the form so programmatic
     // field updates are not mistaken for user edits.
     property bool loadingConfig: false
-    property string homeAssistantRequest: ""
     // "What's new" asked for from About.
     property string changelogRequest: ""
-    property string homeAssistantStatus: ""
-    property bool homeAssistantOk: true
-    // The Fleet API login or check under way, and what it said.
-    property string fleetRequest: ""
-    property string fleetStatus: ""
-    property bool fleetOk: true
-    // remoteBox's entries, as remote_mode names them.
-    readonly property var remoteModes: ["off", "home_assistant", "fleet_api"]
-    readonly property var fleetRegions: ["europe", "north_america"]
     // False until the first GetConfig reply actually lands. refreshConfig()
     // (below) is async - every field starts at its blank/default value, so
     // opening Settings and hitting Save before the reply arrives submitted
@@ -36,16 +36,96 @@ Page {
     property bool configReady: false
     property bool configLoading: true
     property string savedModel: ""
-    property bool vinDirty: false
-    property bool modelDirty: false
-    property bool keyNameDirty: false
-    property bool connectTimeoutDirty: false
-    property bool commandTimeoutDirty: false
-    property bool coverLeftDirty: false
-    property bool coverRightDirty: false
+    // A name typed in the field and not sent (Rename) yet.
     property bool vehicleNameDirty: false
-    // Read/rename requests for the car name, and their outcome.
-    property string nameRequestId: ""
+    // The fields Save saves, by name: edited since the configuration was
+    // shown (a field edited is not overwritten by a reload).
+    property var edited: ({})
+    // The fields as Save sent them: one edited again while the save waited
+    // stays edited when it is answered.
+    property var sentValues: null
+
+    // The fields Save saves: each one's name, item, the item's property, and
+    // the value a configuration (`onConfigLoaded`'s) gives it. A field added
+    // here is loaded, kept while edited and saved like the others.
+    function savedFields() {
+        return [
+            { name: "vin", item: vinField, property: "text",
+              loaded: function(config) { return config.vin } },
+            { name: "model", item: modelField, property: "currentIndex",
+              // The id kept for Save while the model is not picked ("" Auto).
+              loaded: function(config) {
+                  page.savedModel = config.model
+                  return VState.modelIndex(config.model)
+              } },
+            { name: "keyName", item: keyNameField, property: "text",
+              loaded: function(config) { return config.keyName } },
+            { name: "connectTimeout", item: connectTimeoutSlider, property: "value",
+              loaded: function(config) { return config.connectTimeoutSec } },
+            { name: "commandTimeout", item: commandTimeoutSlider, property: "value",
+              loaded: function(config) { return config.commandTimeoutSec } },
+            { name: "coverLeft", item: coverLeftField, property: "currentIndex",
+              loaded: function(config) { return CoverActions.indexOf(config.coverLeftAction, 0) } },
+            { name: "coverRight", item: coverRightField, property: "currentIndex",
+              loaded: function(config) { return CoverActions.indexOf(config.coverRightAction, 1) } }
+        ]
+    }
+
+    function markEdited(name) {
+        var edited = {}
+        for (var key in page.edited)
+            edited[key] = page.edited[key]
+        edited[name] = true
+        page.edited = edited
+    }
+
+    function currentValues() {
+        var values = {}
+        page.savedFields().forEach(function(field) { values[field.name] = field.item[field.property] })
+        return values
+    }
+
+    // Shows `config` in each field not edited nor being edited. Being
+    // edited counts only once a configuration was shown: a field tapped
+    // before the first one came holds nothing of its own (what was typed
+    // is `edited`), and left empty it would save an empty VIN, which Rust
+    // takes for another car.
+    function showConfig(config) {
+        page.savedFields().forEach(function(field) {
+            if (page.edited[field.name] || (page.configReady && field.item.activeFocus))
+                return
+            field.item[field.property] = field.loaded(config)
+        })
+    }
+
+    // Saved: a field still as sent follows the configuration again (the
+    // reload shows what Rust normalized); one edited since keeps its edit.
+    function saved() {
+        var sent = page.sentValues || {}
+        var now = page.currentValues()
+        var edited = {}
+        page.savedFields().forEach(function(field) {
+            edited[field.name] = !!page.edited[field.name] && now[field.name] !== sent[field.name]
+        })
+        page.edited = edited
+        page.sentValues = null
+    }
+
+    function save() {
+        // Saved in turn with the car's commands: after one under way over
+        // Bluetooth, which may take a while.
+        page.outcomeShown = false
+        page.statusText = qsTr("Saving...")
+        page.sentValues = page.currentValues()
+        teslaClient.setConfig(vinField.text, page.edited.model && modelField.currentIndex >= 0 ? VState.MODELS[modelField.currentIndex].id : page.savedModel,
+                              keyNameField.text,
+                              connectTimeoutSlider.value, commandTimeoutSlider.value,
+                              CoverActions.ACTIONS[coverLeftField.currentIndex].id,
+                              CoverActions.ACTIONS[coverRightField.currentIndex].id)
+    }
+    // The car's name is read or set (`nameCommands`); `nameStatus` says
+    // how it went.
+    readonly property bool naming: !nameCommands.idle
     property string nameStatus: ""
     readonly property bool paired: teslaClient.hasKey && teslaClient.vin.length > 0
 
@@ -95,17 +175,19 @@ Page {
         }, function() { page.bluetoothWaitMode = "" })
     }
 
-    function loadNotificationSettings() {
-        var wasLoading = page.loadingConfig
-        page.loadingConfig = true
-        notificationSwitch.checked = teslaClient.notificationEnabled
-        var actions = teslaClient.notificationActions
-        for (var i = 0; i < notificationActionFields.count; i++) {
-            var field = notificationActionFields.itemAt(i)
-            if (field)
-                field.currentIndex = i < actions.length ? CoverActions.indexOf(actions[i], -1) + 1 : 0
-        }
-        page.loadingConfig = wasLoading
+    // Shows the switches as saved (each takes effect at once, below).
+    function showSwitches() {
+        Loading.during(page, function() {
+            sleepSwitch.checked = teslaClient.phoneMaySleep
+            updateSwitch.checked = teslaClient.updateCheck
+            notificationSwitch.checked = teslaClient.notificationEnabled
+            var actions = teslaClient.notificationActions
+            for (var i = 0; i < notificationActionFields.count; i++) {
+                var field = notificationActionFields.itemAt(i)
+                if (field)
+                    field.currentIndex = i < actions.length ? CoverActions.indexOf(actions[i], -1) + 1 : 0
+            }
+        })
     }
 
     // Notification settings take effect at once, like any Sailfish switch;
@@ -116,100 +198,12 @@ Page {
         teslaClient.setNotificationSettings(notificationSwitch.checked, page.chosenNotificationActions())
     }
 
-    function loadKeepAwake() {
-        var wasLoading = page.loadingConfig
-        page.loadingConfig = true
-        sleepSwitch.checked = teslaClient.phoneMaySleep
-        page.loadingConfig = wasLoading
-    }
-
     // Applies at once, like the notification settings; Rust echoes the saved
     // value back through phoneMaySleepChanged.
     function applyKeepAwake() {
         if (page.loadingConfig)
             return
         teslaClient.setPhoneMaySleep(sleepSwitch.checked)
-    }
-
-    function loadRemote() {
-        var wasLoading = page.loadingConfig
-        page.loadingConfig = true
-        remoteBox.currentIndex = Math.max(0, page.remoteModes.indexOf(teslaClient.remoteMode))
-        if (homeAssistantUrlField.text.length === 0)
-            homeAssistantUrlField.text = teslaClient.homeAssistantUrl
-        if (fleetClientIdField.text.length === 0)
-            fleetClientIdField.text = teslaClient.fleetClientId
-        if (teslaClient.fleetRegion.length > 0)
-            fleetRegionBox.currentIndex = Math.max(0, page.fleetRegions.indexOf(teslaClient.fleetRegion))
-        page.loadingConfig = wasLoading
-    }
-
-    // Bluetooth only takes effect at once; the others too when connected
-    // before, else once connected with the fields below.
-    function applyRemote() {
-        if (page.loadingConfig)
-            return
-        var mode = page.remoteModes[remoteBox.currentIndex]
-        var ready = mode === "off"
-                || (mode === "home_assistant" && teslaClient.homeAssistantUrl.length > 0)
-                || (mode === "fleet_api" && teslaClient.fleetClientId.length > 0)
-        if (mode === teslaClient.remoteMode || !ready)
-            return
-        page.homeAssistantStatus = ""
-        page.fleetStatus = ""
-        teslaClient.setRemote(mode)
-    }
-
-    function startFleetLogin() {
-        page.fleetOk = true
-        page.fleetStatus = ""
-        page.fleetRequest = teslaClient.newRequestId("settings:fleet-login", teslaClient.vin)
-        teslaClient.startFleetLogin(page.fleetRequest, fleetClientIdField.text.trim(), fleetSecretField.text.trim(),
-                                    fleetRedirectField.text.trim(), page.fleetRegions[fleetRegionBox.currentIndex])
-    }
-
-    function checkFleet() {
-        page.fleetOk = true
-        page.fleetStatus = qsTr("Checking the Tesla login...")
-        page.fleetRequest = teslaClient.newRequestId("settings:fleet-check", teslaClient.vin)
-        teslaClient.checkFleet(page.fleetRequest)
-    }
-
-    function forgetFleet() {
-        remorse.execute(qsTr("Forgetting the Tesla login"), function() {
-            page.fleetStatus = ""
-            fleetClientIdField.text = ""
-            fleetSecretField.text = ""
-            if (remoteBox.currentIndex === 2)
-                remoteBox.currentIndex = 0
-            teslaClient.forgetFleet()
-        })
-    }
-
-    function forgetHomeAssistant() {
-        remorse.execute(qsTr("Forgetting Home Assistant"), function() {
-            page.homeAssistantStatus = ""
-            homeAssistantUrlField.text = ""
-            homeAssistantTokenField.text = ""
-            if (remoteBox.currentIndex === 1)
-                remoteBox.currentIndex = 0
-            teslaClient.forgetHomeAssistant()
-        })
-    }
-
-    function connectHomeAssistant() {
-        page.homeAssistantOk = true
-        page.homeAssistantStatus = qsTr("Looking for the car in Home Assistant...")
-        page.homeAssistantRequest = teslaClient.newRequestId("settings:home-assistant", teslaClient.vin)
-        teslaClient.connectHomeAssistant(page.homeAssistantRequest, homeAssistantUrlField.text.trim(),
-                                         homeAssistantTokenField.text.trim())
-    }
-
-    function loadUpdateCheck() {
-        var wasLoading = page.loadingConfig
-        page.loadingConfig = true
-        updateSwitch.checked = teslaClient.updateCheck
-        page.loadingConfig = wasLoading
     }
 
     // Applies at once; Rust echoes the saved value back through
@@ -232,34 +226,44 @@ Page {
 
     function runNameCommand(cmd, args, pendingText) {
         page.nameStatus = pendingText
-        page.nameRequestId = teslaClient.newRequestId("settings:" + cmd, teslaClient.vin)
-        teslaClient.runCommand(page.nameRequestId, cmd, args, false)
+        nameCommands.run(cmd, cmd, args)
+    }
+
+    CommandRunner {
+        id: nameCommands
+        client: page.teslaClient
+        prefix: "settings"
+        onFinished: {
+            page.nameStatus = ok ? qsTr("Done") : error
+            // Read: the car's name (its answer: the configuration saying
+            // it comes after) shown, even the one known already (no change
+            // said then), over a name typed and not sent.
+            if (ok && what === "vehicle-name")
+                vehicleNameField.text = stdOut.trim().length > 0 ? stdOut.trim() : teslaClient.vehicleName
+        }
+        // Another car: what was under way was the car before's.
+        onCancelled: page.nameStatus = ""
     }
 
     Connections {
         target: teslaClient
         onConfigLoaded: {
-            page.loadingConfig = true
-            if (!page.vinDirty && !vinField.activeFocus)
-                vinField.text = vin
-            if (!page.modelDirty && !modelField.activeFocus) {
-                page.savedModel = model
-                modelField.currentIndex = VState.modelIndex(model)
+            var config = {
+                vin: teslaClient.vin, model: teslaClient.model, keyName: teslaClient.keyName,
+                connectTimeoutSec: teslaClient.connectTimeoutSec,
+                commandTimeoutSec: teslaClient.commandTimeoutSec,
+                coverLeftAction: teslaClient.coverLeftAction,
+                coverRightAction: teslaClient.coverRightAction
             }
-            if (!page.keyNameDirty && !keyNameField.activeFocus)
-                keyNameField.text = keyName
-            if (!page.connectTimeoutDirty && !connectTimeoutSlider.activeFocus)
-                connectTimeoutSlider.value = connectTimeoutSec
-            if (!page.commandTimeoutDirty && !commandTimeoutSlider.activeFocus)
-                commandTimeoutSlider.value = commandTimeoutSec
-            if (!page.coverLeftDirty && !coverLeftField.activeFocus)
-                coverLeftField.currentIndex = CoverActions.indexOf(coverLeftAction, 0)
-            if (!page.coverRightDirty && !coverRightField.activeFocus)
-                coverRightField.currentIndex = CoverActions.indexOf(coverRightAction, 1)
-            page.loadingConfig = false
+            Loading.during(page, function() { page.showConfig(config) })
+            // The switches too: a choice Rust dropped (a notification
+            // action chosen twice) changes no property, so says nothing.
+            page.showSwitches()
             page.configReady = true
             page.configLoading = false
-            page.statusText = hasKey ? qsTr("Key on file") : qsTr("No key yet - use Pair Vehicle from the main menu")
+            page.keyStatusText = teslaClient.hasKey ? qsTr("Key on file") : qsTr("No key yet - use Pair Vehicle from the main menu")
+            if (!page.outcomeShown)
+                page.statusText = page.keyStatusText
         }
         onConfigLoadError: {
             page.configLoading = false
@@ -268,92 +272,65 @@ Page {
         }
         onConfigSaved: {
             page.statusText = ok ? qsTr("Saved") : qsTr("Save failed: %1").arg(errorMessage)
-            if (!ok)
+            page.outcomeShown = true
+            page.failedSetting = ""
+            if (!ok) {
+                // Nothing pending: Save may be pressed again.
+                page.sentValues = null
                 return
-            // The saved values are now the configuration: let the reload show
-            // what Rust normalized (trimmed VIN/key name) and follow later
-            // changes again.
-            page.vinDirty = false
-            page.modelDirty = false
-            page.keyNameDirty = false
-            page.connectTimeoutDirty = false
-            page.commandTimeoutDirty = false
-            page.coverLeftDirty = false
-            page.coverRightDirty = false
+            }
+            page.saved()
             teslaClient.refreshConfig()
         }
+        // The car's name, read or set: shown, unless a name is being typed
+        // or was typed and not sent yet (Read and Rename clear that).
         onVehicleNameChanged: {
-            if (!vehicleNameField.activeFocus) {
+            if (!vehicleNameField.activeFocus && !page.vehicleNameDirty)
                 vehicleNameField.text = teslaClient.vehicleName
-                page.vehicleNameDirty = false
-            }
         }
-        onNotificationSettingsChanged: page.loadNotificationSettings()
-        onPhoneMaySleepChanged: page.loadKeepAwake()
-        onUpdateCheckChanged: page.loadUpdateCheck()
-        onRemoteChanged: page.loadRemote()
+        // Saved after all (a switch tried again): its failure is over; not
+        // another's (an export, the changelog, another setting).
+        onSettingSaved: {
+            if (!page.outcomeShown || page.failedSetting !== setting)
+                return
+            page.outcomeShown = false
+            page.failedSetting = ""
+            page.statusText = page.keyStatusText
+        }
+        // Not saved: the switches show what is.
+        onSettingNotSaved: {
+            page.statusText = qsTr("Save failed: %1").arg(errorMessage)
+            page.outcomeShown = true
+            page.failedSetting = setting
+            page.showSwitches()
+            // Only the way out of range's own failure resets its box: an
+            // unsaved choice there is not another setting's to drop.
+            if (setting === "set_remote")
+                remoteSettings.showRemote(teslaClient.remoteMode)
+        }
+        onNotificationSettingsChanged: page.showSwitches()
+        onPhoneMaySleepChanged: page.showSwitches()
+        onUpdateCheckChanged: page.showSwitches()
         onChangelogReceived: {
             if (requestId !== page.changelogRequest)
                 return
             page.changelogRequest = ""
-            pageStack.push(Qt.resolvedUrl("ChangelogPage.qml"), { releases: releases })
-        }
-        onHomeAssistantConnected: {
-            if (requestId !== page.homeAssistantRequest)
-                return
-            page.homeAssistantRequest = ""
-            page.homeAssistantOk = ok
-            page.homeAssistantStatus = !ok ? errorMessage
-                : readings > 0
-                  ? qsTr("Connected: Home Assistant has %1 of the car's controls and %2 telemetry readings.").arg(controls).arg(readings)
-                  : qsTr("Connected: Home Assistant has %1 of the car's controls.").arg(controls)
-            if (ok)
-                homeAssistantTokenField.text = ""
-        }
-        onFleetLoginStarted: {
-            if (requestId !== page.fleetRequest)
-                return
-            if (!ok) {
-                page.fleetRequest = ""
-                page.fleetOk = false
-                page.fleetStatus = errorMessage
-                return
-            }
-            var login = pageStack.push(Qt.resolvedUrl("FleetLoginPage.qml"),
-                                       { loginUrl: url, redirectUri: fleetRedirectField.text.trim() })
-            var request = page.fleetRequest
-            login.redirected.connect(function(redirect) {
-                page.fleetStatus = qsTr("Checking the Tesla login...")
-                teslaClient.finishFleetLogin(request, redirect)
-            })
-            // Back without logging in: nothing under way any more.
-            login.statusChanged.connect(function() {
-                if (login.status === PageStatus.Inactive && !login.done && page.fleetRequest === request)
-                    page.fleetRequest = ""
+            // Pushed during a page transition, it would be lost.
+            stackGate.run(function() {
+                pageStack.push(Qt.resolvedUrl("ChangelogPage.qml"), { releases: releases })
             })
         }
-        onFleetConnected: {
-            if (requestId !== page.fleetRequest)
+        onChangelogFailed: {
+            if (requestId !== page.changelogRequest)
                 return
-            page.fleetRequest = ""
-            page.fleetOk = ok
-            page.fleetStatus = ok ? qsTr("Logged in: the car is on this Tesla account.") : errorMessage
-            if (ok)
-                fleetSecretField.text = ""
-        }
-        onCommandFinished: {
-            if (requestId !== page.nameRequestId)
-                return
-            page.nameRequestId = ""
-            page.nameStatus = ok ? qsTr("Done") : CommandText.failure(stdErr, exitCode)
-        }
-        onCommandError: {
-            if (requestId !== page.nameRequestId)
-                return
-            page.nameRequestId = ""
-            page.nameStatus = message
+            page.changelogRequest = ""
+            page.outcomeShown = true
+            page.failedSetting = ""
+            page.statusText = qsTr("What's new could not be shown: try again")
         }
         onAutomagicExportFinished: {
+            page.outcomeShown = true
+            page.failedSetting = ""
             page.statusText = ok
                 ? qsTr("Exported to %1. In Automagic, use States → Import to select this folder, then Reload Daemon.").arg(path)
                 : qsTr("Automagic export failed: %1").arg(errorMessage)
@@ -362,16 +339,18 @@ Page {
 
     Component.onCompleted: {
         // TeslaClient already holds the last configuration: show it at once.
-        page.loadNotificationSettings()
-        page.loadKeepAwake()
-        page.loadUpdateCheck()
-        page.loadRemote()
+        page.showSwitches()
         page.probeBluetoothWaitMode()
         vehicleNameField.text = teslaClient.vehicleName
         teslaClient.refreshConfig()
     }
 
     RemorsePopup { id: remorse }
+
+    StackGate {
+        id: stackGate
+        stack: pageStack
+    }
 
     SilicaFlickable {
         anchors.fill: parent
@@ -384,13 +363,7 @@ Page {
 
             PageHeader { title: qsTr("Settings") }
 
-            Label {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            NoteLabel {
                 text: page.statusText
             }
 
@@ -409,8 +382,7 @@ Page {
                 label: qsTr("Vehicle VIN")
                 // Not a real-looking VIN on purpose: a placeholder that
                 // resembles an actual VIN (e.g. "5YJ3E1EA0PF000000") reads
-                // as saved content at a glance on a blank field - see
-                // docs/limitations.md's Settings load/save race entry.
+                // as saved content at a glance on a blank field.
                 placeholderText: qsTr("17-character VIN")
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 // Typing a VIN does not move the model picker: "Auto" already
@@ -419,7 +391,7 @@ Page {
                 onTextChanged: {
                     if (page.loadingConfig || (!activeFocus && !page.configReady))
                         return
-                    page.vinDirty = true
+                    page.markEdited("vin")
                 }
             }
 
@@ -435,7 +407,7 @@ Page {
                 description: qsTr("Auto selects the model from the VIN")
                 onCurrentIndexChanged: {
                     if (!page.loadingConfig && page.configReady)
-                        page.modelDirty = true
+                        page.markEdited("model")
                 }
                 menu: ContextMenu {
                     Repeater {
@@ -452,7 +424,7 @@ Page {
                 placeholderText: qsTr("harbour-electric-eel")
                 onTextChanged: {
                     if (!page.loadingConfig && activeFocus)
-                        page.keyNameDirty = true
+                        page.markEdited("keyName")
                 }
             }
 
@@ -469,7 +441,7 @@ Page {
                 valueText: qsTr("%1 s").arg(value)
                 onValueChanged: {
                     if (!page.loadingConfig && page.configReady)
-                        page.connectTimeoutDirty = true
+                        page.markEdited("connectTimeout")
                 }
             }
 
@@ -483,7 +455,7 @@ Page {
                 valueText: qsTr("%1 s").arg(value)
                 onValueChanged: {
                     if (!page.loadingConfig && page.configReady)
-                        page.commandTimeoutDirty = true
+                        page.markEdited("commandTimeout")
                 }
             }
 
@@ -499,39 +471,25 @@ Page {
 
             SectionHeader { text: qsTr("Cover actions") }
 
-            ComboBox {
+            ActionComboBox {
                 id: coverLeftField
-                width: parent.width
                 label: qsTr("Left action")
                 currentIndex: 0
                 enabled: page.configReady
                 onCurrentIndexChanged: {
                     if (!page.loadingConfig && page.configReady)
-                        page.coverLeftDirty = true
-                }
-                menu: ContextMenu {
-                    Repeater {
-                        model: CoverActions.ACTIONS
-                        MenuItem { text: modelData.title }
-                    }
+                        page.markEdited("coverLeft")
                 }
             }
 
-            ComboBox {
+            ActionComboBox {
                 id: coverRightField
-                width: parent.width
                 label: qsTr("Right action")
                 currentIndex: 1
                 enabled: page.configReady
                 onCurrentIndexChanged: {
                     if (!page.loadingConfig && page.configReady)
-                        page.coverRightDirty = true
-                }
-                menu: ContextMenu {
-                    Repeater {
-                        model: CoverActions.ACTIONS
-                        MenuItem { text: modelData.title }
-                    }
+                        page.markEdited("coverRight")
                 }
             }
 
@@ -554,7 +512,7 @@ Page {
             ButtonLayout {
                 Button {
                     text: qsTr("Read from car")
-                    enabled: page.paired && page.nameRequestId.length === 0
+                    enabled: page.paired && !page.naming
                     onClicked: {
                         page.vehicleNameDirty = false
                         page.runNameCommand("vehicle-name", [], qsTr("Reading name..."))
@@ -562,7 +520,7 @@ Page {
                 }
                 Button {
                     text: qsTr("Rename car")
-                    enabled: page.paired && page.nameRequestId.length === 0
+                    enabled: page.paired && !page.naming
                              && vehicleNameField.text.trim().length > 0
                              && vehicleNameField.text.trim() !== teslaClient.vehicleName
                     onClicked: {
@@ -574,13 +532,7 @@ Page {
                 }
             }
 
-            Label {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            NoteLabel {
                 text: page.nameStatus.length > 0 ? page.nameStatus
                       : qsTr("Read over Bluetooth while the car is awake. Renaming changes the name in the car and the Tesla app.")
             }
@@ -600,25 +552,17 @@ Page {
                 onCheckedChanged: page.applyKeepAwake()
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
+            NoteLabel {
                 color: Theme.secondaryHighlightColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 visible: page.bluetoothWaitMode.length > 0
                 text: page.bluetoothWaitMode === "address"
                       ? qsTr("Bluetooth experimental mode is on: while the car is away, the phone waits for it without scanning, so other Bluetooth devices nearby do not wake it.")
                       : qsTr("Bluetooth experimental mode is off: the phone has to scan for the car, so it stays awake while the phone key is on. To let it sleep and wait for the car, run this once as root (devel-su), then reopen ElectricEel. It restarts Bluetooth, and it may load other experimental BlueZ features too.")
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
+            NoteLabel {
                 visible: page.bluetoothWaitMode === "address"
-                wrapMode: Text.Wrap
                 color: Theme.secondaryHighlightColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 text: qsTr("To turn it off, run this as root (devel-su).")
             }
 
@@ -648,193 +592,11 @@ Page {
                 }
             }
 
-            SectionHeader { text: qsTr("Away from the car") }
-
-            ComboBox {
-                id: remoteBox
-                width: parent.width
-                label: qsTr("Commands out of range")
-                description: qsTr("Out of Bluetooth range, commands can go through Tesla's servers: with Home Assistant's Tesla Fleet integration, or with your own Tesla developer app. In range, the phone key always uses Bluetooth.")
-                enabled: page.configReady
-                menu: ContextMenu {
-                    MenuItem { text: qsTr("Bluetooth only") }
-                    MenuItem { text: qsTr("Through Home Assistant") }
-                    MenuItem { text: qsTr("Through Tesla's servers") }
-                }
-                onCurrentIndexChanged: page.applyRemote()
-            }
-
-            Column {
-                width: parent.width
-                visible: remoteBox.currentIndex === 1
-
-                TextField {
-                    id: homeAssistantUrlField
-                    width: parent.width
-                    label: qsTr("Home Assistant address")
-                    placeholderText: "https://homeassistant.local:8123"
-                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                }
-
-                PasswordField {
-                    id: homeAssistantTokenField
-                    width: parent.width
-                    label: qsTr("Long-lived access token")
-                    // Connecting again keeps the saved token when this is empty.
-                    placeholderText: teslaClient.homeAssistantUrl.length > 0
-                                     ? qsTr("Saved: leave empty to keep it") : qsTr("Access token")
-                }
-
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * Theme.horizontalPageMargin
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: qsTr("Create the token in Home Assistant: your profile, Security, Long-lived access tokens. ElectricEel keeps it in the phone's secure storage.")
-                }
-
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: teslaClient.homeAssistantUrl.length > 0 ? qsTr("Connect again") : qsTr("Connect")
-                    enabled: page.configReady && page.homeAssistantRequest.length === 0
-                             && homeAssistantUrlField.text.trim().length > 0
-                             && (homeAssistantTokenField.text.trim().length > 0
-                                 || teslaClient.homeAssistantUrl.length > 0)
-                    onClicked: page.connectHomeAssistant()
-                }
-
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * Theme.horizontalPageMargin
-                    visible: text.length > 0
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: page.homeAssistantOk ? Theme.highlightColor : Theme.errorColor
-                    text: page.homeAssistantStatus.length > 0 ? page.homeAssistantStatus
-                          : teslaClient.remoteMode !== "home_assistant" ? ""
-                          : teslaClient.homeAssistantReadings > 0
-                            ? qsTr("Connected to %1: %2 of the car's controls and %3 telemetry readings.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls).arg(teslaClient.homeAssistantReadings)
-                            : qsTr("Connected to %1: %2 of the car's controls.").arg(teslaClient.homeAssistantUrl).arg(teslaClient.homeAssistantControls)
-                }
-            }
-
-            Column {
-                width: parent.width
-                visible: remoteBox.currentIndex === 2
-
-                TextField {
-                    id: fleetClientIdField
-                    width: parent.width
-                    label: qsTr("Client ID")
-                    placeholderText: qsTr("Your developer app's client ID")
-                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                }
-
-                PasswordField {
-                    id: fleetSecretField
-                    width: parent.width
-                    label: qsTr("Client secret")
-                    placeholderText: qsTr("Client secret")
-                }
-
-                TextField {
-                    id: fleetRedirectField
-                    width: parent.width
-                    label: qsTr("Redirect address")
-                    placeholderText: "https://example.com/electriceel/callback"
-                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                }
-
-                ComboBox {
-                    id: fleetRegionBox
-                    width: parent.width
-                    label: qsTr("Region")
-                    menu: ContextMenu {
-                        MenuItem { text: qsTr("Europe, Middle East, Africa") }
-                        MenuItem { text: qsTr("North America, Asia-Pacific") }
-                    }
-                }
-
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * Theme.horizontalPageMargin
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: qsTr("At developer.tesla.com, add the redirect address to your app's allowed redirect URIs; nothing needs to be served there. The secret is used once, to log in, and not kept. Commands are signed with this phone's key, as over Bluetooth.")
-                }
-
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: teslaClient.fleetClientId.length > 0 ? qsTr("Log in again") : qsTr("Log in")
-                    enabled: page.configReady && page.fleetRequest.length === 0
-                             && fleetClientIdField.text.trim().length > 0
-                             && fleetSecretField.text.trim().length > 0
-                             && fleetRedirectField.text.trim().length > 0
-                    onClicked: page.startFleetLogin()
-                }
-
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: teslaClient.fleetClientId.length > 0
-                    text: qsTr("Check the login")
-                    enabled: page.configReady && page.fleetRequest.length === 0
-                    onClicked: page.checkFleet()
-                }
-
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * Theme.horizontalPageMargin
-                    visible: text.length > 0
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: page.fleetOk ? Theme.highlightColor : Theme.errorColor
-                    text: page.fleetStatus.length > 0 ? page.fleetStatus
-                          : teslaClient.remoteMode === "fleet_api"
-                            ? qsTr("Logged in with the developer app %1.").arg(teslaClient.fleetClientId)
-                            : ""
-                }
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                visible: remoteBox.currentIndex !== 1 && teslaClient.homeAssistantUrl.length > 0
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: qsTr("Home Assistant at %1 is kept, with its token: choosing it again needs no connecting.").arg(teslaClient.homeAssistantUrl)
-            }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: teslaClient.homeAssistantUrl.length > 0
-                text: qsTr("Forget Home Assistant")
-                enabled: page.configReady && page.homeAssistantRequest.length === 0
-                onClicked: page.forgetHomeAssistant()
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                visible: remoteBox.currentIndex !== 2 && teslaClient.fleetClientId.length > 0
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: qsTr("The Tesla login is kept: choosing it again needs no logging in.")
-            }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: teslaClient.fleetClientId.length > 0
-                text: qsTr("Forget the Tesla login")
-                enabled: page.configReady && page.fleetRequest.length === 0
-                onClicked: page.forgetFleet()
+            RemoteSettings {
+                id: remoteSettings
+                teslaClient: page.teslaClient
+                configReady: page.configReady
+                remorsePopup: remorse
             }
 
             SectionHeader { text: qsTr("Status notification") }
@@ -850,31 +612,19 @@ Page {
             Repeater {
                 id: notificationActionFields
                 model: 3
-                ComboBox {
+                ActionComboBox {
                     width: column.width
                     label: qsTr("Quick action %1").arg(index + 1)
+                    noneText: qsTr("None")
                     currentIndex: 0
                     enabled: page.configReady && notificationSwitch.checked
                     onCurrentIndexChanged: page.applyNotificationSettings()
-                    menu: ContextMenu {
-                        MenuItem { text: qsTr("None") }
-                        Repeater {
-                            model: CoverActions.ACTIONS
-                            MenuItem { text: modelData.title }
-                        }
-                    }
                 }
             }
 
             SectionHeader { text: qsTr("Automagic") }
 
-            Label {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            NoteLabel {
                 text: qsTr("Export hotspot flows to Documents, then import them in Automagic. Automagic turns the hotspot on for presence_inside and off for presence_away_confirmed. ElectricEel emits the latter 3 minutes after presence_far unless presence_inside arrives first; repeated presence_far events do not restart the timer. ElectricEel must stay running.")
             }
 
@@ -883,18 +633,13 @@ Page {
                 text: qsTr("Export Automagic flows")
                 enabled: !teslaClient.automagicExportBusy
                 onClicked: {
+                    page.outcomeShown = false
                     page.statusText = qsTr("Exporting Automagic flows...")
                     teslaClient.exportAutomagicFlows()
                 }
             }
 
-            Label {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            NoteLabel {
                 text: qsTr("If you used Add Automagic flows in an earlier version, disable its old hotspot flows before importing this preset. Automagic lets you resolve matching IDs during import. Extra triggers are included for your own flows, such as launching an app.")
             }
 
@@ -904,12 +649,11 @@ Page {
                 // Disabled until the current config has actually loaded (see
                 // page.configReady) - otherwise this fires against the
                 // fields' blank/default values, not what's really saved.
-                enabled: page.configReady
-                onClicked: teslaClient.setConfig(vinField.text, page.modelDirty && modelField.currentIndex >= 0 ? VState.MODELS[modelField.currentIndex].id : page.savedModel,
-                                                  keyNameField.text,
-                                                  connectTimeoutSlider.value, commandTimeoutSlider.value,
-                                                  CoverActions.ACTIONS[coverLeftField.currentIndex].id,
-                                                  CoverActions.ACTIONS[coverRightField.currentIndex].id)
+                // Nor while a save waits for its answer: a second one would
+                // leave nothing to compare the first's answer with, and the
+                // fields marked edited for good (`saved`).
+                enabled: page.configReady && page.sentValues === null
+                onClicked: page.save()
             }
 
             Button {
@@ -920,13 +664,7 @@ Page {
 
             SectionHeader { text: qsTr("About") }
 
-            Label {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
+            NoteLabel {
                 text: "ElectricEel " + teslaClient.appVersion
             }
 

@@ -23,3 +23,15 @@ function route(url) {
         return "browser"
     return "navigation"
 }
+
+// The page open in `pageStack` for which `matches(page)` is true, brought
+// to the top (the pages above it popped); null when none is: a link opened
+// twice shows its page again, not a second one (an app key fetched twice).
+function showOpen(pageStack, matches) {
+    var page = pageStack.find(matches)
+    if (!page)
+        return null
+    if (pageStack.currentPage !== page)
+        pageStack.pop(page)
+    return page
+}

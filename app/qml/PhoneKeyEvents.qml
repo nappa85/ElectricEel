@@ -1,5 +1,6 @@
 import QtQuick 2.6
 import Nemo.DBus 2.0
+import "js/AppBus.js" as AppBus
 
 // Reuses the session-bus name owned by the main window's Share adaptor.
 // No remote command methods: this is an introspectable event source.
@@ -12,7 +13,7 @@ Item {
         bus: DBus.SessionBus
         // Same well-known name as the Share adaptor so Destination-based
         // tooling and introspection agree with path/interface/signal matches.
-        service: "org.electriceel.harbour-electric-eel"
+        service: AppBus.SERVICE
         path: "/org/electriceel/PhoneKey"
         iface: "org.electriceel.PhoneKey1"
         xml: '<interface name="org.electriceel.PhoneKey1">'

@@ -1,7 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
-import "../js/CommandText.js" as CommandText
 import "../js/CommandResult.js" as Result
+import "../components"
 
 // Adds or changes one charge or preconditioning schedule. On accept,
 // `values` holds the add command's arguments (CommandResult.scheduleArgs):
@@ -21,8 +21,11 @@ Dialog {
     property int endTime: schedule && schedule.end >= 0 ? schedule.end : 6 * 60
     property int readyTime: schedule ? schedule.time : 7 * 60 + 30
 
-    property string locationRequest: ""
+    // The car's location is asked for.
+    readonly property bool locating: commands.running.length > 0
     property string locationStatus: ""
+    // The car's location is being written into the fields.
+    property bool placing: false
 
     // A typed coordinate as a number; a decimal comma counts as a point.
     function number(text) {
@@ -34,53 +37,54 @@ Dialog {
         return isFinite(value) && Math.abs(value) <= limit
     }
 
-    canAccept: (days & 127) !== 0
+    // Saved once no command runs: the car's location, even no longer
+    // awaited, holds Rust's place until it ends, and a save then would be
+    // refused once this dialog has closed, what was typed lost.
+    canAccept: commands.idle
+               && (days & 127) !== 0
                && (kind !== "charge" || startOn || endOn)
                && coordinate(latitudeField.text, 90) && coordinate(longitudeField.text, 180)
 
-    function pickTime(minutes, done) {
-        var picker = pageStack.push("Sailfish.Silica.TimePickerDialog", {
-            hour: Math.floor(minutes / 60),
-            minute: minutes % 60,
-            hourMode: DateTime.TwentyFourHours
-        })
-        picker.accepted.connect(function() { done(picker.hour * 60 + picker.minute) })
+    TimePicker { id: timePicker }
+
+    // A place typed while the car's location is on its way wins: its
+    // answer is no longer awaited.
+    function typed() {
+        if (dialog.placing || !dialog.locating)
+            return
+        commands.cancel()
+        dialog.locationStatus = ""
     }
 
     function useCarLocation() {
         dialog.locationStatus = qsTr("Asking the car where it is...")
-        dialog.locationRequest = teslaClient.newRequestId("schedule:location", teslaClient.vin)
-        teslaClient.runCommand(dialog.locationRequest, "state", ["location"], false)
+        commands.run("location", "state", ["location"])
     }
 
-    Connections {
-        target: dialog.teslaClient
-        onCommandFinished: {
-            if (requestId !== dialog.locationRequest)
-                return
-            dialog.locationRequest = ""
-            var place = null
-            if (ok) {
-                try {
-                    place = Result.location(stdOut)
-                } catch (e) {
-                    place = null
-                }
-            }
-            if (place) {
-                latitudeField.text = String(place.latitude)
-                longitudeField.text = String(place.longitude)
-                dialog.locationStatus = qsTr("The car's location")
-            } else {
-                dialog.locationStatus = ok ? qsTr("The car did not report its location")
-                                           : CommandText.failure(stdErr, exitCode)
+    CommandRunner {
+        id: commands
+        client: dialog.teslaClient
+        prefix: "schedule"
+        onFinished: dialog.located(ok, stdOut, error)
+    }
+
+    function located(ok, stdOut, error) {
+        var place = null
+        if (ok) {
+            try {
+                place = Result.location(stdOut)
+            } catch (e) {
+                place = null
             }
         }
-        onCommandError: {
-            if (requestId !== dialog.locationRequest)
-                return
-            dialog.locationRequest = ""
-            dialog.locationStatus = message
+        if (place) {
+            dialog.placing = true
+            latitudeField.text = String(place.latitude)
+            longitudeField.text = String(place.longitude)
+            dialog.placing = false
+            dialog.locationStatus = qsTr("The car's location")
+        } else {
+            dialog.locationStatus = ok ? qsTr("The car did not report its location") : error
         }
     }
 
@@ -93,6 +97,7 @@ Dialog {
     onAccepted: {
         values = Result.scheduleArgs({
             id: schedule ? schedule.id : "",
+            name: schedule ? schedule.name : "",
             days: days,
             start: startOn ? startTime : -1,
             end: endOn ? endTime : -1,
@@ -143,7 +148,7 @@ Dialog {
                 visible: dialog.kind === "charge" && dialog.startOn
                 label: qsTr("Start at")
                 value: Result.clock(dialog.startTime)
-                onClicked: dialog.pickTime(dialog.startTime, function(m) { dialog.startTime = m })
+                onClicked: timePicker.pick(dialog.startTime, function(m) { dialog.startTime = m })
             }
             TextSwitch {
                 visible: dialog.kind === "charge"
@@ -155,13 +160,13 @@ Dialog {
                 visible: dialog.kind === "charge" && dialog.endOn
                 label: qsTr("Stop at")
                 value: Result.clock(dialog.endTime)
-                onClicked: dialog.pickTime(dialog.endTime, function(m) { dialog.endTime = m })
+                onClicked: timePicker.pick(dialog.endTime, function(m) { dialog.endTime = m })
             }
             ValueButton {
                 visible: dialog.kind !== "charge"
                 label: qsTr("Ready at")
                 value: Result.clock(dialog.readyTime)
-                onClicked: dialog.pickTime(dialog.readyTime, function(m) { dialog.readyTime = m })
+                onClicked: timePicker.pick(dialog.readyTime, function(m) { dialog.readyTime = m })
             }
 
             ComboBox {
@@ -182,12 +187,7 @@ Dialog {
 
             SectionHeader { text: qsTr("Location") }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
+            NoteLabel {
                 text: qsTr("The schedule applies only when the car is at this place.")
             }
 
@@ -197,6 +197,7 @@ Dialog {
                 label: qsTr("Latitude")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 text: dialog.schedule ? String(dialog.schedule.latitude) : ""
+                onTextChanged: dialog.typed()
             }
             TextField {
                 id: longitudeField
@@ -204,23 +205,22 @@ Dialog {
                 label: qsTr("Longitude")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 text: dialog.schedule ? String(dialog.schedule.longitude) : ""
+                onTextChanged: dialog.typed()
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Use the car's location")
-                enabled: dialog.locationRequest.length === 0 && !!dialog.teslaClient
+                enabled: commands.idle && !!dialog.teslaClient
                 onClicked: dialog.useCarLocation()
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
+            NoteLabel {
                 visible: text.length > 0
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.highlightColor
-                text: dialog.locationStatus
+                text: dialog.locationStatus.length > 0 ? dialog.locationStatus
+                      : !commands.idle ? qsTr("Waiting for the car to answer: saving is possible once it does.")
+                      : ""
             }
         }
     }

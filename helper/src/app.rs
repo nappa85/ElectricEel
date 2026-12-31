@@ -42,7 +42,13 @@ pub unsafe extern "C" fn electric_eel_app_main(
     });
     let result = match Core::with_vault(state, Some(session), vault) {
         Ok(core) => {
-            let mut runtime = Box::new(Runtime::new(core));
+            // A panic anywhere, from the runtime's first task on, stops the
+            // app cleanly: the UI is told, quits, and the runtime shuts down
+            // below.
+            let stop = std::sync::Arc::new(crate::runtime::Stop::default());
+            let asked = std::sync::Arc::clone(&stop);
+            crate::crashlog::on_panic(move |why| asked.request(why));
+            let mut runtime = Box::new(Runtime::new(core, stop));
             // Rust starts all work; Qt only submits actions and receives updates.
             let result = unsafe { electric_eel_ui_run(std::ptr::addr_of_mut!(*runtime).cast()) };
             drop(runtime); // Wait for Rust's tasks and executor, and cross the Go shutdown barrier.

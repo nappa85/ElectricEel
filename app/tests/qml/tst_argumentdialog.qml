@@ -65,12 +65,29 @@ TestCase {
         compare(dialog.values, ["/home/defaultuser/Documents/key.pem", "owner", "nfc_card"])
     }
 
+    QtObject {
+        id: busyClient
+        property bool actionRunning: true
+    }
+
+    // Another command running: Run waits for it (Rust would refuse the
+    // command, the dialog closed, what was typed lost).
+    function test_run_waits_for_another_command() {
+        var dialog = createTemporaryObject(dialogComponent, test, {
+            commandDef: JSON.parse(JSON.stringify(command("keys", "add-key"))), teslaClient: busyClient
+        })
+        fields(dialog)[0].children[0].text = "/home/defaultuser/Documents/key.pem"
+        verify(!dialog.canAccept, "Run enabled while another command runs")
+        busyClient.actionRunning = false
+        verify(dialog.canAccept)
+        busyClient.actionRunning = true
+    }
+
     function test_fields_and_choices_read_as_their_labels() {
         var dialog = open("climate", "seat-heater")
         var spec = command("climate", "seat-heater").args[0]
         compare(dialog.fieldLabel(spec), "Seat")
         compare(dialog.choiceLabel(spec, "2nd-row-center"), "Rear centre")
-        compare(dialog.choiceLabel(spec, ""), "(not set)")
         // Not in the catalog: the protocol's own name.
         compare(dialog.fieldLabel({ name: "RAW" }), "RAW")
         compare(dialog.choiceLabel({ values: ["x"] }, "x"), "x")

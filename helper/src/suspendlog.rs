@@ -47,10 +47,7 @@ impl SuspendLog {
     /// Logs the sleeps since the last call, if any.
     pub(crate) fn check(&mut self) {
         let now = asleep();
-        let slept = match (self.asleep, now) {
-            (Some(before), Some(now)) => now.saturating_sub(before),
-            _ => Duration::ZERO,
-        };
+        let slept = asleep_between(self.asleep, now).unwrap_or_default();
         self.asleep = now;
         if slept < Duration::from_millis(500) {
             return;
@@ -98,31 +95,33 @@ fn read_u64(path: &Path) -> Option<u64> {
     fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
-fn clock(id: libc::clockid_t) -> Option<Duration> {
-    let mut time = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `time` is a valid, writable timespec for the call's duration.
-    if unsafe { libc::clock_gettime(id, &raw mut time) } != 0 {
-        return None;
-    }
-    Some(Duration::new(
-        u64::try_from(time.tv_sec).ok()?,
-        u32::try_from(time.tv_nsec).ok()?,
-    ))
+/// Total time spent suspended since boot.
+pub(crate) fn asleep() -> Option<Duration> {
+    let boot = crate::clock::read(libc::CLOCK_BOOTTIME)?;
+    let monotonic = crate::clock::read(libc::CLOCK_MONOTONIC)?;
+    Some(boot.saturating_sub(monotonic))
 }
 
-/// Total time spent suspended since boot.
-fn asleep() -> Option<Duration> {
-    let boot = clock(libc::CLOCK_BOOTTIME)?;
-    let monotonic = clock(libc::CLOCK_MONOTONIC)?;
-    Some(boot.saturating_sub(monotonic))
+/// How long the phone slept between two readings of [`asleep`]: only a
+/// suspend moves it, not a clock set forward. `None`: a clock was
+/// unreadable. Two readings differ by a few microseconds without any sleep
+/// (each is two clock calls): callers count a sleep from a threshold.
+pub(crate) fn asleep_between(before: Option<Duration>, now: Option<Duration>) -> Option<Duration> {
+    Some(now?.saturating_sub(before?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_time_asleep_between_readings_is_their_difference() {
+        let at = |ms: u64| Some(Duration::from_millis(ms));
+        assert_eq!(asleep_between(at(100), at(1_100)), at(1_000));
+        assert_eq!(asleep_between(at(100), at(100)), at(0));
+        assert_eq!(asleep_between(None, at(5)), None);
+        assert_eq!(asleep_between(at(5), None), None);
+    }
 
     #[cfg_attr(miri, ignore = "reads kernel clocks and /sys, outside Miri")]
     #[test]

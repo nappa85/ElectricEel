@@ -15,6 +15,7 @@ TestCase {
         property var requests: []
         property int seen: 0
         signal changelogReceived(string requestId, var releases)
+        signal changelogFailed(string requestId)
         function newRequestId(prefix) { return prefix + ":" + requests.length }
         function requestChangelog(requestId, unseen) { requests = requests.concat([requestId]) }
         function markChangelogSeen() { seen++ }
@@ -75,6 +76,19 @@ TestCase {
         fakeClient.changelogPending = true
         createTemporaryObject(launcherComponent, test, { active: true })
         compare(fakeClient.requests.length, 1)
+    }
+
+    // A request that could not be sent marks nothing seen, and is made
+    // again the next time the app is in front.
+    function test_a_request_not_sent_is_made_again() {
+        fakeClient.changelogPending = true
+        var launcher = createTemporaryObject(launcherComponent, test, { active: true })
+        fakeClient.changelogFailed(fakeClient.requests[0])
+        compare(fakeClient.seen, 0)
+        compare(fakeStack.pushed.length, 0)
+        launcher.active = false
+        launcher.active = true
+        compare(fakeClient.requests.length, 2)
     }
 
     function test_nothing_is_due_nothing_opens() {

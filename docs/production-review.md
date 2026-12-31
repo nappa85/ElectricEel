@@ -40,7 +40,7 @@ and pending status state when the VIN changes. Every status request has a unique
 page/sequence/VIN identifier. Late or duplicate replies cannot update telemetry,
 restore an old optimistic snapshot, or advance a newer refresh chain.
 
-**Coverage:** `production_vehicle_switch_test.cjs` and `firstpage_status_test.cjs`
+**Coverage:** `dashboard_test.cjs` and `firstpage_status_test.cjs`
 exercise VIN switching, stale success/failure replies, duplicate replies and
 the complete serial refresh chain.
 
@@ -80,7 +80,7 @@ disables Save, ends the loading indicator and provides a retry action. The
 dashboard reports the failure without replacing its known configuration.
 
 **Coverage:** `configload_test.cpp` uses the actual Qt adapter with a rejecting
-runtime; `configload_review_test.cjs` exercises the Settings error handler.
+runtime; `config_load_test.cjs` exercises the Settings error handler.
 The Qt regression is included in the existing CI QML job.
 
 ## Additional improvements
@@ -88,7 +88,7 @@ The Qt regression is included in the existing CI QML job.
 - **Bounded frames (obsolete):** the 1 MiB frame limit applied to the
   newline-delimited socket transport, which has been removed together with the
   session child; the C ABI passes typed, copied buffers instead.
-- **Behavioral tests:** Source-token assertions in `production_review_test.cjs`
+- **Behavioral tests:** Source-token assertions in the page tests (`dashboard_test.cjs`, `navigation_test.cjs`, `argumentdialog_test.cjs`, `request_ids_test.cjs`)
   were replaced with executions of the actual handlers. Tests verify unique
   IDs, display/send precision, replacement shares, double-send prevention and
   both vehicle/transport toggle failures without requiring specific source

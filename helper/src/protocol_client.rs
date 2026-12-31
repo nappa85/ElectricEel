@@ -53,6 +53,63 @@ pub(crate) struct RunOutcome {
     pub stdout: String,
     pub stderr: String,
     pub exit_code: i32,
+    /// Which way it went: `home_assistant`, `fleet_api`, or "" (Bluetooth).
+    pub via: &'static str,
+    /// Failed before the command was sent: the car not reached over
+    /// Bluetooth (no link came up, or its handshake failed). It did not
+    /// run, so another way may try it (`Core::run_command_for`).
+    pub not_sent: bool,
+}
+
+impl RunOutcome {
+    /// Done, answering `stdout`.
+    pub(crate) fn ok(stdout: String) -> Self {
+        Self {
+            ok: true,
+            stdout,
+            stderr: String::new(),
+            exit_code: 0,
+            via: "",
+            not_sent: false,
+        }
+    }
+
+    /// Not done, for the reason `stderr`.
+    pub(crate) fn failed(stderr: String) -> Self {
+        Self {
+            ok: false,
+            stdout: String::new(),
+            stderr,
+            exit_code: 1,
+            via: "",
+            not_sent: false,
+        }
+    }
+}
+
+/// An internet link while a command runs on it: dropped, the link is down
+/// and the task carrying it to Tesla stopped.
+#[cfg(feature = "runtime")]
+struct InternetLink {
+    protocol: Arc<tesla_ble::Session>,
+    link: u64,
+    server: Option<tokio::task::JoinHandle<()>>,
+    /// Where its stopped server is left for `close_internet` to wait for:
+    /// it holds the session too, until it has ended.
+    stopped: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+}
+
+#[cfg(feature = "runtime")]
+impl Drop for InternetLink {
+    fn drop(&mut self) {
+        self.protocol.link_down(self.link);
+        if let Some(server) = self.server.take() {
+            server.abort();
+            let mut stopped = lock(&self.stopped);
+            stopped.retain(|server| !server.is_finished());
+            stopped.push(server);
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -116,6 +173,8 @@ fn outcome(result: tesla_ble::Outcome) -> RunOutcome {
         stdout: String::from_utf8_lossy(&result.payload).into_owned(),
         stderr: result.error,
         exit_code: i32::from(result.status != Status::Ok),
+        via: "",
+        not_sent: false,
     }
 }
 async fn execute(
@@ -195,6 +254,20 @@ struct Inner {
     /// The last internet link's number (`tesla_ble::INTERNET_LINK` apart).
     #[cfg(feature = "runtime")]
     internet_links: AtomicU64,
+    /// The Go session commands through Tesla run on (`run_over_internet`),
+    /// apart from the phone key's (`session`): stopping or remaking that
+    /// one (a resume, a phone-key restart, saving Settings) never cuts a
+    /// command through Tesla, and one through Tesla needs neither the radio
+    /// nor the phone key's link. For its VIN and key, made again when they
+    /// change; held through each command, one at a time. It keeps the
+    /// car's sessions between internet links (Go's cache): each message
+    /// through Tesla is billed.
+    #[cfg(feature = "runtime")]
+    internet: tokio::sync::Mutex<Option<(Vin, PrivateKey, Arc<tesla_ble::Session>)>>,
+    /// The internet links' servers stopped, maybe not ended yet
+    /// (`InternetLink`).
+    #[cfg(feature = "runtime")]
+    internet_servers: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
     generation: AtomicU64,
     mode: AtomicBool,
     /// Permanent: set by `cancel`, never cleared.
@@ -266,6 +339,10 @@ impl ProtocolClient {
                 operation: tokio::sync::Mutex::new(()),
                 #[cfg(feature = "runtime")]
                 internet_links: AtomicU64::new(0),
+                #[cfg(feature = "runtime")]
+                internet: tokio::sync::Mutex::new(None),
+                #[cfg(feature = "runtime")]
+                internet_servers: Arc::default(),
                 generation: AtomicU64::new(1),
                 mode: AtomicBool::new(false),
                 cancelled: CancellationToken::new(),
@@ -325,6 +402,10 @@ impl ProtocolClient {
         if self.inner.cancelled.is_cancelled() {
             return Err(SessionError::Cancelled);
         }
+        // Held before the slot is read: a caller that found it empty while
+        // another was making the session would otherwise make a second one,
+        // and wait forever on the first one's maintenance task.
+        let mut worker = self.maintenance.lock().await;
         // Decide under the slot lock, but stop/join/drop the old session only
         // after releasing it: destroy blocks until Go's teardown completes.
         let old = {
@@ -337,7 +418,6 @@ impl ProtocolClient {
             }
             slot.take()
         };
-        let mut worker = self.maintenance.lock().await;
         join(worker.take()).await;
         if let Some((_, _, session)) = old {
             // A controller still running holds the old session too: the stop
@@ -346,17 +426,7 @@ impl ProtocolClient {
             self.join_controller().await;
             close(session).await;
         }
-        let library = self
-            .inner
-            .library
-            .get_or_try_init(|| async {
-                // dlopen starts the Go runtime: blocking.
-                // SAFETY: app-owned fixed library path, never supplied through UI.
-                rt::blocking(|| unsafe { tesla_ble::Library::load(&self.inner.path) })
-                    .map_err(failure)
-            })
-            .await
-            .map(Arc::clone)?;
+        let library = self.library().await?;
         let scalar = key.scalar();
         let address = match *lock(&self.inner.vehicle_address) {
             (Some(saved), Some(address)) if saved == vin => Some(address),
@@ -391,6 +461,65 @@ impl ProtocolClient {
         }));
         Ok(session)
     }
+    /// The Go library, loaded the first time.
+    async fn library(&self) -> Result<Arc<tesla_ble::Library>, SessionError> {
+        self.inner
+            .library
+            .get_or_try_init(|| async {
+                // dlopen starts the Go runtime: blocking.
+                // SAFETY: app-owned fixed library path, never supplied through UI.
+                rt::blocking(|| unsafe { tesla_ble::Library::load(&self.inner.path) })
+                    .map_err(failure)
+            })
+            .await
+            .map(Arc::clone)
+    }
+
+    /// The session for commands through Tesla (`Inner::internet`), in
+    /// `held`: the one there for `vin` and `key`, else a new one (the old
+    /// stopped and dropped off a runtime worker: destroy waits for Go).
+    #[cfg(feature = "runtime")]
+    async fn internet_session(
+        &self,
+        held: &mut Option<(Vin, PrivateKey, Arc<tesla_ble::Session>)>,
+        vin: Vin,
+        key: &PrivateKey,
+    ) -> Result<Arc<tesla_ble::Session>, SessionError> {
+        if let Some((held_vin, held_key, session)) = held.as_ref() {
+            if *held_vin == vin && held_key == key && !session.stopped() && !session.faulted() {
+                return Ok(Arc::clone(session));
+            }
+        }
+        if let Some((_, _, old)) = held.take() {
+            old.stop();
+            rt::blocking(move || drop(old));
+        }
+        if self.inner.cancelled.is_cancelled() {
+            return Err(SessionError::Cancelled);
+        }
+        let library = self.library().await?;
+        let scalar = key.scalar();
+        let session =
+            Arc::new(tesla_ble::Session::new(library, vin.as_str(), &scalar).map_err(failure)?);
+        *held = Some((vin, key.clone(), Arc::clone(&session)));
+        Ok(session)
+    }
+
+    /// Ends the session for commands through Tesla (quitting): after the
+    /// command under way, if any.
+    #[cfg(feature = "runtime")]
+    pub async fn close_internet(&self) {
+        if let Some((_, _, session)) = self.inner.internet.lock().await.take() {
+            session.stop();
+            // A link's server, stopped, holds the session until it ended:
+            // the session is destroyed here, not after the runtime.
+            let stopped = std::mem::take(&mut *lock(&self.inner.internet_servers));
+            for server in stopped {
+                let _ = server.await;
+            }
+            rt::blocking(move || drop(session));
+        }
+    }
     pub fn generation(&self) -> u64 {
         self.inner.generation.load(Ordering::SeqCst)
     }
@@ -414,6 +543,14 @@ impl ProtocolClient {
         if let Some((_, _, session)) = &*lock(&self.inner.session) {
             // Stop is non-blocking; the slot lock is never held across teardown.
             session.stop();
+        }
+        // A command through Tesla under way holds it: quitting drops that
+        // command (`run_remote`), and `close_internet` ends it after.
+        #[cfg(feature = "runtime")]
+        if let Ok(internet) = self.inner.internet.try_lock() {
+            if let Some((_, _, session)) = internet.as_ref() {
+                session.stop();
+            }
         }
         self.inner.ready.notify_one();
         self.inner.wake_maintenance();
@@ -502,6 +639,8 @@ impl ProtocolClient {
         Ok(())
     }
     pub async fn stop_presence(&self) -> Result<(), SessionError> {
+        // It cancels every operation pending: on the phone key's session
+        // only (a command through Tesla has its own, `Inner::internet`).
         self.inner.mode.store(false, Ordering::SeqCst);
         self.inner.wake_maintenance();
         self.inner.wake_controller();
@@ -542,13 +681,25 @@ impl ProtocolClient {
         *lock(&self.inner.proximity) = Proximity::default();
         Ok(())
     }
-    /// Executes one parsed command. `cmd` selects the link's domain; an
-    /// `add-key-request` additionally waits for NFC approval of that key.
-    /// Whether a link to the car is up now.
+    /// Whether a link to the car is up now: on a session that still runs
+    /// (one that failed carries none, whatever its last link said).
     pub(crate) fn is_connected(&self) -> bool {
         self.inner.connected.load(Ordering::SeqCst)
+            && lock(&self.inner.session)
+                .as_ref()
+                .is_some_and(|(_, _, session)| !session.faulted() && !session.stopped())
     }
 
+    /// Whether the phone key hears the car now, its link not up yet: it
+    /// heard it within seconds, and may connect (what a command over
+    /// Bluetooth then does itself, `execute_in`).
+    pub(crate) fn hears_car(&self) -> bool {
+        self.inner.mode.load(Ordering::SeqCst)
+            && lock(&self.inner.proximity).can_connect(self.inner.clock.now())
+    }
+
+    /// Executes one parsed command. `cmd` selects the link's domain; an
+    /// `add-key-request` additionally waits for NFC approval of that key.
     pub async fn run(
         &self,
         cmd: Command,
@@ -598,53 +749,74 @@ impl ProtocolClient {
         .await
     }
     /// Executes `cmd` on a new internet link, which `serve` carries through
-    /// Tesla's servers (`fleet::serve_link`) until the library closes it.
-    /// Leaves the Bluetooth link's state alone: the phone key is not
-    /// connected, else the command would go over Bluetooth.
+    /// Tesla's servers (`fleet::serve_link`) until the library closes it,
+    /// on the session for commands through Tesla (`Inner::internet`): the
+    /// phone key's, and its link, are left alone. When the phone key
+    /// connected meanwhile (the caller's checks and requests take a while),
+    /// the operation is handed back, for Bluetooth, with `hand_back`; not
+    /// without it (Bluetooth failed already, its link up or not).
     #[cfg(feature = "runtime")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one command's parts, passed through"
+    )]
     pub(crate) async fn run_over_internet<Serve, Served>(
         &self,
-        cmd: Command,
+        domain: Domain,
         operation: Operation,
         vin: Vin,
         key: &PrivateKey,
         timeouts: Timeouts,
+        hand_back: bool,
         serve: Serve,
-    ) -> Result<RunOutcome, SessionError>
+    ) -> Result<Result<RunOutcome, Operation>, SessionError>
     where
         Serve: FnOnce(Arc<tesla_ble::Session>, u64) -> Served,
         Served: std::future::Future<Output = ()> + Send + 'static,
     {
-        let _operation = self.inner.operation.lock().await;
-        let session = self.ensure(vin, key).await?;
-        // A vehicle session left on a Bluetooth link would take the command:
-        // end it, so the next connect uses the internet link.
-        execute(&session, Operation::Disconnect, Duration::from_secs(5)).await?;
+        // Asked once its turn came: one waiting behind another may find the
+        // phone key connected by then.
+        let mut held = self.inner.internet.lock().await;
+        if hand_back && self.is_connected() {
+            return Ok(Err(operation));
+        }
+        let protocol = self.internet_session(&mut held, vin, key).await?;
         let link = tesla_ble::INTERNET_LINK
             | (self.inner.internet_links.fetch_add(1, Ordering::SeqCst) + 1);
-        let protocol = session.protocol();
         protocol.link_open(link);
-        let server = rt::spawn(serve(Arc::clone(&protocol), link));
+        // Ended however this ends, dropped (a quit) included: the link
+        // closed, its server stopped.
+        let _link = InternetLink {
+            protocol: Arc::clone(&protocol),
+            link,
+            server: Some(rt::spawn(serve(Arc::clone(&protocol), link))),
+            stopped: Arc::clone(&self.inner.internet_servers),
+        };
         let result = async {
-            let connected = execute(
-                &session,
-                Operation::Connect(crate::protocol_commands::domain(cmd)),
-                seconds(timeouts.connect),
-            )
-            .await?;
+            let connected = protocol
+                .execute(Operation::Connect(domain), seconds(timeouts.connect))
+                .await
+                .map_err(failure)?;
             if connected.status != Status::Ok {
                 return Ok(outcome(connected));
             }
             Ok(outcome(
-                execute(&session, operation, seconds(timeouts.command)).await?,
+                protocol
+                    .execute(operation, seconds(timeouts.command))
+                    .await
+                    .map_err(failure)?,
             ))
         }
         .await;
-        // Never left for a Bluetooth command to reuse.
-        let _ = execute(&session, Operation::Disconnect, Duration::from_secs(5)).await;
-        protocol.link_down(link);
-        server.abort();
-        result
+        // The car's session kept for the next link (Go's cache), this one
+        // ended.
+        let _ = protocol
+            .execute(Operation::Disconnect, Duration::from_secs(5))
+            .await;
+        while let Some(message) = protocol.poll_diagnostic() {
+            crate::keylog::log("go", &message);
+        }
+        result.map(Ok)
     }
 
     /// Executes one operation on a link authenticated for `domain`.
@@ -662,9 +834,12 @@ impl ProtocolClient {
             && !self.inner.connected.load(Ordering::SeqCst)
             && !lock(&self.inner.proximity).can_connect(self.inner.clock.now())
         {
-            return Err(failure(
-                "vehicle not nearby; wait for phone key to connect and retry",
-            ));
+            return Ok(RunOutcome {
+                not_sent: true,
+                ..RunOutcome::failed(
+                    "vehicle not nearby; wait for phone key to connect and retry".into(),
+                )
+            });
         }
         let result = execute(
             &session,
@@ -673,8 +848,21 @@ impl ProtocolClient {
         )
         .await?;
         if result.status != Status::Ok {
-            self.inner.connected.store(false, Ordering::SeqCst);
-            return Ok(outcome(result));
+            // A reused link outlives a handshake the car refused or left
+            // unanswered (infotainment asleep): Go keeps it, and the phone
+            // key's link stays. Only a link found gone is lost.
+            if matches!(
+                result.status,
+                Status::NotConnected | Status::Uncertain | Status::BluetoothOff
+            ) {
+                self.inner.connected.store(false, Ordering::SeqCst);
+            }
+            // The command itself was never sent; cancelled (the app
+            // quitting, a stop) it is not to be tried another way.
+            return Ok(RunOutcome {
+                not_sent: result.status != Status::Cancelled,
+                ..outcome(result)
+            });
         }
         self.inner.connected.store(true, Ordering::SeqCst);
         let result = execute(&session, operation, seconds(timeouts.command)).await?;
@@ -964,6 +1152,32 @@ async fn controller(
             }
         }
         let connected = inner.connected.load(Ordering::SeqCst);
+        // A link a command found gone (`execute_in`): announced as one
+        // presence finds gone, or the UI keeps saying connected. Its
+        // target is left: an advertisement heard just now (taken above)
+        // is the next link's.
+        if !connected && connected_at.is_some() {
+            connected_at = None;
+            *lock(&inner.status_at) = None;
+            inside = false;
+            emit(
+                inner,
+                vin,
+                generation,
+                PresenceEvent::Disconnected,
+                "the link was lost during a command",
+                Status::NotConnected,
+            );
+        }
+        // A link a command brought up (`execute_in`'s connect): announced
+        // as one of presence's own, its status read at once.
+        if connected && connected_at.is_none() {
+            lock(&inner.proximity).connected();
+            connected_at = Some(clock.now());
+            *lock(&inner.status_at) = None;
+            inside = false;
+            emit(inner, vin, generation, PresenceEvent::Near, "", Status::Ok);
+        }
         let now = clock.now();
         let (depart, can_connect, target) = {
             let mut proximity = lock(&inner.proximity);
@@ -983,6 +1197,8 @@ async fn controller(
             {
                 let _ = execute(session, Operation::Disconnect, command).await;
                 inner.connected.store(false, Ordering::SeqCst);
+                // Said Far, not also Disconnected (a link a command lost).
+                connected_at = None;
                 emit(inner, vin, generation, PresenceEvent::Far, "", Status::Ok);
             }
             // Not once presence is stopping: its stop would wait for it.
@@ -1034,9 +1250,6 @@ async fn controller(
                             json: String::from_utf8_lossy(&result.payload).into_owned(),
                         });
                         inner.ready.notify_one();
-                        if connected_at.is_none() {
-                            connected_at = Some(clock.now());
-                        }
                     }
                     result => {
                         present = false;
@@ -1220,6 +1433,12 @@ async fn maintenance(inner: &Inner, session: &Session) {
                     ObservationKind::WatchFailed => {
                         *lock(&inner.watch_failed) = Some(WatchFailure::from(event));
                         inner.wake_controller();
+                    }
+                    // A command's link, lost (the car drove off): said at
+                    // once, so the next command goes the other way, not
+                    // after the idle disconnect.
+                    ObservationKind::Disconnected => {
+                        inner.connected.store(false, Ordering::SeqCst);
                     }
                     _ => (),
                 }
@@ -1447,6 +1666,106 @@ pub(crate) enum Deadline {
 
 #[cfg(test)]
 mod tests {
+    /// The session's observations are drained while presence is off too:
+    /// an idle session stays healthy however many link drops it saw.
+    /// (Only presence drained them: without a phone key, each command
+    /// link lost queued one, the 65th faulted the session, and the stale
+    /// ones reached presence when it started.)
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn idle_session_survives_link_drops_while_phone_key_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF300002";
+        let private = dir.path().join("private_key.pem");
+        let key = crate::keys::write_legacy_files(&private, &dir.path().join("public_key.pem"));
+        let client =
+            crate::protocol_client::ProtocolClient::with_library(crate::tesla_ble::fake::library());
+        let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
+        let outcome = crate::rt::test_block_on(client.run(
+            crate::commands::Command::Honk,
+            honk,
+            crate::ids::vin(vin),
+            &key,
+            crate::protocol_client::Timeouts {
+                connect: 20,
+                command: 5,
+            },
+        ))
+        .unwrap();
+        assert!(outcome.ok, "fake library command must succeed");
+        assert!(client.is_alive());
+
+        // Two bursts below the queue bound, separated by ample time for any
+        // background drain, model link drops spread over days of normal use.
+        for _ in 0..2 {
+            for _ in 0..63 {
+                crate::tesla_ble::fake::observe(
+                    vin,
+                    crate::tesla_ble::fake::ObservationKind::Disconnected,
+                    crate::tesla_ble::fake::NOT_CONNECTED,
+                );
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+
+        assert!(
+            client.is_alive(),
+            "unconsumed link-drop observations faulted an idle protocol session"
+        );
+    }
+
+    /// An old session is torn down after it leaves its slot: `cancel()`
+    /// (the UI's shutdown) returns promptly. (It was dropped under the
+    /// slot's mutex, `Session::drop` waiting on Go's teardown, and the UI
+    /// froze meanwhile.)
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn cancel_does_not_wait_for_a_session_teardown() {
+        use std::time::Instant;
+        let dir = tempfile::tempdir().unwrap();
+        let vin = "5YJ3E1EA0PF300006";
+        crate::tesla_ble::fake::script(
+            vin,
+            crate::tesla_ble::fake::Script {
+                destroy_delay: std::time::Duration::from_secs(2),
+                ..crate::tesla_ble::fake::Script::default()
+            },
+        );
+        let private = dir.path().join("private_key.pem");
+        let key = crate::keys::write_legacy_files(&private, &dir.path().join("public_key.pem"));
+        let client = std::sync::Arc::new(crate::protocol_client::ProtocolClient::with_library(
+            crate::tesla_ble::fake::library(),
+        ));
+        let honk = crate::protocol_commands::parse(crate::commands::Command::Honk, &[]).unwrap();
+        assert!(
+            crate::rt::test_block_on(client.run(
+                crate::commands::Command::Honk,
+                honk,
+                crate::ids::vin(vin),
+                &key,
+                crate::protocol_client::Timeouts {
+                    connect: 20,
+                    command: 5
+                }
+            ))
+            .unwrap()
+            .ok
+        );
+        let teardown = std::thread::spawn({
+            let client = std::sync::Arc::clone(&client);
+            move || crate::rt::test_block_on(client.invalidate())
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let start = Instant::now();
+        client.cancel();
+        let blocked = start.elapsed();
+        teardown.join().unwrap();
+        assert!(
+            blocked < std::time::Duration::from_millis(500),
+            "cancel blocked {blocked:?} behind a session teardown"
+        );
+    }
+
     use super::*;
     use crate::tesla_ble::fake;
     use std::thread;
@@ -1888,6 +2207,292 @@ mod tests {
         rt::block_on(client.stop_presence()).unwrap();
     }
 
+    /// A recycle of the phone key's session (a resume) during a command
+    /// through Tesla neither waits for it nor cuts it: the command runs on
+    /// its own session (`Inner::internet`).
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_recycle_leaves_a_command_through_tesla_alone() {
+        let text = "5YJ3E1EA0PF499954";
+        fake::script(
+            text,
+            fake::Script {
+                hold: vec![fake::CONNECT],
+                ..fake::Script::default()
+            },
+        );
+        let client = ProtocolClient::with_library(fake::library());
+        let key = PrivateKey::generate();
+        let (command, recycled, released) = rt::block_on(async {
+            let command = client.run_over_internet(
+                Domain::Vcsec,
+                Operation::BodyControllerState,
+                crate::ids::vin(text),
+                &key,
+                TIMEOUTS,
+                true,
+                |_, _| async {},
+            );
+            let recycle = async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                client.invalidate().await;
+                Instant::now()
+            };
+            let release = async {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                fake::release(text);
+                Instant::now()
+            };
+            tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(command, recycle, release)
+            })
+            .await
+            .expect("stuck")
+        });
+        let outcome = command.unwrap().unwrap_or_else(|_| panic!("handed back"));
+        assert!(outcome.ok, "{}", outcome.stderr);
+        assert!(recycled < released, "the recycle waited for the command");
+    }
+
+    /// Stopping the phone key (saving Settings does, then recycles the
+    /// session) during a command through Tesla neither waits for it nor
+    /// cancels it: it runs on its own session.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn stopping_the_phone_key_leaves_a_command_through_tesla_alone() {
+        let text = "5YJ3E1EA0PF499955";
+        fake::script(
+            text,
+            fake::Script {
+                hold: vec![fake::CONNECT],
+                ..fake::Script::default()
+            },
+        );
+        let client = ProtocolClient::with_library(fake::library()).on_clock(Clock::frozen());
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        // The phone key active, not connected: the command goes through
+        // Tesla.
+        rt::block_on(client.start_presence(vin, &key, TIMEOUTS)).unwrap();
+        let (command, stopped, released) = rt::block_on(async {
+            let command = client.run_over_internet(
+                Domain::Vcsec,
+                Operation::BodyControllerState,
+                vin,
+                &key,
+                TIMEOUTS,
+                true,
+                |_, _| async {},
+            );
+            let stop = async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                client.stop_presence().await.unwrap();
+                client.invalidate().await;
+                Instant::now()
+            };
+            let release = async {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                fake::release(text);
+                Instant::now()
+            };
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                Box::pin(async { tokio::join!(command, stop, release) }),
+            )
+            .await
+            .expect("stuck")
+        });
+        let outcome = command.unwrap().unwrap_or_else(|_| panic!("handed back"));
+        assert!(outcome.ok, "{}", outcome.stderr);
+        assert!(stopped < released, "the stop waited for the command");
+    }
+
+    /// Commands through Tesla share one session, kept between them (Go's
+    /// cache of the car's sessions spares a billed handshake each time),
+    /// apart from the phone key's; quitting ends it.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn commands_through_tesla_keep_their_own_session() {
+        let text = "5YJ3E1EA0PF499949";
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library());
+        rt::block_on(client.start_presence(vin, &key, TIMEOUTS)).unwrap();
+        assert_eq!(fake::live(text), 1);
+        for _ in 0..3 {
+            let outcome = rt::block_on(client.run_over_internet(
+                Domain::Vcsec,
+                Operation::BodyControllerState,
+                vin,
+                &key,
+                TIMEOUTS,
+                true,
+                |_, _| async {},
+            ))
+            .unwrap()
+            .unwrap_or_else(|_| panic!("handed back"));
+            assert!(outcome.ok, "{}", outcome.stderr);
+        }
+        // The phone key's, and one for Tesla.
+        assert_eq!(fake::live(text), 2);
+        assert!(client.is_presence_active(), "the phone key was stopped");
+        rt::block_on(client.stop_presence()).unwrap();
+        rt::block_on(client.invalidate());
+        eventually("the phone key's ended", || fake::live(text) == 1);
+        // Ended when quitting's wait for it returns: its links' servers,
+        // which hold it too, waited for.
+        rt::block_on(client.close_internet());
+        assert_eq!(fake::live(text), 0);
+        assert!(lock(&client.inner.internet_servers).is_empty());
+    }
+
+    /// The phone key's session made again while a command through Tesla
+    /// runs (on its own session): neither waits forever on the other.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn remaking_the_phone_keys_session_beside_a_command_through_tesla_waits_for_neither() {
+        let text = "5YJ3E1EA0PF499953";
+        let vin = crate::ids::vin(text);
+        let key = PrivateKey::generate();
+        for _ in 0..30 {
+            let client = ProtocolClient::with_library(fake::library());
+            // A session to recycle: stopped by the library, as at a resume.
+            rt::block_on(client.start_presence(vin, &key, TIMEOUTS)).unwrap();
+            fake::stop_sessions(text);
+            let both = rt::block_on(async {
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    tokio::join!(
+                        client.start_presence(vin, &key, TIMEOUTS),
+                        client.run_over_internet(
+                            Domain::Vcsec,
+                            Operation::BodyControllerState,
+                            vin,
+                            &key,
+                            TIMEOUTS,
+                            true,
+                            |_, _| async {},
+                        ),
+                    )
+                })
+                .await
+            });
+            let (presence, command) = both.expect("the two waited on each other");
+            presence.unwrap();
+            command.unwrap().unwrap_or_else(|_| panic!("handed back"));
+            rt::block_on(client.invalidate());
+        }
+    }
+
+    /// A command through Tesla dropped midway (the app quitting) leaves no
+    /// task carrying its link behind.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_dropped_internet_command_stops_its_link() {
+        struct Flag(Arc<AtomicBool>);
+        impl Drop for Flag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let text = "5YJ3E1EA0PF499950";
+        fake::script(
+            text,
+            fake::Script {
+                hold: vec![fake::CONNECT],
+                ..fake::Script::default()
+            },
+        );
+        let client = ProtocolClient::with_library(fake::library());
+        let stopped = Arc::new(AtomicBool::new(false));
+        let flag = Flag(Arc::clone(&stopped));
+        let ran = rt::block_on(async {
+            tokio::time::timeout(
+                Duration::from_millis(200),
+                client.run_over_internet(
+                    Domain::Vcsec,
+                    Operation::BodyControllerState,
+                    crate::ids::vin(text),
+                    &PrivateKey::generate(),
+                    TIMEOUTS,
+                    true,
+                    move |_, _| async move {
+                        let _flag = flag;
+                        std::future::pending::<()>().await;
+                    },
+                ),
+            )
+            .await
+        });
+        assert!(ran.is_err(), "the held connect finished");
+        eventually("the link's task stopped", || stopped.load(Ordering::SeqCst));
+        rt::block_on(client.invalidate());
+    }
+
+    /// A command meant for Tesla's servers whose phone key connected while
+    /// it got ready (its checks are network requests) is handed back for
+    /// Bluetooth: the new link is not disconnected for it.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_link_that_came_up_takes_the_command_back() {
+        let text = "5YJ3E1EA0PF499951";
+        let client = near_client(text);
+        let handed = rt::block_on(client.run_over_internet(
+            Domain::Vcsec,
+            Operation::BodyControllerState,
+            crate::ids::vin(text),
+            &PrivateKey::generate(),
+            TIMEOUTS,
+            true,
+            |_, _| async {},
+        ))
+        .unwrap();
+        assert!(handed.is_err(), "ran over the internet");
+        assert!(client.is_connected());
+        assert!(!fake::submitted(text).contains(&fake::DISCONNECT));
+        rt::block_on(client.stop_presence()).unwrap();
+    }
+
+    /// A command through Tesla waiting behind another (the internet
+    /// session's lock) whose phone key connected meanwhile is handed back
+    /// once its turn comes, not sent through Tesla.
+    #[cfg(feature = "runtime")]
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_command_waiting_its_turn_through_tesla_is_handed_to_a_new_link() {
+        let text = "5YJ3E1EA0PF499978";
+        // A session whose link is down when the command is asked for.
+        let client = near_client(text);
+        client.inner.connected.store(false, Ordering::SeqCst);
+        let key = PrivateKey::generate();
+        let held = client.inner.internet.blocking_lock();
+        let handed = rt::block_on(async {
+            let command = client.run_over_internet(
+                Domain::Vcsec,
+                Operation::BodyControllerState,
+                crate::ids::vin(text),
+                &key,
+                TIMEOUTS,
+                true,
+                |_, _| async {},
+            );
+            let link_up = async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                client.inner.connected.store(true, Ordering::SeqCst);
+                drop(held);
+            };
+            tokio::join!(command, link_up).0
+        })
+        .unwrap();
+        assert!(handed.is_err(), "sent through Tesla with the link up");
+        rt::block_on(client.stop_presence()).unwrap();
+    }
+
     /// A departure seen during a command whose connect then failed is no
     /// departure if the car was heard again meanwhile: the watcher, paused
     /// for the connect, hears it as soon as it resumes.
@@ -1909,6 +2514,104 @@ mod tests {
         thread::sleep(Duration::from_millis(200));
         assert!(!saw(&client, PresenceEvent::Far));
         rt::block_on(client.stop_presence()).unwrap();
+    }
+
+    /// A link a command brought up (its connect, under the operation lock
+    /// presence waits for) is announced as presence's own: Near, which the
+    /// dashboard and the user's automations wait for.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_link_a_command_brought_up_is_near() {
+        let text = "5YJ3E1EA0PF499974";
+        let client = near_client(text);
+        // The link lost, and the command's connect under way.
+        let command = client.inner.operation.blocking_lock();
+        fake::observe_target(text, fake::ObservationKind::Disconnected, 0, 7, 0);
+        eventually("the link taken for lost", || !client.is_connected());
+        assert!(saw(&client, PresenceEvent::Disconnected));
+        // Its connect done (`execute_in`), the command ends.
+        client.inner.connected.store(true, Ordering::SeqCst);
+        drop(command);
+        client.inner.wake_controller();
+        eventually("near", || saw(&client, PresenceEvent::Near));
+        rt::block_on(client.stop_presence()).unwrap();
+    }
+
+    /// A link a command found gone (its connect or its answer lost) is
+    /// announced as one presence finds gone: Disconnected, or the UI keeps
+    /// saying connected.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_link_a_command_lost_is_disconnected() {
+        let text = "5YJ3E1EA0PF499977";
+        let client = near_client(text);
+        // The command finds the link gone (`execute_in`).
+        let command = client.inner.operation.blocking_lock();
+        client.inner.connected.store(false, Ordering::SeqCst);
+        drop(command);
+        client.inner.wake_controller();
+        eventually("disconnected", || saw(&client, PresenceEvent::Disconnected));
+        rt::block_on(client.stop_presence()).unwrap();
+    }
+
+    /// A command whose handshake times out (infotainment asleep) on the
+    /// phone key's live link: Go keeps that link, and so does the client.
+    /// It used to drop it: the next lock said "vehicle not nearby", and
+    /// commands took the internet.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_failed_handshake_on_a_live_link_keeps_it() {
+        let text = "5YJ3E1EA0PF499958";
+        let ok = fake::Planned {
+            status: 0,
+            error: String::new(),
+            close: None,
+        };
+        let timed_out = fake::Planned {
+            status: fake::TIMED_OUT,
+            error: "no answer".into(),
+            close: None,
+        };
+        fake::script(
+            text,
+            fake::Script {
+                planned: [(fake::CONNECT, [ok, timed_out].into())].into(),
+                ..fake::Script::default()
+            },
+        );
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library()).on_clock(Clock::frozen());
+        rt::block_on(client.start_presence(crate::ids::vin(text), &key, TIMEOUTS)).unwrap();
+        fake::observe_target(text, fake::ObservationKind::Advertisement, 0, 7, 0);
+        eventually("near", || client.presence_probe().connected);
+        let cmd = crate::commands::Command::ClimateOn;
+        let operation = crate::protocol_commands::parse(cmd, &[]).unwrap();
+        let outcome =
+            rt::block_on(client.run(cmd, operation, crate::ids::vin(text), &key, TIMEOUTS))
+                .unwrap();
+        assert!(!outcome.ok);
+        assert!(client.is_connected(), "the live link was taken for lost");
+        rt::block_on(client.stop_presence()).unwrap();
+    }
+
+    /// Without the phone key, a command's link lost (the car drove off)
+    /// is taken for lost at once, not after the idle disconnect: the next
+    /// command then goes through the internet.
+    #[cfg_attr(miri, ignore = "needs the async runtime, see docs/verification.md")]
+    #[test]
+    fn a_lost_link_without_the_phone_key_is_noticed() {
+        let text = "5YJ3E1EA0PF499957";
+        let key = PrivateKey::generate();
+        let client = ProtocolClient::with_library(fake::library());
+        let cmd = crate::commands::Command::Honk;
+        let operation = crate::protocol_commands::parse(cmd, &[]).unwrap();
+        let outcome =
+            rt::block_on(client.run(cmd, operation, crate::ids::vin(text), &key, TIMEOUTS))
+                .unwrap();
+        assert!(outcome.ok);
+        assert!(client.is_connected());
+        fake::observe_target(text, ObservationKind::Disconnected, 0, 7, 0);
+        eventually("the link taken for lost", || !client.is_connected());
     }
 
     /// A client running presence, connected to the car, its events drained.

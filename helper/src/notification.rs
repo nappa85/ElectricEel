@@ -19,6 +19,12 @@ pub(crate) enum Notification {
     Initialized {
         ok: bool,
     },
+    /// The app must end (`runtime.rs` `Stop`): a panic, or a long-lived
+    /// task that ended before its time. The UI quits, and the runtime shuts
+    /// down as at any quit.
+    CoreStopped {
+        reason: String,
+    },
     PhoneKeyState {
         active: bool,
         link: PhoneKeyLink,
@@ -45,6 +51,8 @@ pub(crate) enum Notification {
         controls: usize,
         readings: usize,
         error: String,
+        /// Connected, but the token not stored yet: said, not hidden.
+        warning: String,
     },
     /// The answer to `StartFleetLogin`: Tesla's login page for the web view.
     FleetLoginStarted {
@@ -53,12 +61,33 @@ pub(crate) enum Notification {
         url: String,
         error: String,
     },
+    /// The answer to `ForgetHomeAssistant` and `ForgetFleet`: whether the
+    /// token is gone from the phone's secure storage. `service` is
+    /// `home_assistant` or `fleet_api`, as `remote_mode` names them.
+    Forgotten {
+        service: String,
+        ok: bool,
+        error: String,
+    },
+    /// A setting applied at once (a Settings switch, the way out of
+    /// Bluetooth range, a key's name) that was not saved: `setting` is its
+    /// request's `op`. The configuration that follows shows what is saved.
+    SettingNotSaved {
+        setting: String,
+        error: String,
+    },
+    /// The same setting saved: a failure said before is over.
+    SettingSaved {
+        setting: String,
+    },
     /// The answer to `FinishFleetLogin` and `CheckFleet`: whether the login
     /// works and the car is on its account.
     FleetConnected {
         request_id: String,
         ok: bool,
         error: String,
+        /// Logged in, but the car not checked or the login not stored yet.
+        warning: String,
     },
     /// The public key a third-party app publishes (`appkey.rs`), as the
     /// hex of its point; empty when it could not be fetched.
@@ -93,17 +122,25 @@ pub(crate) enum Notification {
         stdout: String,
         stderr: String,
         exit_code: i32,
+        /// Which way it went when its turn came (`RunOutcome::via`):
+        /// `home_assistant`, `fleet_api`, or "" (Bluetooth, or not run).
+        via: &'static str,
     },
     CommandError {
         request_id: String,
         error: String,
     },
     KeyGenerated {
+        request_id: String,
         ok: bool,
         pem: String,
         error: String,
+        /// The stored key can't be used (`OperationError::KeyUnusable`):
+        /// only then does the UI offer to replace it.
+        unusable: bool,
     },
     Paired {
+        request_id: String,
         ok: bool,
         output: String,
         error: String,
@@ -121,6 +158,9 @@ pub(crate) enum Notification {
         command_timeout_sec: i32,
         has_key: bool,
         pem: String,
+        /// The key's point, hex (130 digits, as `list-keys` shows keys):
+        /// the Keys page marks this phone's by it. Empty without a key.
+        point: String,
         cover_left_action: crate::cover_action::CoverAction,
         cover_right_action: crate::cover_action::CoverAction,
         vehicle_name: String,
@@ -130,8 +170,9 @@ pub(crate) enum Notification {
         phone_may_sleep: bool,
         update_check: bool,
         /// How commands reach the car out of Bluetooth range.
+        // Boxed: the largest part of the largest notification.
         #[serde(flatten)]
-        remote: RemoteView,
+        remote: Box<RemoteView>,
         /// See `Config::key_names`.
         key_names: std::collections::BTreeMap<String, String>,
         /// This version's changes are not seen yet: "What's new" is due.
@@ -180,6 +221,11 @@ fn kind_or_empty<S: serde::Serializer>(
 pub(crate) struct RemoteView {
     #[serde(rename = "remote_mode")]
     pub(crate) mode: crate::config::RemoteMode,
+    /// Whether that mode can take commands now: Home Assistant with the
+    /// car's entities (a new VIN clears them), or a Tesla login. The
+    /// dashboard waits for the car when it cannot.
+    #[serde(rename = "remote_usable")]
+    pub(crate) usable: bool,
     #[serde(rename = "home_assistant_url")]
     pub(crate) url: String,
     #[serde(rename = "home_assistant_controls")]
@@ -188,8 +234,11 @@ pub(crate) struct RemoteView {
     #[serde(rename = "home_assistant_readings")]
     pub(crate) readings: usize,
     pub(crate) fleet_client_id: String,
-    /// `north_america` or `europe`; `""` when not logged in.
-    pub(crate) fleet_region: String,
+    /// `north_america` or `europe`; null when not logged in (the UI reads
+    /// it as `""`).
+    pub(crate) fleet_region: Option<crate::config::Region>,
+    /// The redirect address of the last login, for the next.
+    pub(crate) fleet_redirect_uri: String,
 }
 
 #[cfg(test)]

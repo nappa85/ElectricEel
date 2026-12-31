@@ -1,209 +1,127 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../js/CommandCatalog.js" as Catalog
-import "../js/CommandText.js" as CommandText
 import "../js/CommandResult.js" as Result
+import "../components"
 
 // The keys enrolled in the car (list-keys), readable: the name given here
 // (the car keeps none), role, type and a short fingerprint, this phone's own
 // key marked. A key is renamed or removed with a long press (not this
 // phone's: removing it would end the phone key), one is added from the
 // pull-down menu.
-Page {
+CarListPage {
     id: page
-    property var teslaClient
-    property string title
+    readonly property var keys: page.items
 
-    property var keys: []
-    property bool loaded: false
-    // The command running now: "list-keys", "add-key" or "remove-key".
-    property string running: ""
-    property string requestId: ""
-    property string status: ""
-    property bool statusOk: true
+    // What the core keeps as a key's name (core.rs set_key_name): one line
+    // of up to 64 characters. Refused there, a name would only be logged.
+    readonly property var keyNamePattern: /^[^\x00-\x1f\x7f]{0,64}$/
 
-    function run(commandId, values) {
-        page.running = commandId
-        page.requestId = teslaClient.newRequestId("keys:" + commandId, teslaClient.vin)
-        teslaClient.runCommand(page.requestId, commandId, values, false)
+    prefix: "keys"
+    listName: "keyList"
+    readCommand: "list-keys"
+    readReply: function (stdOut) { return Result.keys(stdOut, page.teslaClient.publicKeyHex) }
+    runningTexts: ({ "read": qsTr("Reading the car's keys..."), "add-key": qsTr("Adding the key..."),
+                     "remove-key": qsTr("Removing the key...") })
+    doneTexts: ({ "add-key": qsTr("Key added"), "remove-key": qsTr("Key removed") })
+    addText: qsTr("Add key")
+    emptyText: qsTr("No keys")
+    notReadText: qsTr("Keys not read")
+
+    onAddRequested: page.addKey()
+
+    // A name (a rename, or given with an add) not saved; saved after all
+    // (a rename tried again), its failure is over.
+    KeyNameFailure {
+        client: page.teslaClient
+        onFailed: {
+            page.statusOk = false
+            page.message = message
+        }
+        onCleared: {
+            page.statusOk = true
+            page.message = ""
+        }
     }
-
-    function refresh() {
-        page.status = ""
-        run("list-keys", [])
-    }
-
-    // The name the key being added gets once the car has it.
-    property string pendingKey: ""
-    property string pendingName: ""
 
     function addKey() {
-        var def = JSON.parse(JSON.stringify(Catalog.findCommand("add-key")))
+        var def = Catalog.copyCommand(Catalog.findCommand("add-key"))
         // The name is ElectricEel's, not add-key's: taken off before it runs.
-        def.args.unshift({ name: "NAME", type: "string", optional: true,
+        def.args.unshift({ name: "NAME", type: "string", optional: true, pattern: page.keyNamePattern,
                            label: qsTr("Name"), placeholder: qsTr("e.g. Garage tablet") })
-        var dialog = pageStack.push(Qt.resolvedUrl("ArgumentDialog.qml"), { commandDef: def })
+        var dialog = pageStack.push(Qt.resolvedUrl("ArgumentDialog.qml"), { commandDef: def, teslaClient: page.teslaClient })
         dialog.accepted.connect(function() {
             var values = dialog.values.slice(1)
-            page.pendingName = String(dialog.values[0] || "").trim()
-            page.pendingKey = values[0]
-            page.status = ""
-            page.run("add-key", values)
+            page.message = ""
+            // The name goes with the add: the core reads the key once,
+            // and names the point the car got once it has it.
+            page.run("add-key", "add-key", values,
+                     { keyName: String(dialog.values[0] || "").trim() })
         })
     }
 
     function renameKey(point, name) {
         var def = { id: "rename-key", label: qsTr("Rename key"), args: [
-            { name: "NAME", type: "string", optional: true, def: name,
+            { name: "NAME", type: "string", optional: true, def: name, pattern: page.keyNamePattern,
               label: qsTr("Name"), placeholder: qsTr("e.g. Garage tablet") }] }
+        // No client: a rename changes this phone's settings only, and
+        // does not wait for a car command (`ArgumentDialog.waiting`).
         var dialog = pageStack.push(Qt.resolvedUrl("ArgumentDialog.qml"), { commandDef: def })
         dialog.accepted.connect(function() {
             teslaClient.setKeyName(point, String(dialog.values[0] || ""))
         })
     }
 
-    function finished(ok, stdOut, error) {
-        var command = page.running
-        page.running = ""
-        page.requestId = ""
-        if (command === "list-keys") {
-            if (ok) {
-                try {
-                    page.keys = Result.keys(stdOut, teslaClient.publicKeyPem)
-                    page.loaded = true
-                } catch (e) {
-                    page.status = qsTr("The car's answer could not be read")
-                    page.statusOk = false
-                }
-            } else {
-                page.status = error
-                page.statusOk = false
-            }
-            return
-        }
-        if (ok && command === "add-key" && page.pendingName.length > 0)
-            teslaClient.setKeyName(page.pendingKey, page.pendingName)
-        page.pendingKey = ""
-        page.pendingName = ""
-        page.statusOk = ok
-        page.status = ok ? (command === "add-key" ? qsTr("Key added") : qsTr("Key removed")) : error
-        if (ok)
-            run("list-keys", [])
-    }
+    delegate: ListItem {
+        id: item
+        contentHeight: Theme.itemSizeMedium
+        menu: modelData.own ? null : keyMenu
 
-    Connections {
-        target: page.teslaClient
-        onCommandFinished: {
-            if (requestId === page.requestId)
-                page.finished(ok, stdOut, CommandText.failure(stdErr, exitCode))
-        }
-        onCommandError: {
-            if (requestId === page.requestId)
-                page.finished(false, "", message)
-        }
-    }
+        property string name: modelData.own ? qsTr("This phone")
+                              : (page.teslaClient.keyNames[modelData.pointHex] || "")
 
-    Component.onCompleted: refresh()
-
-    SilicaListView {
-        id: list
-        objectName: "keyList"
-        anchors.fill: parent
-        model: page.keys
-
-        PullDownMenu {
-            busy: page.running.length > 0
-            MenuItem {
-                text: qsTr("Add key")
-                enabled: page.running.length === 0
-                onClicked: page.addKey()
-            }
-            MenuItem {
-                text: qsTr("Refresh")
-                enabled: page.running.length === 0
-                onClicked: page.refresh()
-            }
+        function remove() {
+            var point = modelData.pointHex
+            page.afterRemorse(qsTr("Removing key"), function() { page.run("remove-key", "remove-key", [point]) })
         }
 
-        header: Column {
-            width: list.width
-            PageHeader { title: page.title }
+        Column {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            anchors.verticalCenter: parent.verticalCenter
             Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                visible: text.length > 0
-                wrapMode: Text.Wrap
+                width: parent.width
+                truncationMode: TruncationMode.Fade
+                color: modelData.own ? Theme.highlightColor : Theme.primaryColor
+                // A key's name is the user's text, not markup.
+                textFormat: Text.PlainText
+                text: item.name.length > 0 ? item.name : modelData.role + " · " + modelData.type
+            }
+            Label {
+                width: parent.width
+                truncationMode: TruncationMode.Fade
                 font.pixelSize: Theme.fontSizeExtraSmall
-                color: page.statusOk ? Theme.highlightColor : Theme.errorColor
-                text: page.running === "list-keys" ? qsTr("Reading the car's keys...")
-                      : page.running === "add-key" ? qsTr("Adding the key...")
-                      : page.running === "remove-key" ? qsTr("Removing the key...")
-                      : page.status
+                color: Theme.secondaryColor
+                textFormat: Text.PlainText
+                text: item.name.length > 0
+                      ? modelData.role + " · " + modelData.type + " · " + modelData.fingerprint
+                      : modelData.fingerprint
             }
         }
 
-        delegate: ListItem {
-            id: item
-            contentHeight: Theme.itemSizeMedium
-            menu: modelData.own ? null : keyMenu
-
-            property string name: modelData.own ? qsTr("This phone")
-                                  : (page.teslaClient.keyNames[modelData.pointHex] || "")
-
-            function remove() {
-                var point = modelData.pointHex
-                remorseAction(qsTr("Removing key"), function() { page.run("remove-key", [point]) })
-            }
-
-            Column {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    color: modelData.own ? Theme.highlightColor : Theme.primaryColor
-                    text: item.name.length > 0 ? item.name : modelData.role + " · " + modelData.type
+        Component {
+            id: keyMenu
+            ContextMenu {
+                MenuItem {
+                    text: qsTr("Rename")
+                    onClicked: page.renameKey(modelData.pointHex, item.name)
                 }
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: item.name.length > 0
-                          ? modelData.role + " · " + modelData.type + " · " + modelData.fingerprint
-                          : modelData.fingerprint
-                }
-            }
-
-            Component {
-                id: keyMenu
-                ContextMenu {
-                    MenuItem {
-                        text: qsTr("Rename")
-                        onClicked: page.renameKey(modelData.pointHex, item.name)
-                    }
-                    MenuItem {
-                        text: qsTr("Remove")
-                        enabled: page.running.length === 0
-                        onClicked: item.remove()
-                    }
+                MenuItem {
+                    text: qsTr("Remove")
+                    enabled: page.idle
+                    onClicked: item.remove()
                 }
             }
         }
-
-        ViewPlaceholder {
-            enabled: page.keys.length === 0 && page.running.length === 0
-            text: page.loaded ? qsTr("No keys") : qsTr("Keys not read")
-            hintText: page.loaded ? "" : qsTr("Pull down to try again, once the phone key is connected to the car")
-        }
-
-        BusyIndicator {
-            anchors.centerIn: parent
-            size: BusyIndicatorSize.Large
-            running: page.running === "list-keys" && page.keys.length === 0
-        }
-
-        VerticalScrollDecorator {}
     }
 }

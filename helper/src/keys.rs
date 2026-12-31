@@ -103,17 +103,13 @@ pub(crate) fn write_public(key: &PrivateKey, public: &Path) -> Result<String, St
     Ok(pem.trim().into())
 }
 
-/// Test fixture: a key pair in the file layout of older versions.
 /// A public key's point as lowercase hex, the form `add-key` and
 /// `remove-key` take inline and key names are kept by.
 pub(crate) fn hex(point: &[u8]) -> String {
-    point.iter().fold(String::new(), |mut hex, b| {
-        use std::fmt::Write;
-        let _ = write!(hex, "{b:02x}");
-        hex
-    })
+    base16ct::lower::encode_string(point)
 }
 
+/// Test fixture: a key pair in the file layout of older versions.
 #[cfg(test)]
 pub(crate) fn write_legacy_files(private: &Path, public: &Path) -> PrivateKey {
     let key = PrivateKey::generate();
@@ -136,12 +132,9 @@ pub(crate) fn parse_public(data: &[u8]) -> Result<Vec<u8>, String> {
         return Ok(key.to_sec1_point(false).as_bytes().to_vec());
     }
     let text = text.trim();
-    if text.len() == 130 && text.is_ascii() {
-        let bytes: Result<Vec<u8>, _> = (0..130)
-            .step_by(2)
-            .map(|index| u8::from_str_radix(&text[index..index + 2], 16))
-            .collect();
-        if let Ok(bytes) = bytes {
+    if text.len() == 130 {
+        // Either case: a key copied from elsewhere may be upper case.
+        if let Ok(bytes) = base16ct::mixed::decode_vec(text) {
             if let Ok(key) = PublicKey::from_sec1_bytes(&bytes) {
                 return Ok(key.to_sec1_point(false).as_bytes().to_vec());
             }

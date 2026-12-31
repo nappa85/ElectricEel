@@ -8,6 +8,7 @@ ComboBox 1.0 ComboBox.qml
 ContextMenu 1.0 ContextMenu.qml
 MenuItem 1.0 MenuItem.qml
 TextField 1.0 TextField.qml
+PasswordField 1.0 PasswordField.qml
 Slider 1.0 Slider.qml
 Label 1.0 Label.qml
 singleton Theme 1.0 Theme.qml
@@ -26,3 +27,12 @@ ListItem 1.0 ListItem.qml
 singleton TruncationMode 1.0 TruncationMode.qml
 VerticalScrollDecorator 1.0 VerticalScrollDecorator.qml
 ViewPlaceholder 1.0 ViewPlaceholder.qml
+BackgroundItem 1.0 BackgroundItem.qml
+CoverBackground 1.0 CoverBackground.qml
+CoverActionList 1.0 CoverActionList.qml
+CoverAction 1.0 CoverAction.qml
+HighlightImage 1.0 HighlightImage.qml
+RemorsePopup 1.0 RemorsePopup.qml
+Icon 1.0 Icon.qml
+SecondaryButton 1.0 SecondaryButton.qml
+TextArea 1.0 TextArea.qml

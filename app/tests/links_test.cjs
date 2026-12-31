@@ -32,6 +32,28 @@ test("links go to the app-key page, the browser or the navigation page", () => {
         assert.equal(links.route(url), "navigation", url);
 });
 
+test("a link opened twice shows its page again", () => {
+    const stack = (pages) => ({
+        pages,
+        popped: null,
+        get currentPage() { return this.pages[this.pages.length - 1]; },
+        find(matches) { return this.pages.slice().reverse().find(matches) || null; },
+        pop(page) { this.popped = page; this.pages = this.pages.slice(0, this.pages.indexOf(page) + 1); },
+    });
+    const appKey = { objectName: "appKeyPage", domain: "example.com" };
+    const isIt = (domain) => (page) => page.objectName === "appKeyPage" && page.domain === domain;
+    // Under another page: popped to.
+    const below = stack([{ objectName: "first" }, appKey, { objectName: "keys" }]);
+    assert.equal(links.showOpen(below, isIt("example.com")), appKey);
+    assert.equal(below.currentPage, appKey);
+    // On top already: nothing popped.
+    const top = stack([{ objectName: "first" }, appKey]);
+    assert.equal(links.showOpen(top, isIt("example.com")), appKey);
+    assert.equal(top.popped, null);
+    // Another domain's: none, so a page of its own is pushed.
+    assert.equal(links.showOpen(top, isIt("other.org")), null);
+});
+
 test("the desktop entry hands links to the object the app registers", () => {
     const field = (name) => (desktop.match(new RegExp(`^${name}=(.*)$`, "m")) || [])[1];
     assert.equal(field("X-Maemo-Service"), "org.electriceel.harbour-electric-eel");

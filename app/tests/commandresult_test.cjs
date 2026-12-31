@@ -9,8 +9,8 @@ const result = loadLibrary("CommandResult.js");
 const catalog = loadLibrary("CommandCatalog.js");
 const rust = fs.readFileSync(path.join(__dirname, "../../helper/src/protocol_commands.rs"), "utf8");
 
-// A real P-256 key: its PEM as TeslaClient.publicKeyPem has it, and its raw
-// point as list-keys reports it (protojson bytes: base64).
+// A real P-256 key: its point as TeslaClient.publicKeyHex has it, and as
+// list-keys reports it (protojson bytes: base64).
 function key() {
     const { publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
     const pem = publicKey.export({ type: "spki", format: "pem" });
@@ -30,7 +30,7 @@ test("the key list reads roles, types and this phone's key", () => {
           keyRole: "ROLE_DRIVER" },
         { publicKey: { PublicKeyRaw: other.base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") } },
     ]);
-    const keys = Array.from(result.keys(stdout, own.pem));
+    const keys = Array.from(result.keys(stdout, own.hex));
     assert.equal(keys.length, 3);
     assert.equal(keys[0].role, "Owner");
     assert.equal(keys[0].type, "Android phone");
@@ -57,7 +57,7 @@ test("a state reply reads as label/value rows", () => {
         chargerVoltage: 229.6789, chargeSchedules: [],
         preconditioningTimes: { allWeek: { weekdays: {} } },
     } });
-    const reply = result.format("state", stdout, "");
+    const reply = result.format("state", stdout);
     const rows = Object.fromEntries(Array.from(reply.rows, (r) => [r.label, r.value]));
     assert.equal(rows["Battery level"], "78");
     assert.equal(rows["Charging state"], "Charging");
@@ -65,10 +65,10 @@ test("a state reply reads as label/value rows", () => {
     assert.equal(rows["Charger voltage"], "229.68");
     assert.equal(rows["Charge schedules"], "None");
     assert.equal(rows["Preconditioning times › All week"], "Weekdays");
-    assert.equal(result.format("ping", "", "").summary, "Done");
-    assert.equal(result.format("precondition-schedule-add", "1234", "").summary, "1234");
-    assert.equal(result.format("x", "not json", "").summary, "not json");
-    assert.equal(result.format("state", "{}", "").rows.length, 0);
+    assert.equal(result.format("ping", "").summary, "Done");
+    assert.equal(result.format("precondition-schedule-add", "1234").summary, "1234");
+    assert.equal(result.format("x", "not json").summary, "not json");
+    assert.equal(result.format("state", "{}").rows.length, 0);
 });
 
 test("schedules read from the car and go back as the add command's arguments", () => {
@@ -81,19 +81,20 @@ test("schedules read from the car and go back as the add command's arguments", (
     assert.equal(list[0].id, "1735000000123456789", "64-bit IDs stay exact");
     assert.equal(result.scheduleTimes(list[0], "charge"), "22:00 – 06:00");
     assert.equal(result.scheduleTimes(list[1], "charge"), "Until 07:00");
+    assert.equal(result.scheduleTimes({ start: -1, end: -1 }, "charge"), "–");
     assert.equal(list[1].start, -1);
     assert.equal(list[1].enabled, false);
     assert.deepEqual(Array.from(result.scheduleArgs(list[0], "charge")),
-        ["mon,tue,wed,thu,fri", "22:00-06:00", "45.464211", "9.191383", "", "1735000000123456789", "true"]);
+        ["mon,tue,wed,thu,fri", "22:00-06:00", "45.464211", "9.191383", "", "1735000000123456789", "true", "Home"]);
     assert.deepEqual(Array.from(result.scheduleArgs(list[1], "charge")),
-        ["all", "-07:00", "0", "0", "once", "7", "false"]);
+        ["all", "-07:00", "0", "0", "once", "7", "false", ""]);
     const precondition = JSON.stringify({ preconditioningScheduleState: { preconditionSchedules: [
         { id: "3", daysOfWeek: 65, preconditionTime: 450, enabled: true, latitude: -33.5, longitude: 151.25 },
     ] } });
     const ready = Array.from(result.schedules(precondition, "precondition"))[0];
     assert.equal(result.scheduleTimes(ready, "precondition"), "Ready at 07:30");
     assert.deepEqual(Array.from(result.scheduleArgs(ready, "precondition")),
-        ["sun,sat", "07:30", "-33.5", "151.25", "", "3", "true"]);
+        ["sun,sat", "07:30", "-33.5", "151.25", "", "3", "true", ""]);
     // A new schedule sends no ID: the backend makes one.
     assert.equal(result.scheduleArgs({ id: "", days: 1, start: 60, end: -1, latitude: 1, longitude: 2 }, "charge")[5], "");
     assert.equal(Array.from(result.schedules("{}", "charge")).length, 0);
@@ -109,10 +110,7 @@ test("the schedule arguments are what the Rust parser reads", () => {
     // Days are a Sunday-first bitmask on both sides.
     assert.match(days[1], /Sunday = 1,/);
     assert.match(days[1], /Saturday = 64,/);
-    // The position order is the catalog's (and the Rust parser's).
-    for (const factory of ["chargeScheduleAddArgs", "preconditionScheduleAddArgs"])
-        assert.deepEqual(Array.from(catalog[factory](), (a) => a.name),
-            ["DAYS", "TIME", "LATITUDE", "LONGITUDE", "REPEAT", "ID", "ENABLED"]);
+    // Positions: argumentdialog_test.cjs, against the Rust parser.
 });
 
 test("days, times and the car's location read as shown", () => {
@@ -136,9 +134,6 @@ test("every field and choice in the catalog has a readable label", () => {
                     assert.ok(arg.source, `${command.id} ${arg.name}: a hidden value needs a source`);
                     continue;
                 }
-                // Schedule arguments are filled by ScheduleDialog, never shown.
-                if (command.listed === false && /schedule-(add|remove)$/.test(command.id))
-                    continue;
                 assert.ok(arg.label, `${command.id} ${arg.name} has no label`);
                 if (arg.type === "enum")
                     assert.equal(arg.labels && arg.labels.length, arg.values.length,
@@ -159,4 +154,24 @@ test("the on/off rows send what the Rust parser accepts", () => {
             for (const value of command.fixedArgs)
                 assert.match(switches[1], new RegExp(`serialize = "${value}"|\\b${value[0].toUpperCase()}${value.slice(1)}\\b`, "i"),
                     `${command.id} sends ${value}`);
+});
+
+test("the car's location keeps its precision; other readings two decimals", () => {
+    const rows = Array.from(result.format("state",
+        JSON.stringify({ locationState: { latitude: 45.464211, longitude: 9.191383, heading: 90.256 } })).rows);
+    const value = (label) => rows.find((row) => row.label === label).value;
+    assert.equal(value("Latitude"), "45.464211");
+    assert.equal(value("Longitude"), "9.191383");
+    assert.equal(value("Heading"), "90.26");
+});
+
+test("a command copied to change keeps its patterns and leaves the catalog alone", () => {
+    const catalog = loadLibrary("CommandCatalog.js");
+    const original = { id: "x", label: "X", args: [{ name: "NAME", pattern: /^a+$/ }] };
+    const copy = catalog.copyCommand(original);
+    copy.args[0].def = "aa";
+    copy.args.unshift({ name: "EXTRA" });
+    assert.ok(copy.args[1].pattern.test("aaa"), "the pattern is no RegExp any more");
+    assert.equal(original.args.length, 1);
+    assert.equal(original.args[0].def, undefined);
 });

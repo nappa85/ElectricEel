@@ -6,7 +6,11 @@
 extern "C" {
 #endif
 
-/* ABI v4. Rust owns the radio too: vehicle messages cross as EE_LINK_SEND
+/* The one ABI version: ee_abi_version answers it and ee_config.version
+ * carries it. Rust's tesla_ble.rs checks its own copy against this line. */
+#define EE_ABI_VERSION 5u
+
+/* Rust owns the radio too: vehicle messages cross as EE_LINK_SEND
  * and ee_link_receive. Rust owns policy, queuing, key files and callback context.
  * Input bytes are copied before calls return. Callback bytes are borrowed only
  * during that callback. No Go pointers cross this ABI. Callbacks are serialized

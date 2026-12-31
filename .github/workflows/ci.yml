@@ -3,8 +3,9 @@ name: CI
 # Runs the real quality gates on every push and pull request, independent of
 # the release packaging workflow (release.yml builds/checks/publishes the RPM).
 # Gates mirror the local dev commands:
-#   Rust : cargo fmt --check, clippy -D warnings (all targets AND the shipped
-#          `app-entry` feature set), cargo test, committed C header in sync
+#   Rust : cargo fmt --check, clippy -D warnings (all targets with all and with
+#          no features, AND the shipped `app-entry` feature set), cargo test,
+#          committed C header in sync
 #   Kani : bounded model-checking proofs of the Rust core (docs/verification.md)
 #   Quint: bounded model checks of the phone-key lifecycle and the radio
 #          (docs/verification.md)
@@ -21,15 +22,27 @@ name: CI
 # helper/session/go.mod, the Sailfish SDK image by digest, actions by SHA.
 
 on:
+  # Pushes to master; other branches through their pull request (a push
+  # there too would run it twice for every commit).
   push:
-    branches: ['**']
+    branches: [master]
   pull_request:
+  # The release runs it first (release.yml): no RPM from a failing tree,
+  # and the RPM it publishes is this run's, the one tested here.
+  workflow_call:
+    inputs:
+      release:
+        description: Build the RPM without caches (the published one)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The workflow too: called by release.yml (as `ci`, github.workflow its
+  # caller's), a run must not cancel, or be cancelled by, a push's.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -42,6 +55,7 @@ jobs:
   rust:
     name: Rust core (fmt, clippy, test)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: helper
@@ -53,6 +67,8 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Clippy on the shipped feature set (what make-app-bundle.sh builds)
         run: cargo clippy --locked --lib --features app-entry -- -D warnings
+      - name: Clippy on the default (no) features, tests included
+        run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --all-features
       - name: Committed C header matches the cbindgen output
         # build.rs regenerates helper/electriceelcore.h on every build; the
@@ -62,6 +78,7 @@ jobs:
   kani:
     name: Rust core proofs (Kani)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: helper
@@ -81,6 +98,7 @@ jobs:
   miri:
     name: Undefined behaviour in unsafe code (Miri)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: helper
@@ -106,11 +124,12 @@ jobs:
         run: >-
           cargo +"$MIRI_TOOLCHAIN" miri nextest run --locked --all-features --lib
           -j "$(nproc)"
-          -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime|review_round3_tests)::/)'
+          -E 'test(/^(tesla_ble|protocol_client|ffi|keylog|suspendlog|core|runtime)::/)'
 
   quint:
     name: Phone-key lifecycle and radio models (Quint)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: helper/model
@@ -139,6 +158,7 @@ jobs:
   ffi:
     name: Rust/Go FFI integration (host libteslable.so, C smoke)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -170,6 +190,7 @@ jobs:
   go:
     name: Go session (gofmt, vet, test)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: helper/session
@@ -197,9 +218,14 @@ jobs:
         working-directory: helper/session/thirdparty/vehicle-command
         run: go test ./...
 
+  advisories:
+    # Also weekly on its own (advisories.yml): a new advisory needs no push.
+    uses: ./.github/workflows/advisories.yml
+
   qml:
     name: QML lint and Qt C++ host tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Qt QML tools
@@ -212,18 +238,12 @@ jobs:
         run: |
           export PATH="$PATH:/usr/lib/qt5/bin:/usr/lib/x86_64-linux-gnu/qt5/bin"
           command -v qmllint
-          qmllint app/qml/harbour-electric-eel.qml app/qml/PhoneKeyEvents.qml app/qml/StatusNotification.qml app/qml/UpdateNotification.qml app/qml/ChangelogLauncher.qml app/qml/cover/*.qml app/qml/pages/*.qml
-      - name: ArgumentDialog in a real QML engine (Sailfish components stubbed)
+          find app/qml -name '*.qml' -print0 | xargs -0 qmllint
+      - name: QML pages and components in a real QML engine (Sailfish components stubbed)
         # The Node tests run the dialog's functions on plain JavaScript
         # objects; this runs the dialog itself, where a Repeater's modelData
         # is a copy (Run never enabled, unnoticed by them).
         run: xvfb-run -a /usr/lib/qt5/bin/qmltestrunner -import app/tests/qml/stubs -input app/tests/qml
-      - name: Qt command argument regression tests
-        run: |
-          g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Core) \
-            app/tests/commandarguments_test.cpp -o "$RUNNER_TEMP/commandarguments_test" \
-            $(pkg-config --libs Qt5Core)
-          "$RUNNER_TEMP/commandarguments_test"
       - name: Qt link receiver test (which links are kept, how many)
         run: |
           /usr/lib/qt5/bin/moc app/src/linkreceiver.h -o "$RUNNER_TEMP/moc_linkreceiver.cpp"
@@ -235,7 +255,7 @@ jobs:
         run: |
           /usr/lib/qt5/bin/moc app/src/teslaclient.h -o "$RUNNER_TEMP/moc_teslaclient.cpp"
           g++ -std=c++11 -fPIC -DAPP_VERSION=\"test\" \
-            -Iapp/tests/runtime_stub $(pkg-config --cflags Qt5Core Qt5Gui) \
+            -Ihelper $(pkg-config --cflags Qt5Core Qt5Gui) \
             app/tests/configload_test.cpp app/src/teslaclient.cpp "$RUNNER_TEMP/moc_teslaclient.cpp" \
             -o "$RUNNER_TEMP/configload_test" $(pkg-config --libs Qt5Core Qt5Gui)
           "$RUNNER_TEMP/configload_test"
@@ -243,6 +263,7 @@ jobs:
   qml-logic:
     name: QML JavaScript logic and repository hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -253,6 +274,7 @@ jobs:
   i18n:
     name: Translations freshness (lupdate/lrelease)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -272,46 +294,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Free disk space for the Sailfish SDK image
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
-          sudo apt-get clean
-          df -h
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # A release's build never reuses a cache another workflow could write.
+      - uses: ./.github/actions/sdk-prepare
         with:
-          go-version-file: helper/session/go.mod
-          cache-dependency-path: helper/session/go.sum
-
-      - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
-        working-directory: helper
-        run: rustup toolchain install
-
-      - name: Pull Sailfish Platform SDK
-        run: docker pull "$SAILFISH_SDK_IMAGE"
-
-      - name: Stage the in-app core bundle (staticlib + Go protocol library)
-        run: ./helper/make-app-bundle.sh
+          go-cache: ${{ !inputs.release }}
 
       - name: Build RPM, run Harbour validation and the SDK-target Qt tests
         run: |
           set -euxo pipefail
-          # seccomp: see helper/build-go-library-sdk.sh (sb2d needs socketcall).
-          docker create --name electric-eel-build \
-            --security-opt seccomp=tools/sailfish-sdk-seccomp.json \
-            "$SAILFISH_SDK_IMAGE" sleep infinity
           trap 'docker rm -f electric-eel-build >/dev/null 2>&1 || true' EXIT
-          docker start electric-eel-build
-
-          docker cp app electric-eel-build:/home/mersdk/app
-          # rustruntime.pro includes ../../helper/session/abi
-          docker exec electric-eel-build mkdir -p /home/mersdk/helper/session
-          docker cp helper/session/abi electric-eel-build:/home/mersdk/helper/session/abi
-          docker exec -u root electric-eel-build chown -R mersdk:mersdk /home/mersdk/app /home/mersdk/helper
-          docker exec -w /home/mersdk/app electric-eel-build \
-            mb2 --target "$SAILFISH_TARGET" build
-          docker exec -w /home/mersdk/app electric-eel-build \
-            mb2 --target "$SAILFISH_TARGET" check --suites harbour
+          tools/sdk-rpm.sh electric-eel-build
 
           # QtTest headers are test-only, never an RPM requirement. mb2 installs
           # the spec's BuildRequires only into its own target snapshot, so the
@@ -331,3 +323,14 @@ jobs:
             docker exec -w /home/mersdk/app/tests electric-eel-build \
               sb2 -t "$SAILFISH_TARGET" make distclean
           done
+          # The RPM tested here: the release publishes it (release.yml).
+          mkdir -p app/RPMS
+          docker cp electric-eel-build:/home/mersdk/app/RPMS/. app/RPMS/
+
+      - name: Keep the tested RPM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-rpm
+          path: app/RPMS/*.rpm
+          if-no-files-found: error
+          retention-days: 7

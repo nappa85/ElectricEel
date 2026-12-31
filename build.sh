@@ -14,7 +14,6 @@ SAILFISH_SDK_IMAGE="${SAILFISH_SDK_IMAGE:-coderus/sailfishos-platform-sdk-aarch6
 export SAILFISH_SDK_IMAGE SAILFISH_TARGET="$TARGET"
 STATE_FILE="$ROOT/.build-release"
 PRO_FILE="$ROOT/app/harbour-electric-eel.pro"
-SPEC_IN_CONTAINER="/home/mersdk/app/rpm/harbour-electric-eel.spec"
 
 # App version comes from the .pro file (single source of truth).
 VERSION="$(sed -n 's/^VERSION *= *//p' "$PRO_FILE" | head -1 | tr -d '[:space:]')"
@@ -37,32 +36,12 @@ echo "$VERSION $RELEASE" > "$STATE_FILE"
 RPM_NAME="harbour-electric-eel-${VERSION}-${RELEASE}.aarch64.rpm"
 echo "Building $RPM_NAME"
 
-if ! docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    echo "Creating SDK container $CONTAINER from $SAILFISH_SDK_IMAGE"
-    # The SDK's sb2d is a 32-bit i386 binary that opens its sockets via
-    # socketcall(2); Docker 29.4.x's builtin seccomp profile makes socketcall
-    # return ENOSYS, so sb2 (and every cgo/mb2 compile) fails. Pin Docker's own
-    # upstream default profile (moby docker-v29.9.3, socketcall allowed again).
-    docker create --name "$CONTAINER" \
-        --security-opt "seccomp=$ROOT/tools/sailfish-sdk-seccomp.json" \
-        "$SAILFISH_SDK_IMAGE" sleep infinity
-fi
-
-docker start "$CONTAINER" >/dev/null
-
-docker exec "$CONTAINER" sudo rm -rf /home/mersdk/app || true
 "$ROOT/helper/make-app-bundle.sh"
-docker cp "$ROOT/app" "$CONTAINER":/home/mersdk/app
-docker exec -u root "$CONTAINER" chown -R mersdk:mersdk /home/mersdk/app
-
-# Patch Version/Release only inside the container so local git stays clean.
-docker exec "$CONTAINER" sed -i \
-    -e "s/^Version:.*/Version:       $VERSION/" \
-    -e "s/^Release:.*/Release:    $RELEASE/" \
-    "$SPEC_IN_CONTAINER"
-
-docker exec -w /home/mersdk/app "$CONTAINER" \
-    mb2 --target "$TARGET" build
+# The container (created once, kept), the build and the Harbour check:
+# tools/sdk-rpm.sh, as CI and the release run them. Only the Release is set
+# in the container, from the counter above; the spec's Version is the .pro's
+# (the release workflow checks they match).
+RPM_RELEASE="$RELEASE" "$ROOT/tools/sdk-rpm.sh" "$CONTAINER"
 
 mkdir -p "$ROOT/app/RPMS"
 docker cp "$CONTAINER":/home/mersdk/app/RPMS/"$RPM_NAME" \

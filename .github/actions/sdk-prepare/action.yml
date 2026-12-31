@@ -1,0 +1,42 @@
+name: Prepare the Sailfish SDK build
+description: >-
+  What building the app RPM needs, shared by CI's harbour job and the
+  release: disk space for the SDK image, Go and the pinned Rust toolchain,
+  the SDK image, and the in-app core bundle (Rust staticlib + SDK-built Go
+  protocol library, staged into app/thirdparty and app/lib; build output
+  only, never committed). The checkout comes first, in the caller.
+inputs:
+  go-cache:
+    description: >-
+      Whether setup-go may restore a module cache. The release says false: it
+      never reuses a cache another workflow could write.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Free disk space for the Sailfish SDK image
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
+        sudo apt-get clean
+        df -h
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: helper/session/go.mod
+        cache: ${{ inputs.go-cache }}
+        cache-dependency-path: helper/session/go.sum
+
+    - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
+      shell: bash
+      working-directory: helper
+      run: rustup toolchain install
+
+    - name: Pull Sailfish Platform SDK
+      shell: bash
+      run: docker pull "$SAILFISH_SDK_IMAGE"
+
+    - name: Stage the in-app core bundle (staticlib + Go protocol library)
+      shell: bash
+      run: ./helper/make-app-bundle.sh

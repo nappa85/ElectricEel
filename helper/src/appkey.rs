@@ -10,12 +10,16 @@ pub(crate) fn key_url(domain: &str) -> String {
 }
 
 /// A host name: letters, digits and hyphens in dot-separated labels, at
-/// least two. Anything else (a port, a path, credentials) is refused: the
-/// link names a domain, nothing more.
+/// least two, the last not all digits (no top-level domain is: RFC 3696,
+/// so `192.168.1.10` is an address, not a name). Anything else (a port, a
+/// path, credentials) is refused: the link names a domain, nothing more.
 pub(crate) fn valid_domain(domain: &str) -> bool {
     let labels: Vec<&str> = domain.split('.').collect();
     domain.len() <= 253
         && labels.len() >= 2
+        && labels
+            .last()
+            .is_some_and(|top| !top.bytes().all(|b| b.is_ascii_digit()))
         && labels.iter().all(|label| {
             !label.is_empty()
                 && label.len() <= 63
@@ -36,10 +40,10 @@ pub(crate) enum FetchError {
     Domain,
     #[error("{0}")]
     Client(#[from] crate::http::ClientError),
-    #[error("{0}")]
+    #[error("the key cannot be downloaded: {}", crate::http::cause(.0))]
     Http(#[from] reqwest::Error),
-    #[error("redirected away from https")]
-    Insecure,
+    #[error("redirected away from the app's domain, or from https")]
+    Redirect,
     #[error("the key file is too large")]
     TooLarge,
     #[error("not a P-256 public key: {0}")]
@@ -53,25 +57,42 @@ pub(crate) async fn fetch_for(domain: &str) -> Result<String, FetchError> {
     if !valid_domain(&domain) {
         return Err(FetchError::Domain);
     }
-    fetch(&crate::http::client()?, &key_url(&domain), true).await
+    fetch(&client_for(&domain, true)?, &key_url(&domain)).await
 }
 
-async fn fetch(
-    client: &reqwest::Client,
-    url: &str,
-    https_only: bool,
-) -> Result<String, FetchError> {
-    let mut response = client.get(url).send().await?.error_for_status()?;
-    if https_only && response.url().scheme() != "https" {
-        return Err(FetchError::Insecure);
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if body.len() + chunk.len() > MAX_BYTES {
-            return Err(FetchError::TooLarge);
+/// A client for `domain`'s key. The key decides who controls the car, and
+/// the domain is what the owner was shown: a redirect is followed only
+/// within it, over https (`https_only`; plain http for tests' servers).
+fn client_for(domain: &str, https_only: bool) -> Result<reqwest::Client, FetchError> {
+    const MAX_REDIRECTS: usize = 5;
+    let host = domain.to_string();
+    let policy = reqwest::redirect::Policy::custom(move |attempt| {
+        let allowed = attempt.url().host_str() == Some(host.as_str())
+            && (!https_only || attempt.url().scheme() == "https")
+            && attempt.previous().len() <= MAX_REDIRECTS;
+        if allowed {
+            attempt.follow()
+        } else {
+            attempt.stop()
         }
-        body.extend_from_slice(&chunk);
+    });
+    Ok(crate::http::builder()?
+        .redirect(policy)
+        .https_only(https_only)
+        .build()?)
+}
+
+async fn fetch(client: &reqwest::Client, url: &str) -> Result<String, FetchError> {
+    let response = client.get(url).send().await?;
+    // A redirect not followed answers as itself.
+    if response.status().is_redirection() {
+        return Err(FetchError::Redirect);
     }
+    let body = match crate::http::body(response.error_for_status()?, MAX_BYTES).await {
+        Ok(body) => body,
+        Err(crate::http::BodyError::Http(error)) => return Err(error.into()),
+        Err(crate::http::BodyError::TooLarge(_)) => return Err(FetchError::TooLarge),
+    };
     let point = crate::keys::parse_public(&body).map_err(FetchError::Key)?;
     Ok(crate::keys::hex(&point))
 }
@@ -80,7 +101,6 @@ async fn fetch(
 mod tests {
     use super::*;
     use crate::rt;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
     fn only_a_domain_name_is_fetched_from() {
@@ -94,6 +114,9 @@ mod tests {
         }
         for bad in [
             "",
+            // An address, not a name: its last label all digits.
+            "192.168.1.10",
+            "10.0.0.1",
             "localhost",
             "example.com:8443",
             "example.com/x",
@@ -113,22 +136,27 @@ mod tests {
         );
     }
 
-    /// Serves `body` once, with `status`, on a local port.
+    /// The test servers' host.
+    const LOCAL: &str = "127.0.0.1";
+
+    /// The key's address on a server answering with a redirect to
+    /// `location`.
+    async fn serve_redirect(location: &str) -> String {
+        let location = location.to_string();
+        let base = crate::test_server::serve(move |_| {
+            crate::test_server::Reply::text("302 Found", "").with("location", location.clone())
+        })
+        .await;
+        format!("{base}/.well-known/appspecific/com.tesla.3p.public-key.pem")
+    }
+
+    /// The key's address on a server answering `body`, with `status`.
     async fn serve_once(status: &'static str, body: Vec<u8>) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut request = vec![0; 4096];
-            let _ = stream.read(&mut request).await.unwrap();
-            let head = format!(
-                "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                body.len()
-            );
-            stream.write_all(head.as_bytes()).await.unwrap();
-            stream.write_all(&body).await.unwrap();
-        });
-        format!("http://{address}/.well-known/appspecific/com.tesla.3p.public-key.pem")
+        let base = crate::test_server::serve(move |_| {
+            crate::test_server::Reply::text(status, body.clone())
+        })
+        .await;
+        format!("{base}/.well-known/appspecific/com.tesla.3p.public-key.pem")
     }
 
     #[cfg_attr(miri, ignore = "needs the network stack")]
@@ -138,7 +166,7 @@ mod tests {
         let pem = key.public_pem().unwrap();
         let hex = rt::test_block_on(async {
             let url = serve_once("200 OK", pem.into_bytes()).await;
-            fetch(&crate::http::client().unwrap(), &url, false).await
+            fetch(&client_for(LOCAL, false).unwrap(), &url).await
         })
         .unwrap();
         assert_eq!(hex.len(), 130);
@@ -169,7 +197,7 @@ mod tests {
         ] {
             let error = rt::test_block_on(async {
                 let url = serve_once(status, body).await;
-                fetch(&crate::http::client().unwrap(), &url, false).await
+                fetch(&client_for(LOCAL, false).unwrap(), &url).await
             })
             .unwrap_err()
             .to_string();
@@ -185,10 +213,37 @@ mod tests {
         let key = crate::keys::PrivateKey::generate();
         let error = rt::test_block_on(async {
             let url = serve_once("200 OK", key.public_pem().unwrap().into_bytes()).await;
-            fetch(&crate::http::client().unwrap(), &url, true).await
+            fetch(&client_for(LOCAL, true).unwrap(), &url).await
         })
         .unwrap_err();
-        assert!(matches!(error, FetchError::Insecure), "{error}");
+        assert!(
+            matches!(&error, FetchError::Http(e) if e.is_builder()),
+            "{error}"
+        );
+    }
+
+    /// A redirect is followed within the app's domain only: the key from
+    /// elsewhere is not the domain's the owner was shown.
+    #[cfg_attr(miri, ignore = "needs the network stack")]
+    #[test]
+    fn a_redirect_leaves_not_the_apps_domain() {
+        let key = crate::keys::PrivateKey::generate();
+        let pem = key.public_pem().unwrap().into_bytes();
+        let (within, away) = rt::test_block_on(async {
+            let target = serve_once("200 OK", pem.clone()).await;
+            let here = serve_redirect(&target).await;
+            let within = fetch(&client_for(LOCAL, false).unwrap(), &here).await;
+            // The same server, by another name.
+            let target = serve_once("200 OK", pem).await.replace(LOCAL, "localhost");
+            let there = serve_redirect(&target).await;
+            let away = fetch(&client_for(LOCAL, false).unwrap(), &there).await;
+            (within, away)
+        });
+        assert_eq!(
+            crate::keys::parse_public(within.unwrap().as_bytes()).unwrap(),
+            key.public_point()
+        );
+        assert!(matches!(away, Err(FetchError::Redirect)), "{away:?}");
     }
 
     #[test]

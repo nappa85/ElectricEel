@@ -249,9 +249,9 @@ impl Replay {
         };
         let link = radio.link_probe();
         let presence = self.client.presence_probe();
-        let (acl, discovering) = {
+        let (acl, discovering, waiting) = {
             let state = self.fake.state();
-            (state.connected, state.discovering)
+            (state.connected, state.discovering, state.waiting.len())
         };
         let calling = usize::from(watcher.pending == "calling");
         let paused = flag(model, "paused");
@@ -269,6 +269,14 @@ impl Replay {
                 text(model, "pending").into(),
                 watcher.pending.into(),
             ),
+            // The call the watcher waits on has reached bluetoothd: until
+            // the watcher takes in the end of a call, it still says calling,
+            // and the next event would miss the call it meant.
+            (
+                "call at bluetoothd",
+                (text(model, "pending") == "calling").to_string(),
+                (calling == 1 && waiting >= 1).to_string(),
+            ),
             (
                 "fast",
                 int(model, "fast").to_string(),
@@ -282,7 +290,7 @@ impl Replay {
             (
                 "leftToBluez",
                 flag(model, "leftToBluez").to_string(),
-                (self.fake.waiting() > calling).to_string(),
+                (waiting > calling).to_string(),
             ),
             ("link", text(model, "link").into(), link.link.into()),
             (

@@ -15,6 +15,15 @@ pub(crate) struct Version {
 }
 
 impl Version {
+    /// `major.minor.patch`: the changelog's, built in (`build.rs`).
+    pub(crate) const fn new(major: u32, minor: u32, patch: u32) -> Self {
+        Self {
+            major,
+            minor,
+            patch,
+        }
+    }
+
     /// This build's.
     pub(crate) fn installed() -> Self {
         env!("CARGO_PKG_VERSION")
@@ -31,25 +40,10 @@ impl FromStr for Version {
     type Err = BadVersion;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let bad = || BadVersion(text.chars().take(32).collect());
         let digits = text.strip_prefix('v').unwrap_or(text);
-        let mut parts = digits.split('.').map(|part| {
-            // `u32::from_str` takes a leading `+`.
-            if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(bad());
-            }
-            part.parse::<u32>().map_err(|_| bad())
-        });
-        let (Some(major), Some(minor), Some(patch), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            return Err(bad());
-        };
-        Ok(Self {
-            major: major?,
-            minor: minor?,
-            patch: patch?,
-        })
+        crate::changelog_parse::version_numbers(digits)
+            .map(|(major, minor, patch)| Self::new(major, minor, patch))
+            .ok_or_else(|| BadVersion(text.chars().take(32).collect()))
     }
 }
 
@@ -131,8 +125,11 @@ fn parse_latest(body: &[u8]) -> Result<Version, CheckError> {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CheckError {
     #[cfg(feature = "runtime")]
-    #[error("{0}")]
+    #[error("{}", crate::http::cause(.0))]
     Http(#[from] reqwest::Error),
+    #[cfg(feature = "runtime")]
+    #[error("{0}")]
+    Body(#[from] crate::http::BodyError),
     #[error("unexpected answer: {0}")]
     Json(#[from] serde_json::Error),
     #[error("{0}")]
@@ -231,14 +228,13 @@ mod check {
     }
 
     async fn latest(client: &reqwest::Client, url: &str) -> Result<Version, CheckError> {
-        let body = client
+        let response = client
             .get(url)
             .header("Accept", "application/vnd.github+json")
             .send()
             .await?
-            .error_for_status()?
-            .bytes()
-            .await?;
+            .error_for_status()?;
+        let body = crate::http::body(response, crate::http::MAX_ANSWER).await?;
         parse_latest(&body)
     }
 
@@ -266,35 +262,37 @@ mod check {
     mod tests {
         use super::*;
         use std::sync::Mutex;
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        /// Serves `body` once, with `status`, on a local port; `served`
-        /// fires once the answer is sent.
+        /// The latest release's address on a server answering `body`, with
+        /// `status`.
         async fn serve_once(status: &'static str, body: &'static str) -> String {
             serve_once_then(status, body, tokio::sync::oneshot::channel().0).await
         }
 
+        /// As `serve_once`; `served` fires once the answer is sent.
         async fn serve_once_then(
             status: &'static str,
             body: &'static str,
             served: tokio::sync::oneshot::Sender<()>,
         ) -> String {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let address = listener.local_addr().unwrap();
-            tokio::spawn(async move {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = vec![0; 4096];
-                let _ = stream.read(&mut request).await.unwrap();
-                let answer = format!(
-                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\n\
-                     content-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                stream.write_all(answer.as_bytes()).await.unwrap();
-                drop(stream);
-                let _ = served.send(());
-            });
-            format!("http://{address}/releases/latest")
+            use crate::test_server::{answer, listen, read_request, Reply};
+            let served = Mutex::new(Some(served));
+            let base = listen(move |mut stream| {
+                let served = served.lock().unwrap().take();
+                async move {
+                    if read_request(&mut stream).await.is_some() {
+                        let reply =
+                            Reply::text(status, body).with("content-type", "application/json");
+                        answer(&mut stream, reply).await;
+                    }
+                    drop(stream);
+                    if let Some(served) = served {
+                        let _ = served.send(());
+                    }
+                }
+            })
+            .await;
+            format!("{base}/releases/latest")
         }
 
         fn core(dir: &Path) -> Core {
@@ -367,6 +365,20 @@ mod check {
             let latest =
                 rt::test_block_on(async { latest(&crate::http::client().unwrap(), LATEST).await });
             assert!(latest.unwrap() >= "0.6.0".parse().unwrap());
+        }
+
+        /// A check that cannot reach GitHub says why, not reqwest's "error
+        /// sending request for url".
+        #[cfg_attr(miri, ignore = "needs the network stack")]
+        #[test]
+        fn a_failed_check_says_why() {
+            let error = rt::test_block_on(async {
+                let dead = crate::test_server::dead_address().await;
+                latest(&crate::http::client().unwrap(), &dead).await
+            })
+            .unwrap_err()
+            .to_string();
+            assert!(!error.contains("error sending request"), "{error}");
         }
 
         /// A failed check is not saved: it is tried again at the next look.

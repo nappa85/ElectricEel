@@ -39,9 +39,23 @@ function mockRequestIds(context) {
         context.teslaClient.newRequestId = (prefix, vin = "") => `${prefix}#${randomUUID()}:${vin}`;
 }
 
+// The page's Timers by id, as stubs that record what they were told (a test
+// gives its own to do more): `restarted`, `stopped`.
+function stubTimers(source, context) {
+    for (const match of source.matchAll(/Timer\s*\{\s*id:\s*(\w+)/g)) {
+        const id = match[1];
+        if (id in context) continue;
+        const timer = { restarted: 0, stopped: 0, running: false };
+        timer.restart = () => { timer.restarted++; timer.running = true; };
+        timer.stop = () => { timer.stopped++; timer.running = false; };
+        context[id] = timer;
+    }
+}
+
 function loadFunctions(source, names, context) {
     mockRequestIds(context);
     provideLibraries(context);
+    stubTimers(source, context);
     for (const name of names) {
         const match = source.match(new RegExp(`function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n    \\}`));
         assert.ok(match, `${name} must be discoverable`);
@@ -53,6 +67,7 @@ function loadFunctions(source, names, context) {
 // Signal handlers inside a Connections block (8-space indentation).
 function runHandler(source, name, context) {
     provideLibraries(context);
+    stubTimers(source, context);
     const match = source.match(new RegExp(`${name}:\\s*\\{([\\s\\S]*?)\\n        \\}`));
     assert.ok(match, `${name} must be discoverable`);
     vm.runInContext(`(function() { ${match[1]} })()`, context);
@@ -66,4 +81,15 @@ function runRootHandler(source, name, context) {
     vm.runInContext(`(function() { ${match[1]} })()`, context);
 }
 
-module.exports = { loadFunctions, runHandler, runRootHandler, loadLibrary };
+// Settings' configLoaded handler reads the client's properties: the test's
+// values (named as the properties, on the context) put there first.
+function runConfigLoaded(source, context) {
+    const fields = ["vin", "model", "keyName", "connectTimeoutSec", "commandTimeoutSec",
+                    "coverLeftAction", "coverRightAction", "hasKey"];
+    context.teslaClient = context.teslaClient || {};
+    for (const field of fields)
+        if (field in context) context.teslaClient[field] = context[field];
+    runHandler(source, "onConfigLoaded", context);
+}
+
+module.exports = { loadFunctions, runHandler, runRootHandler, runConfigLoaded, loadLibrary };

@@ -1,7 +1,7 @@
 name: Build & publish RPM
 
-# Builds the app RPM (harbour-electric-eel) exactly as documented in
-# docs/build.md and publishes it:
+# Publishes the app RPM (harbour-electric-eel) CI built and tested on this
+# commit (ci.yml's harbour job, without caches here; docs/build.md):
 #   - on a `v*` tag push   -> attached to the GitHub release for that tag
 #   - on workflow_dispatch -> uploaded as a workflow artifact (no release)
 #
@@ -10,7 +10,8 @@ name: Build & publish RPM
 # Version and the newest %changelog entry. Bump them in a commit, then tag it.
 #
 # The build job only has read access. Only the separate publish job, which
-# runs no repository code, may write to releases (see its permissions).
+# runs no repository code and no third-party action, may write to releases
+# (see its permissions).
 
 on:
   push:
@@ -25,16 +26,20 @@ concurrency:
   group: rpm-release-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # Keep in sync with ci.yml, build.sh and helper/build-go-library-sdk.sh.
-  SAILFISH_SDK_IMAGE: coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:e5f7596d14502746b308c3dde36f65fc25d7f76c45a01acaed56a1f55b76f592
-  SAILFISH_TARGET: SailfishOS-5.2.0.15-aarch64
-
 jobs:
+  # The whole of CI, on the tagged commit (a tag pushed alone ran no CI of
+  # its own): its RPM, built without caches, is the one published.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
   build:
-    name: Build RPM
+    name: Check and package the tested RPM
+    needs: ci
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -67,49 +72,11 @@ jobs:
           fi
           echo "version=$pro" >> "$GITHUB_OUTPUT"
 
-      - name: Free disk space for the Sailfish SDK image
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
-          sudo apt-get clean
-          df -h
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: The RPM CI built and tested
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          go-version-file: helper/session/go.mod
-          # Release builds never reuse a cache another workflow could write.
-          cache: false
-
-      - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
-        working-directory: helper
-        run: rustup toolchain install
-
-      - name: Pull Sailfish Platform SDK
-        run: docker pull "$SAILFISH_SDK_IMAGE"
-
-      # Rust staticlib + SDK-built Go shared library, staged into
-      # app/thirdparty and app/lib. Build output only, never committed.
-      - name: Stage the in-app core bundle (staticlib + Go protocol library)
-        run: ./helper/make-app-bundle.sh
-
-      - name: Build and Harbour-check the app RPM in the Sailfish SDK container
-        run: |
-          set -euxo pipefail
-          # seccomp: see helper/build-go-library-sdk.sh (sb2d needs socketcall).
-          docker create --name electric-eel-build \
-            --security-opt seccomp=tools/sailfish-sdk-seccomp.json \
-            "$SAILFISH_SDK_IMAGE" sleep infinity
-          trap 'docker rm -f electric-eel-build >/dev/null 2>&1 || true' EXIT
-          docker start electric-eel-build
-
-          docker cp app electric-eel-build:/home/mersdk/app
-          docker exec -u root electric-eel-build chown -R mersdk:mersdk /home/mersdk/app
-          docker exec -w /home/mersdk/app electric-eel-build \
-            mb2 --target "$SAILFISH_TARGET" build
-          docker exec -w /home/mersdk/app electric-eel-build \
-            mb2 --target "$SAILFISH_TARGET" check --suites harbour
-          mkdir -p app/RPMS
-          docker cp electric-eel-build:/home/mersdk/app/RPMS/. app/RPMS/
+          name: tested-rpm
+          path: app/RPMS
 
       - name: Sanity-check the built RPM
         env:
@@ -154,12 +121,18 @@ jobs:
           name: rpm-${{ needs.build.outputs.version }}
           path: dist
 
+      # GitHub's own CLI, not a third-party action holding the write token.
+      # --verify-tag: the tag exists already (it was pushed), none is made.
+      # Run again, the release made before gets the files again.
       - name: Publish
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          files: |
-            dist/*.rpm
-            dist/SHA256SUMS
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.rpm dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/*.rpm dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --generate-notes --latest
+          fi

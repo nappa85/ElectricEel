@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
-const { loadFunctions, loadLibrary, runHandler } = require("./qml_helpers.cjs");
+const { loadFunctions, loadLibrary, runConfigLoaded } = require("./qml_helpers.cjs");
 
 function catalogue() {
     const context = vm.createContext({ qsTr: text => text });
@@ -27,52 +27,13 @@ test("cover catalogue matches the Rust enum and all custom icons exist", () => {
     assert.equal(actions.action("unknown", 1).id, "trunk-open");
 });
 
-test("native cover actions use loaded choices and serialize commands while busy", () => {
-    const source = fs.readFileSync(path.join(__dirname, "../qml/cover/CoverPage.qml"), "utf8");
-    const requests = [];
-    const context = vm.createContext({
-        CoverActions: catalogue(),
-        cover: { vin: "VIN", canCommand: true, commandBusy: false, requestSeq: 0 },
-        teslaClient: {
-            runCommand: (...args) => requests.push(args),
-            coverLeftAction: "flash-lights", coverRightAction: "unlock",
-        },
-        ok: true,
-    });
-    context.TapConfirm = loadLibrary("TapConfirm.js");
-    context.armTimer = { restart() {}, stop() {} };
-    context.cover.armedAction = "";
-    loadFunctions(source, ["runCoverCommand", "tapCoverAction"], context);
-    context.cover.runCoverCommand = context.runCoverCommand;
-    context.cover.tapCoverAction = context.tapCoverAction;
-    // The cover binds its actions to TeslaClient's configuration properties.
-    for (const side of ["leftAction", "rightAction"]) {
-        const binding = source.match(new RegExp(`property string ${side}:\\s*([^\\n]+)`));
-        assert.ok(binding, `${side} binding must be discoverable`);
-        context.cover[side] = vm.runInContext(binding[1], context);
-    }
-    const triggers = Array.from(source.matchAll(/onTriggered:\s*(cover\.tapCoverAction[^\n]+)/g), match => match[1]);
-    assert.equal(triggers.length, 2);
-    // Every quick action needs a confirming second tap.
-    const tapTwice = (trigger) => { vm.runInContext(trigger, context); vm.runInContext(trigger, context); };
-    vm.runInContext(triggers[0], context);
-    assert.equal(requests.length, 0, "a single tap only arms");
-    vm.runInContext(triggers[0], context);
-    tapTwice(triggers[1]);
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0][1], "flash-lights");
-    context.requestId = requests[0][0];
-    runHandler(source, "onCommandFinished", context);
-    tapTwice(triggers[1]);
-    assert.equal(requests[1][1], "unlock");
-});
-
 test("settings loads cover choices without overwriting unsaved edits", () => {
     const source = fs.readFileSync(path.join(__dirname, "../qml/pages/SettingsPage.qml"), "utf8");
     const context = vm.createContext({
         CoverActions: catalogue(), qsTr: text => text,
-        page: {},
+        page: { edited: {}, showSwitches() {} },
         VState: { modelIndex: () => 0 },
+        Loading: require("./qml_helpers.cjs").loadLibrary("Loading.js"),
         vinField: {}, modelField: {}, keyNameField: {},
         connectTimeoutSlider: {}, commandTimeoutSlider: {},
         coverLeftField: { currentIndex: 0 }, coverRightField: { currentIndex: 1 },
@@ -80,11 +41,12 @@ test("settings loads cover choices without overwriting unsaved edits", () => {
         connectTimeoutSec: 20, commandTimeoutSec: 5,
         coverLeftAction: "honk", coverRightAction: "flash-lights",
     });
-    runHandler(source, "onConfigLoaded", context);
+    loadFunctions(source, ["savedFields", "markEdited", "currentValues", "showConfig", "saved", "save"], context);
+    runConfigLoaded(source, context);
     assert.equal(context.coverLeftField.currentIndex, 5);
     assert.equal(context.coverRightField.currentIndex, 4);
-    context.page.coverLeftDirty = true;
+    context.page.markEdited("coverLeft");
     context.coverLeftField.currentIndex = 2;
-    runHandler(source, "onConfigLoaded", context);
+    runConfigLoaded(source, context);
     assert.equal(context.coverLeftField.currentIndex, 2);
 });

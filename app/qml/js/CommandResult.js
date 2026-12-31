@@ -50,16 +50,6 @@ function hex(bytes) {
     return out
 }
 
-// The 65-byte public point of a PEM public key (SubjectPublicKeyInfo: the
-// point is the DER's last 65 bytes), as hex; "" when it is none.
-function pemPointHex(pem) {
-    var body = String(pem || "").replace(/-----[^-]+-----/g, "")
-    var der = base64Bytes(body)
-    if (der.length < 65 || der[der.length - 65] !== 4)
-        return ""
-    return hex(der.slice(der.length - 65))
-}
-
 // A short, stable way to tell keys apart on screen: the point's first and
 // last hex digits, without the 04 prefix every uncompressed point has.
 function fingerprint(pointHex) {
@@ -68,11 +58,12 @@ function fingerprint(pointHex) {
     return pointHex.substr(2, 8) + "…" + pointHex.substr(126, 4)
 }
 
-// list-keys: the car's key slots. `ownPem` marks this phone's key.
+// list-keys: the car's key slots. `ownHex` (TeslaClient.publicKeyHex)
+// marks this phone's key.
 // Each key: { slot, role, type, pointHex, fingerprint, own }.
-function keys(stdout, ownPem) {
+function keys(stdout, ownHex) {
     var list = JSON.parse(stdout)
-    var own = pemPointHex(ownPem)
+    var own = String(ownHex || "").toLowerCase()
     var out = []
     for (var i = 0; i < list.length; i++) {
         var entry = list[i] || {}
@@ -106,11 +97,15 @@ function isEmptyObject(value) {
     return true
 }
 
-function scalar(value) {
+// `label` is the row's: a coordinate keeps six decimals (10 cm), two would
+// be a kilometre off.
+function scalar(value, label) {
     if (typeof value === "boolean")
         return value ? qsTr("Yes") : qsTr("No")
-    if (typeof value === "number" && Math.floor(value) !== value)
-        return String(Math.round(value * 100) / 100)
+    if (typeof value === "number" && Math.floor(value) !== value) {
+        var places = /latitude|longitude/i.test(label || "") ? 1e6 : 100
+        return String(Math.round(value * places) / places)
+    }
     return String(value)
 }
 
@@ -141,7 +136,7 @@ function rows(value, prefix, out) {
         }
         return out
     }
-    out.push({ label: prefix, value: scalar(value) })
+    out.push({ label: prefix, value: scalar(value, prefix) })
     return out
 }
 
@@ -158,8 +153,8 @@ function unwrap(object) {
 }
 
 // The reply of `commandId` as { summary, rows }: rows is empty when the
-// summary says it all. `ownPem` is this phone's public key.
-function format(commandId, stdout, ownPem) {
+// summary says it all.
+function format(commandId, stdout) {
     var text = String(stdout || "").trim()
     if (text.length === 0)
         return { summary: qsTr("Done"), rows: [] }
@@ -168,17 +163,6 @@ function format(commandId, stdout, ownPem) {
         data = JSON.parse(text)
     } catch (e) {
         return { summary: text, rows: [] }
-    }
-    if (commandId === "list-keys") {
-        var list = keys(text, ownPem)
-        var keyRows = []
-        for (var i = 0; i < list.length; i++)
-            keyRows.push({
-                label: list[i].role + " · " + list[i].type + (list[i].own ? " · " + qsTr("this phone") : ""),
-                value: list[i].fingerprint
-            })
-        // No plural forms: lupdate does not mark JavaScript ones.
-        return { summary: qsTr("Keys in the car: %1").arg(list.length), rows: keyRows }
     }
     if (typeof data !== "object" || data === null)
         return { summary: scalar(data), rows: [] }
@@ -243,7 +227,7 @@ function schedules(stdout, kind) {
 }
 
 // A schedule's times, as a line: "22:00 – 06:00", "From 22:00", "Until
-// 06:00" (charge) or "Ready at 07:30" (precondition).
+// 06:00", "–" with neither (charge) or "Ready at 07:30" (precondition).
 function scheduleTimes(schedule, kind) {
     if (kind !== "charge")
         return qsTr("Ready at %1").arg(clock(schedule.time))
@@ -251,7 +235,10 @@ function scheduleTimes(schedule, kind) {
         return clock(schedule.start) + " – " + clock(schedule.end)
     if (schedule.start >= 0)
         return qsTr("From %1").arg(clock(schedule.start))
-    return qsTr("Until %1").arg(clock(schedule.end))
+    if (schedule.end >= 0)
+        return qsTr("Until %1").arg(clock(schedule.end))
+    // Neither time on: the car may keep such a schedule.
+    return "–"
 }
 
 // The car's position from `state location`, or null when it has none.
@@ -268,7 +255,8 @@ var DAY_ARGS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
 // The arguments of charging-schedule-add / precondition-schedule-add, in
 // the catalog's positional order (DAYS, TIME, LATITUDE, LONGITUDE, REPEAT,
-// ID, ENABLED). `schedule` as schedules() returns it; a new one has id "".
+// ID, ENABLED, NAME). `schedule` as schedules() returns it; a new one has
+// id "".
 function scheduleArgs(schedule, kind) {
     var days = []
     for (var day = 0; day < 7; day++)
@@ -284,6 +272,8 @@ function scheduleArgs(schedule, kind) {
         String(schedule.longitude),
         schedule.once ? "once" : "",
         schedule.id || "",
-        schedule.enabled ? "true" : "false"
+        schedule.enabled ? "true" : "false",
+        // Kept: the car replaces the whole schedule by its ID.
+        schedule.name || ""
     ]
 }

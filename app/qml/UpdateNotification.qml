@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Nemo.DBus 2.0
 import Nemo.Notifications 1.0
+import "js/AppBus.js" as AppBus
 
 // Tells the user a newer release is out (Rust's update check, once a day:
 // helper/src/update.rs). Its actions call back into this process over the
@@ -11,7 +12,7 @@ Item {
     id: root
     property var client: null
 
-    readonly property string dbusService: "org.electriceel.harbour-electric-eel"
+    readonly property string dbusService: AppBus.SERVICE
     readonly property string dbusPath: "/org/electriceel/Update"
     readonly property string dbusInterface: "org.electriceel.Update1"
 

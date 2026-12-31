@@ -86,24 +86,6 @@ impl Command {
     pub(crate) fn id(self) -> u32 {
         self as u32
     }
-
-    /// Whether the arguments carry a secret PIN. Their argument lists are
-    /// redacted from the audit log rather than written to the system journal
-    /// in cleartext. valet-mode-on is the only one in the pinned v0.4.1
-    /// binary - verified by grepping `commands_vendor.go` for a "PIN"
-    /// argument name; the parental-controls-* commands once listed here were
-    /// removed since they don't exist upstream at all.
-    pub(crate) fn has_pin(self) -> bool {
-        self == Self::ValetModeOn
-    }
-
-    /// Whether the arguments carry schedule coordinates (location data).
-    pub(crate) fn has_location(self) -> bool {
-        matches!(
-            self,
-            Self::ChargingScheduleAdd | Self::PreconditionScheduleAdd
-        )
-    }
 }
 
 #[cfg(test)]
@@ -129,22 +111,6 @@ mod tests {
             .collect();
         assert!(!commands.is_empty(), "library command extraction failed");
         commands
-    }
-
-    #[test]
-    fn test_pin_commands_coverage() {
-        assert!(Command::ValetModeOn.has_pin());
-        for cmd in [
-            Command::Unlock,
-            Command::Honk,
-            Command::TrunkOpen,
-            Command::Ping,
-        ] {
-            assert!(
-                !cmd.has_pin(),
-                "non-secret command {cmd} incorrectly marked as pin-bearing"
-            );
-        }
     }
 
     #[test]

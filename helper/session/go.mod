@@ -10,8 +10,9 @@ require (
 // Local patch of vehicle-command v0.4.1 with upstream PR #443
 // (navigation_waypoints_request, tag 90) applied — see
 // docs/vehicle-command-patch.md. The proxy/command.go
-// hunk of that PR is intentionally NOT included: this app is BLE-only,
-// and the proxy is the internet path.
+// hunk of that PR is intentionally NOT included: the app does not run the
+// proxy. Its commands through Tesla's servers are signed here and carried
+// by its own internet link (the core's signed_command).
 replace github.com/teslamotors/vehicle-command => ./thirdparty/vehicle-command
 
 require (

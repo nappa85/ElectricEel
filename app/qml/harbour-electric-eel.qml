@@ -6,6 +6,8 @@ import Nemo.KeepAlive 1.2
 import "cover" as CoverDir
 import "pages"
 import "js/Links.js" as Links
+import "js/AppBus.js" as AppBus
+import "components"
 
 ApplicationWindow
 {
@@ -70,12 +72,10 @@ ApplicationWindow
 
     function openNavigation(text) {
         appWindow.activate()
-        var navigation = pageStack.find(function(candidate) {
+        var navigation = Links.showOpen(pageStack, function(candidate) {
             return candidate.objectName === "navigationPage"
         })
         if (navigation) {
-            if (pageStack.currentPage !== navigation)
-                pageStack.pop(navigation)
             navigation.setSharedText(text)
             return
         }
@@ -98,18 +98,40 @@ ApplicationWindow
         }
         appWindow.activate()
         if (route === "appKey")
-            pageStack.push(Qt.resolvedUrl("pages/AppKeyPage.qml"), {
-                teslaClient: teslaClientInstance,
-                domain: Links.appKeyDomain(link)
-            })
+            appWindow.openAppKey(Links.appKeyDomain(link))
         else
             appWindow.openNavigation(link)
     }
 
+    // The app-key page for `domain`: the one open already, if any.
+    function openAppKey(domain) {
+        var open = Links.showOpen(pageStack, function(candidate) {
+            return candidate.objectName === "appKeyPage" && candidate.domain === domain
+        })
+        if (!open)
+            pageStack.push(Qt.resolvedUrl("pages/AppKeyPage.qml"), {
+                teslaClient: teslaClientInstance,
+                domain: domain
+            })
+    }
+
+    // Links and shared destinations wait for the page stack: a page pushed
+    // while another is on its way in or out is lost.
+    StackGate {
+        id: stackGate
+        stack: pageStack
+    }
+
     function openLinks() {
         var links = electricEelLinks.takeLinks()
-        for (var i = 0; i < links.length; i++)
-            appWindow.openLink(links[i])
+        links.forEach(function(link) {
+            stackGate.run(function() { appWindow.openLink(link) })
+        })
+    }
+
+    // A destination another app shared.
+    function openShared(text) {
+        stackGate.run(function() { appWindow.openNavigation(text) })
     }
 
     Connections {
@@ -130,7 +152,7 @@ ApplicationWindow
         method: "destination"
         capabilities: ["text/plain", "text/x-url"]
         registerName: true
-        onTriggered: appWindow.openNavigation(appWindow.extractSharedText(resources))
+        onTriggered: appWindow.openShared(appWindow.extractSharedText(resources))
     }
 
     // Used by the Browser-quirk adaptor below to read the raw share
@@ -144,13 +166,13 @@ ApplicationWindow
     // and Email apps: serve org.sailfishos.share on /share/<method>
     // directly and read resources[0].status.
     DBusAdaptor {
-        service: "org.electriceel.harbour-electric-eel"
+        service: AppBus.SERVICE
         path: "/share/destination"
         iface: "org.sailfishos.share"
 
         function share(shareConfiguration) {
             shareAction.loadConfiguration(shareConfiguration)
-            appWindow.openNavigation(appWindow.extractSharedText(shareAction.resources))
+            appWindow.openShared(appWindow.extractSharedText(shareAction.resources))
         }
     }
 

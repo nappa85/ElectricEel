@@ -1,5 +1,5 @@
 Name:       harbour-electric-eel
-Summary:    Control your Tesla over Bluetooth
+Summary:    Control your Tesla over Bluetooth, and from afar
 Version:    0.8.0
 Release:    1
 License:    ASL 2.0
@@ -7,6 +7,14 @@ URL:        https://github.com/nappa85/ElectricEel
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5
 Requires:   libkeepalive
+# The QML modules imported besides Silica (packages as the 5.2 target names
+# them): Nemo.DBus, Nemo.Notifications. Sailfish.Pickers
+# (sailfish-components-pickers-qt5) and Sailfish.Share
+# (sailfishshare-components) are used too, but Harbour validation refuses
+# them as dependencies ("Dependency not allowed"): the store takes them as
+# part of the system.
+Requires:   nemo-qml-plugin-dbus-qt5
+Requires:   nemo-qml-plugin-notifications-qt5
 # The Fleet API login page (FleetLoginPage.qml).
 Requires:   sailfish-components-webview-qt5
 Requires:   sailfish-components-webview-qt5-popups
@@ -33,6 +41,9 @@ runs through a cooperative org.bluez backend (no raw HCI takeover), driven
 by an in-process Rust control core (staticlib) using a private Go protocol
 library through an asynchronous C ABI. No privileged helper service,
 no CAP_NET_ADMIN, no devel-su - a single self-contained Harbour app.
+Out of Bluetooth range, commands and the car's status can go through
+Home Assistant's Tesla Fleet integration or Tesla's Fleet API, with your
+own developer app.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -62,7 +73,7 @@ desktop-file-install --delete-original \
 
 %changelog
 * Sun Dec 27 2026 Marco Napetti <marco.napetti@proton.me> - 0.8.0-1
-- Control the car out of Bluetooth range through Tesla's servers, chosen in Settings: with Home Assistant's Tesla Fleet integration, or by logging in to Tesla with your own Tesla developer app. Commands and the main page's status work away from the car; a sleeping car is woken only when you choose Wake Vehicle. In range, the phone key always uses Bluetooth
+- Control the car out of Bluetooth range through Tesla's servers, chosen in Settings: with Home Assistant's Tesla Fleet integration, or by logging in to Tesla with your own Tesla developer app. Commands and the main page's status work away from the car. Through Tesla, a sleeping car is woken only when you choose Wake Vehicle; Home Assistant wakes it for any command. In range, the phone key always uses Bluetooth
 - With Home Assistant, the main page's status comes from the Tesla Fleet Telemetry integration too when Home Assistant has it: lock, doors, trunks, each window, battery and charging as the car last sent them, also after Home Assistant restarts. Settings shows how many of its readings were found, and connecting again keeps the saved token when the field is left empty
 - Add another app's key to the car from its tesla.com/_ak link, which now opens in ElectricEel: the key is added as Tesla's app adds it, as a fleet manager key
 - Open map links in ElectricEel to send the place to the car's navigation

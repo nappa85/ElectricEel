@@ -37,6 +37,10 @@ module phone_key_lifecycle {
     cancelled: bool,
     slot: Session,
     nextId: int,
+    // `connected`: a link up, a command's here (presence connects only on
+    // an advertisement, which the model leaves out). Up only on a session
+    // that runs (`is_connected`: `linkedUp`).
+    linked: bool,
     terminal: int,        // terminal Stopped event's generation, 0: none
     // The presence controller task and the session it holds.
     ctrlRunning: bool,
@@ -98,13 +102,16 @@ module phone_key_lifecycle {
 
   // `invalidate`: stop and drop the session, next generation, clear events.
   pure def invalidate(s: State): State =
-    { ...s, mode: false, ctrlRunning: false, slot: NoSession, gen: s.gen + 1, terminal: 0 }
+    { ...s, mode: false, ctrlRunning: false, slot: NoSession, gen: s.gen + 1, terminal: 0, linked: false }
+
+  // `ProtocolClient::is_connected`: a link up on a session that runs.
+  pure def linkedUp(s: State): bool = s.linked and s.slot.id != 0 and s.slot.alive
 
   // `ensure`: reuse a live session for the same VIN and key, else replace
   // it (the old one is stopped) under the same generation.
   pure def ensure(s: State, vin: str, key: int): State =
     if (s.slot.id != 0 and s.slot.vin == vin and s.slot.key == key and s.slot.alive) s
-    else { ...s, slot: { id: s.nextId, vin: vin, key: key, alive: true }, nextId: s.nextId + 1 }
+    else { ...s, slot: { id: s.nextId, vin: vin, key: key, alive: true }, nextId: s.nextId + 1, linked: false }
 
   // `start_presence`; `ok` is whether WatchStart and PassiveEntry succeed.
   // The result's `started` field reports success.
@@ -129,7 +136,8 @@ module phone_key_lifecycle {
     else {
       val s1 = joinController({ ...s0, mode: false }, emit)
       val s2 = if (s1.slot.id != 0 and s1.slot.alive and not(radioOk)) invalidate(s1) else s1
-      { ...s2, started: false }
+      // `stop_presence` drops the link.
+      { ...s2, started: false, linked: false }
     }
   }
 
@@ -186,8 +194,10 @@ module phone_key_lifecycle {
       st.pc == "top",
       not(st.shutdown),
       if (st.resumeFlag)
-        // `handle_resume`, up to dropping the gate.
-        st' = { ...invalidate({ ...st, started: false, terminal: 0 }), resumeFlag: false, pc: "resumeStart" }
+        // `handle_resume`, up to dropping the gate: a link up is kept (it
+        // can wake the phone), else the session is retired.
+        if (linkedUp(st)) st' = { ...st, resumeFlag: false, pc: "resumeStart" }
+        else st' = { ...invalidate({ ...st, started: false, terminal: 0 }), resumeFlag: false, pc: "resumeStart" }
       else {
         // `retire_for_maintenance`, up to dropping the gate.
         val decision = maintainDecision(
@@ -234,7 +244,8 @@ module phone_key_lifecycle {
     nondet emit = Bool.oneOf()
     all {
       st.pc == "wait",
-      // Timeout change: retire the session, then start again.
+      // Timeout change: the save retires the session, then the runtime
+      // starts it again (`FollowUp::RestartPhoneKey`), the same step.
       val s1 = invalidate(stopPhoneKeyLocked(st, radioOk, emit))
       st' = { ...startPhoneKey(s1, ok, emit), pc: "top" },
     }
@@ -285,7 +296,12 @@ module phone_key_lifecycle {
   action runCommand = all {
     st.pc == "wait",
     if (st.cfgVin == "none" or st.cfgKey == 0 or st.cancelled) st' = { ...st, pc: "top" }
-    else st' = { ...ensure(st, st.cfgVin, st.cfgKey), pc: "top" },
+    else {
+      // Its connect makes a link; with presence on and none up, it is
+      // refused (the car not heard: no advertisement here).
+      val s1 = ensure(st, st.cfgVin, st.cfgKey)
+      st' = { ...s1, linked: if (s1.mode) s1.linked else true, pc: "top" }
+    },
   }
 
   // End of `run_ble` after shutdown: `stop_phone_key`, `reap_session`.
@@ -409,7 +425,7 @@ module phone_key_lifecycle {
   pure def initial(vin: str, paired: bool, key: int): State = {
     cfgVin: vin, cfgPaired: paired and vin != "none", cfgKey: key,
     enabled: false, started: false, retryPending: false,
-    gen: 1, mode: false, cancelled: false, slot: NoSession, nextId: 1, terminal: 0,
+    gen: 1, mode: false, cancelled: false, slot: NoSession, nextId: 1, terminal: 0, linked: false,
     ctrlRunning: false, ctrlGen: 0, ctrlSid: 0,
     stoppedCounter: 0, resumeFlag: false, shutdown: false,
     pc: "boot", pairVin: "none", pairKey: 0, staleRetire: false,

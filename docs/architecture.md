@@ -2,10 +2,13 @@
 
 Single Harbour RPM (`harbour-electric-eel`). No system service, no
 capabilities, no `devel-su` install. Sailjail permissions:
-`Bluetooth;Documents;Internet;Secrets` (`Documents` covers the
-`Documents/ElectricEel` phone-key logs; `Secrets` the private key, see
-[Private key](#private-key); `Internet` the [update check](#update-check)
-alone).
+`Bluetooth;Documents;Internet;Secrets;WebView` (`Documents` covers the
+`Documents/ElectricEel` phone-key logs; `Secrets` the private key and the
+Home Assistant and Tesla tokens, see [Private key](#private-key);
+`Internet` the [update check](#update-check), the keys apps publish
+([Links](#links)), [Home Assistant](#away-from-the-car-home-assistant) and
+[Tesla's Fleet API](#away-from-the-car-teslas-fleet-api); `WebView` the
+Tesla login page).
 
 ## Components
 
@@ -20,7 +23,60 @@ alone).
   independently of the UI. An async control loop serves configuration reads,
   snapshots and destination previews while a separate serial executor task handles
   commands, pairing, key generation, configuration mutations and presence
-  lifecycle work. Both UI queues are bounded at 64. Presence events wake the
+  lifecycle work. Commands that go through Home Assistant or Tesla
+  (`Core::route`, the one place the way is decided) run on a third task:
+  their network waits (up to 90 s) hold up no Bluetooth work, and quitting
+  drops the one under way. Each task checks the route again when a
+  command's turn comes and hands it to the other if it changed (the phone
+  key connected, or lost the car).
+- **One command at a time** (`runtime.rs` `Slot`), whichever way it goes:
+  a command (or a shared destination, a key generated, a pairing) asked
+  for while another runs is not
+  queued but refused at once (`EXIT_BUSY`), so none can land after one
+  asked for later (an unlock through a slow Home Assistant after a lock at
+  the car). The UI shows the command running and waits for it
+  (`TeslaClient.actionRunning`, set for any command but the dashboard's
+  status; `CommandRunner.qml`, whose `busy` says a refusal, and a car
+  list refused so reads again once none runs); a timeout holds the slot for the command's
+  whole time limit. A command a page no longer awaits (a schedule's place
+  typed while the car's location is read) still holds it: the schedule
+  dialog saves only once it ended. Only the dashboard's status read gives
+  way (a Diagnostics read is the user's, and is waited for): an action
+  asked for meanwhile takes its place, and cuts it short
+  when it goes through the internet (the request let go: the internet
+  worker reads the way it found for it, never turning to Bluetooth there,
+  where cutting it would drop the link); over Bluetooth
+  it stops after the part being read (cutting a part would drop the car's
+  link: Go disconnects on a cancelled operation), so the action runs right
+  after it. A reading cut short or refused reads again once what held the
+  place ended (an action, or a reading of another page), 3 s later: past
+  Rust's own read 2.5 s after an action that asks for it, which is then
+  the one read, not a second one (through Tesla both would be billed). The
+  car's name comes with the status: over Bluetooth, while unknown, Rust
+  reads it after the parts, once every part was read (the infotainment
+  awake), giving an action its place as the parts do; through Tesla it is
+  in the data. A command of the dashboard's own for it held the one
+  command's place. A dashboard action's failure is shown in place
+  of the status until the next action, a command that went through from
+  anywhere (the cover, the notification), or Refresh Status.
+- **The dashboard's status is one command** (`status`, `Core::read_status`),
+  not one read per part: its four parts (the body controller: lock and
+  doors, answering while the infotainment sleeps; closures, climate,
+  charge) are read the way commands go now: through Tesla one
+  `vehicle_data`, through Home Assistant every entity at once, over
+  Bluetooth one read after another (the protocol's `GetVehicleData` can
+  ask for several categories at once; vehicle-command asks one, and the
+  car answering several is untested). Over Bluetooth it stops early rather
+  than wait out each part's time limit (`Core::bluetooth_status`): no link
+  left after a part failed (the car away, the phone key off) ends it, as
+  does an infotainment part unanswered (asleep: the others are the same
+  domain) and an action asked for. The reply is one JSON object by
+  part, those not read under `errors` (the infotainment asleep: the lock
+  and doors are still shown, its error said); `VehicleState.mergeStatus`
+  merges it with each part's own merge.
+  A signed command through Tesla has fixed limits: 20 s to connect, 20 s
+  for the command (about 45 s at most with the disconnect). The UI queues
+  are bounded at 64. Presence events wake the
   control loop immediately; restarting presence never runs in the event
   drain. The executor drives five-second retries and coalesced resume
   recovery. Neither polls: each sleeps until something wakes it (a request, a
@@ -36,25 +92,61 @@ alone).
   `configError`, `coverLeftAction`, `coverRightAction`) that pages bind to
   instead of caching their own copies. Callback detachment is a
   synchronization barrier before UI destruction. There are no Qt worker
-  threads or backend timers: a system suspend is detected on the next
-  application-state change, when wall-clock time has advanced more than 10 s
-  beyond the monotonic clock, and reported to Rust as `suspended` before the
-  new state. QML retains only the dashboard's label-age timer, which updates
-  presentation without touching the car. QML pages: FirstPage (dashboard +
+  threads or backend timers: Sailfish never reports `ApplicationSuspended`,
+  so Rust tells a system suspend at the next application-state change from
+  the phone's time asleep (`suspendlog::asleep`, boot time less monotonic
+  time) having grown more than 10 s: a clock set forward does not move it.
+  QML's timers only order or space the UI's own work, none touching the
+  car on its own: the dashboard's label age, a read a configuration's
+  properties ask for together (one, `configRefresh`), one after a read
+  an action interrupted, and Silica's remorse countdowns. QML pages: FirstPage (dashboard +
   categories), CategoryPage (generic command list, following the live
   dashboard status), ArgumentDialog (per-command form: translated field
   names and choices, time and file pickers), ResultPage (a reply as
   label/value rows), KeysPage (the car's keys, added, named and removed
   there: the car keeps no names, its Locks screen gets them from Tesla's
-  servers, so ElectricEel keeps its own in the config's `key_names`),
+  servers, so ElectricEel keeps its own in the config's `key_names`, by
+  the key's point: an add reads its key once and names that point once the
+  car has it, an app key's too, so leaving its page early loses no name;
+  a setting Rust did not save is said, `setting_not_saved`: Settings
+  shows what is saved again, and keeps the failure said through the
+  configuration read after it, until the same setting is saved
+  (`setting_saved` for that setting, not another's) or the next save. A
+  field focused before the configuration first came is still filled from
+  it (left empty, the VIN would save empty: another car for Rust), and
+  Save waits for the answer to the save before. A save says "Saving..." at once, as
+  it waits its turn behind a command over Bluetooth; and the key pages say a name not saved, an
+  add's after its answer, so "Key added" does not cover it; this phone's
+  key is marked by the configuration's `point`, its hex),
   SchedulesPage and ScheduleDialog (charge and preconditioning schedules:
   days, times, the car's location), PairingPage, SettingsPage,
-  NavigationPage, with shared `ConfigErrorBanner.qml`, `VersionWarning.qml`,
+  NavigationPage, with shared `ConfigErrorBanner.qml`, `RemoteSettings.qml`
+  (Settings' "Away from the car"), `TimePicker.qml`, `NoteLabel.qml` (the
+  pages' small wrapped notes, plain text: one may show what a server
+  said), `CarListPage.qml`
+  (the Keys and Schedules pages' list: its read, the changes, the list read
+  again after each, failed ones too (one timed out may have been done), a
+  failed read said apart from the change before it; its text is `message`,
+  as Silica's own `Page.status` runs a removal's remorse timer when the
+  page is left; a removal counts down on the page's `RemorsePopup` (one
+  at a time: Silica's drops a first action unsaid when given a second,
+  so nothing else starts meanwhile; Settings' forgets alike, Pairing's
+  Replace Key, and a catalog command that cannot be undone, Erase Guest
+  Data: `Catalog.confirmed`, `RemorseGuard.qml`), not
+  its row's, as the list read again after an earlier one replaces the rows),
+  `CommandRunner.qml` (a page's car commands, one at a time: one asked for
+  while another runs is refused, as Rust refuses it; `idle` while none
+  runs here nor anywhere else; every page running car commands, the cover
+  and the status notification go through it, the dashboard's own status
+  reads apart; a new VIN cancels it, on every page, as the reply due is
+  the car before's, and says so (`cancelled`), for the page to drop what
+  it said of it; the key and schedule lists drop the car before's and read
+  the new one's),
   `js/CommandText.js` and `js/CommandResult.js` (the car's protojson replies
   made readable). The dialog's fields keep their own values: a Repeater
   hands each delegate a copy of its model element, so values written there
   never reached the dialog. `app/tests/qml` runs the dialogs in a real QML
-  engine, with stand-ins for the Sailfish components. Configuration-load failures
+  engine, with stand-ins for the Sailfish components. CI's engine is Qt 5.15, the phone's 5.6: `qt56_compat_test.cjs` fails on what came after 5.6 (`Qt.callLater`, imports past QtQuick 2.6, ES6 syntax). Configuration-load failures
   are explicit errors rather than fabricated empty data. The dashboard
   refreshes when the VIN or key changes, when Rust requests it, and on
   pull-down; a refresh requested while a chain is running is re-run after it.
@@ -74,7 +166,9 @@ alone).
   (`bluetooth-off`) that the UI shows persistently.
 - **Control core** (`helper/src`, Rust staticlib `libelectriceelcore.a`,
   C ABI via cbindgen `electriceelcore.h`: `runtime_submit`,
-  `runtime_observe` and `electric_eel_app_main` only):
+  `runtime_observe`, `electric_eel_app_main`, and `fleet_is_redirect`, the
+  Tesla login page's question whether an address is the redirect it waits
+  for, answered by the same code the login's finish uses):
   config and public key (`config.json`, `public_key.pem` under the app data
   dir; `config.json` also keeps the car's Bluetooth address, learned on the
   first connection and cleared with the VIN), the private key (Sailfish Secrets, held in memory; see
@@ -108,7 +202,10 @@ alone).
 
 ## Asynchronous protocol ABI
 
-`helper/session/abi/tesla_ble.h` defines ABI v4. Rust checks the private library's
+`helper/session/abi/tesla_ble.h` defines ABI v5 (v5: the schedule-add
+operations' added argument), its version once (`EE_ABI_VERSION`): Go, the
+C smoke test and the Qt runtime test use it, and a Rust test checks
+`tesla_ble.rs`'s copy against it. Rust checks the private library's
 version and symbols before creating sessions. The Go runtime remains loaded for
 process lifetime; session replacement never unloads it.
 
@@ -135,7 +232,11 @@ replaced session) then waits for the radio's cleanup (`Radio::close`): the link
 ends (the car disconnected), then the watcher, then the D-Bus connection; only
 then is Go's vehicle session destroyed, a blocking call made through
 `rt::blocking`: the worker it runs on hands its other tasks over first. A
-resume starts the next session at once: a late
+resume (the app back in front after the phone slept) ends the session only
+without a link up: a phone-key link that is up, on a session that runs, is
+kept (`Core::handle_resume`), as the link itself can wake the phone, and
+one lost meanwhile is found by presence's status poll, due by then. A
+resume that ends it starts the next session at once: a late
 disconnect of the old link would drop the new one's. Destroy waits for the
 terminal callback itself to return before Rust frees callback memory. A stuck
 teardown or teardown panic cannot fabricate a successful ownership barrier.
@@ -160,7 +261,10 @@ encrypted storage plugin, encrypted with the device lock key. Only ElectricEel
 can read it, and never in clear from disk. `app/src/keyvault.c` reaches it
 through the GLib C API (`libsailfishsecretscrypto`, Harbour-allowed since
 Sailfish OS 4.5.0), running its own main context so Rust can call it from any
-thread; `helper/src/vault.rs` wraps it.
+thread; `helper/src/vault.rs` wraps it. Each read, store or delete has one
+deadline for all its D-Bus calls (30 s, 60 s when it may prompt; a store is
+up to four calls): quitting allows that much, and a store cut between its
+delete and its set would lose the secret.
 
 The secrets daemon does not follow the lock screen. A device-locked collection
 starts locked whenever the daemon starts, that is after every boot, and opens
@@ -176,14 +280,21 @@ on each read. Hence:
   in Rust memory (`keys::PrivateKey`, zeroized on drop) and is what commands,
   pairing and the phone key use.
 - The key is written only from the pairing page (Generate/Replace Key), and
-  on the first start after an upgrade (see below). The daemon refuses to
+  on the first start after an upgrade (see below). Replace Key is offered
+  only when Rust says the stored key cannot be used (`KeyUnusable`,
+  `key_generated`'s `unusable`), never for another failure (a busy
+  refusal, a locked vault); the page offers nothing while any command
+  runs, and its key generation and pairing carry their own request IDs,
+  so a second one refused (the page opened again) does not end the first. The daemon refuses to
   overwrite a secret, so a replacement deletes the old one first; if the
   write fails, the core reloads what the vault holds.
 - If the startup read fails (prompt dismissed, daemon unavailable), the key
   is reported as stored but locked, never as missing, so Generate Key cannot
   silently unpair the phone. A command or key generation, started by the user,
   reads again and may prompt, and so does returning to the app (not within 10 s
-  of the last prompt: dismissing it brings the app to the front). The background
+  of the last prompt: dismissing it brings the app to the front, which can
+  arrive before the dismissal is noted, so the executor asks again when it
+  takes the request). The background
   phone-key start reads without interaction and never prompts.
 - An app started before the first unlock after a boot (autostart) cannot show
   the prompt yet. It shows it once, after that unlock (`unlock.rs`, MCE's
@@ -395,9 +506,21 @@ Overflow is counted and reported; private key material is not diagnostic data.
 
 A run that ends badly leaves traces next to the daily logs (`crashlog.rs`): the
 phone's system journal keeps only about 90 s, so a crash at night would leave
-none. A Rust panic is a bug, and nothing recovers from it: the app is built
-with `panic = "abort"`, so the process ends rather than carry on from the
-state the bug left. Before that the panic hook writes it to the daily log, with
+none. A Rust panic is a bug, and nothing recovers from it: the app stops
+rather than carry on from the state the bug left, but cleanly. The panic
+hook runs for every panic, on whatever task or thread, so none dies
+unnoticed, and asks the app to stop (`runtime.rs` `Stop`, also asked when
+one of the three workers ends before its time); the UI is told
+(`core_stopped`), quits, and the runtime shuts down as at any quit: the
+phone key stopped, the sessions closed, the control loop's tasks ended
+(their network waits cancelled, their writes finished, a token refresh
+and its save run out), all within `SHUTDOWN_LIMIT` (a request's 30 s and
+the vault's 60 s, the longest waits, and 10 s), past which it logs
+where it was stuck and aborts. The stop is made, and given to the panic
+hook, before the runtime's first task; one asked before the UI observes
+(a panic at startup) is said to it as it does, instead of the snapshot.
+A panic in a function C++ or Go calls into still aborts at once: Rust
+cannot unwind there. The panic hook first writes it to the daily log, with
 its thread and, on the runtime, its task ID, leaves a `crashed` file with the
 message, and posts a system notification that the phone key stopped: nothing
 restarts the app. At the next start the `crashed` file is logged and a second
@@ -453,11 +576,40 @@ sends them through Tesla's servers; or through Tesla's Fleet API directly
 (below).
 
 - **When.** A command goes through Home Assistant when it is set up, the
-  phone key has no link to the car at that moment, and Home Assistant can do
-  it (`ha.rs` `plan`). In range, Bluetooth is always used. What the
-  integration does not offer (keys, schedules, state queries, valet and
-  guest modes, ...) still goes over Bluetooth, and fails as before when the
-  car is away.
+  phone key does not reach the car at that moment
+  (`Core::phone_key_reaches_car`: no link, and the car not heard in the
+  last seconds; heard, it goes over Bluetooth, which connects as the
+  command goes, so a command tapped as the phone wakes beside the car does
+  not go to Tesla, which would find the car asleep or have no coverage;
+  one sent to Tesla that finds the car asleep or offline while the phone
+  key hears it by then, or whose phone key linked meanwhile, is handed to
+  Bluetooth, which wakes it for free: back on the Bluetooth queue, its
+  place kept (`Dispatched::Back`), never run over Bluetooth on the internet
+  worker, where a settings save would cut it;
+  one over Bluetooth that was never sent, its link not up or its
+  handshake failed (the edge of range: `RunOutcome::not_sent`), is then
+  tried the way out of range, which can do it, Tesla's answer standing
+  there, asleep included, and its link, if still up, no reason to hand it
+  back, on the internet worker, its place kept
+  (`Dispatched::Away`); not once the app is quitting, and a connect cut by
+  the quit is not "not sent"; one that may have run is never tried again;
+  on the internet worker a command keeps the way found for it, never asked
+  again there, where it could turn Bluetooth and, not sent, be left
+  unanswered; the dashboard's status read is the exception: one Bluetooth
+  did not send says so and is not tried the way out of range, as through
+  Tesla it would be a billed read for a status, not a command)
+  (a handshake the car
+  refused or left unanswered on a live link keeps it: only a link found
+  gone is lost; without the phone key, a command's link lost is noticed at
+  once, not at the 90 s idle disconnect), and the car's entities
+  can do it (`ha.rs` `supports`: each of its service calls has its entity;
+  a status read, some entity). In range, Bluetooth is always used. What the
+  entities do not offer (keys, schedules, state queries, valet and guest
+  modes, any command with telemetry alone, ...) still goes over Bluetooth,
+  and fails as before when the car is away. Volume Up and Down are not
+  sent there either: Home Assistant steps the volume from the level it read
+  last, read again for no press (unknown or at the end it does nothing and
+  answers done; stale, it sets another volume); Set Volume is.
 - **Which entity.** Entity IDs come from names in Home Assistant's language
   (`lock.model_3_serratura`), so they are not guessed: connecting reads Home
   Assistant's entity registry over its WebSocket API (the REST API does not
@@ -466,16 +618,39 @@ sends them through Tesla's servers; or through Tesla's Fleet API directly
   `charge_state_charge_limit_soc`, `vehicle_state_ft`, ...). Disabled
   entities and other cars are left out. The map is saved in the config, with
   Home Assistant's temperature unit; connecting again refreshes it, with the
-  saved token when the field is left empty.
+  saved token when the field is left empty (not written again). A new VIN
+  clears it: another car's entities never take this one's commands, until
+  connected again; a VIN changed while connecting saves nothing, and
+  connecting and forgetting are serialized, so the later one wins. A new
+  token is stored bound to its address (`core/bound.rs`, below): its
+  address and entities then not saved, it never goes to the old address,
+  and connecting again is asked for. Connected with the token not stored
+  yet (the vault refused), Settings says so: it is stored again when next
+  used, and lost if the app quits before. A
+  forget the secure storage refuses is reported (`forgotten`), and Settings
+  shows the settings it kept again, with the error.
 - **The dashboard's status** comes from Home Assistant out of range: the
-  same four reads it makes over Bluetooth (`body-controller-state`, `state
+  same four parts it reads over Bluetooth (`body-controller-state`, `state
   closures/climate/charge`) are answered from the entities' states
-  (`GET /api/states/<entity>`), in the shape of the car's replies, so the
-  dashboard reads them unchanged. What Home Assistant does not know now
-  (`unavailable`) is left out; temperatures are converted from Home
-  Assistant's unit. The dashboard then does not wait for the car: it
-  refreshes on opening when its reading is a minute old, and labels it
+  (`GET /api/states/<entity>`, every entity of the four read once: the
+  first alone, so a refused token fails once, then six at a time, the
+  first failure ending the reading without waiting for the rest:
+  `ha::read_all`), in the shape of the car's replies, so the dashboard
+  reads them unchanged. What Home Assistant does not know now
+  (`unavailable`) is left out, and the dashboard keeps what it showed, with
+  its age: the age shown is that of the oldest value shown (`readAt` in
+  `VehicleState.js`), not of the last reply; temperatures are converted
+  from Home Assistant's unit. The dashboard then does not wait for the car: it
+  refreshes on opening when it last read the car a minute ago (once: a
+  read starting clears every refresh due, so opening the app and the phone
+  key connecting do not read twice; five through
+  Tesla: `VehicleState.lastReadAt`, not the oldest value's age, which a
+  value left out keeps), and labels it
   "through Home Assistant", since it is Home Assistant's latest reading.
+  The label goes by the way Rust says each read went (`via` in
+  `command_finished`), not the way it was sent: the phone key may connect
+  between the two. A status read never keeps the dashboard's buttons
+  disabled: an action takes its place (one command at a time, above).
 - **Tesla Fleet Telemetry.** When Home Assistant also has the Tesla Fleet
   Telemetry integration (`tesla_telemetry`, unique IDs
   `<VIN>_<key>_telemetry`), connecting keeps its entities too, under keys
@@ -483,37 +658,153 @@ sends them through Tesla's servers; or through Tesla's Fleet API directly
   found, and Settings counts them apart from the controls. Status reads prefer them: the car pushes them as they change,
   and they keep their last value through a Home Assistant restart. Each
   field falls back to Tesla Fleet's when telemetry has no entity for it or
-  does not know it now; climate always comes from Tesla Fleet (telemetry
+  does not know it now (`ha::telemetry_first`): telemetry is set up to
+  replace Tesla Fleet's polling (often turned off with it), and a sleeping
+  car's polls only rewrite their last reading, so where telemetry knows a
+  value it is the one. Only entities enabled when the car was found are
+  used; one disabled since has no state, and Tesla Fleet's is read. A
+  telemetry setup that stopped working is to be disabled in Home
+  Assistant. A temperature sensor
+  set to its own unit is read in it. The replies' field names are one
+  struct each in `reply.rs` (`Closures`, `Climate`, `Charge`), for Home
+  Assistant's and Tesla's alike. The climate setting always comes from Tesla Fleet (telemetry
   has no climate setting). Telemetry's lock is a binary sensor of the lock
   class, on when unlocked; its doors, trunks and windows are on when open.
+  Tesla Fleet's covers read as the car's closures do: opening is open,
+  closing closed; a lock locking, unlocking or jammed is unknown.
   It reads only: commands stay with `tesla_fleet`, and a setup with
   telemetry alone has status but no commands.
-- **Two entities may share a key** (the charging sensor and switch are both
-  `charge_state_charging_state`): the map is by type and key
-  (`switch.charge_state_charging_state`), the type being the service's.
+- **By type and key**: the map's keys are `switch.charge_state_user_charge_enable_request`,
+  the type being the service's. A unique ID is not always the entity's
+  description key: the charging switch describes `charge_state_charging_state`
+  (the sensor's), but its unique ID ends in `charge_state_user_charge_enable_request`
+  (tesla_fleet's `switch.py`), and that is what the registry lists.
 - **The cache, and Wake.** Status reads never reach the car: they read
   Home Assistant's states, which the integration refreshes by polling the
   car every 10 minutes, without waking it. After Home Assistant starts with
   the car asleep, they are `unknown` until the car is read, and the reads
-  say so. Wake through Home Assistant then asks it to read the car at once
+  say so; but tesla_fleet 2026.12.4's covers (the trunks, the windows,
+  the charge port) read `open` then (it computes "closed" as the value
+  being closed, and no value is not). While its lock, from the same
+  reading, is `unknown`, their states are left out (`fleet_cover`). The
+  rear trunk's open and close are one toggle (`actuate_trunk`), skipped by
+  the position the integration reads, which, the car asleep, is from
+  before it slept: a close from a stale "open" would open a shut trunk.
+  So before either, Home Assistant is asked to read the car
+  (`update_entity`), and the call is refused (`Unread`) unless that
+  worked, the car was read online (`binary_sensor.state` on) and the lock
+  is known (an entity gone, 404, is not: Home Assistant answers 200 to an
+  update of an entity it no longer has); refused too if the lock or the
+  online entity is missing, and (`Disagree`) if Fleet Telemetry's trunk
+  reads otherwise. "Online" is not proof of a fresh reading: rate-limited
+  by Tesla (429), the integration keeps its last data and the state it
+  read, so a reading from before can still pass; only telemetry, when set
+  up, is checked against it. Waking the car first (Wake) makes it
+  readable. Home Assistant refreshes the car at most once in 10 s (its
+  coordinator's debouncer): a refresh asked for within that, as a trunk
+  command's right after a Wake, is queued, run when the 10 s end, and
+  answered at once; so then the reading is waited for (up to the 10 s and
+  10 more for the refresh), not taken for the car unread, and the trunk's
+  position after it is the one checked. The position read must be open
+  or closed: unknown, the toggle could go either way, and is not sent.
+  Missing or gone, the lock and online entities say to find the car
+  again in Settings, not to wake it. Wake through
+  Home Assistant asks it to read the car first (it skips the wake,
+  answering it done, when its reading, maybe minutes old, says online),
+  then presses, then asks it to read the car at once
   (`homeassistant.update_entity` on the lock: the car's entities share one
-  reading), rather than at the next poll.
+  reading), rather than at the next poll. That reading is best effort: the
+  car woke, so Wake succeeded even when it fails, and it is given 10 s,
+  not a command's 90, so the queue behind it does not wait on it; a
+  failed press is said alone, the readings having changed nothing. A
+  command of several calls (both seats) that fails after some were done
+  says which were (`PartlyDone`). The rear trunk's open or close, which
+  `tesla_fleet` skips when it reads the trunk there already (its command is
+  a toggle) while still answering done, fails instead (`Skipped`): the
+  reading may be old. An entity Home Assistant no longer has (renamed) is
+  said as such, not as a sleeping car. One registry entry another
+  integration wrote oddly (a numeric unique ID) is skipped, not the whole
+  list. An address pasted with a page's path is saved as its origin. A
+  new token never goes to the address before: it is stored for its own
+  (`core/bound.rs`, below).
 - **Time.** Home Assistant answers a service call once it is done, and the
   integration first wakes a sleeping car (waiting up to 30 s, besides its
-  calls to Tesla): calls may take 90 s; status reads, 30 s.
+  calls to Tesla): calls may take 90 s; status reads, 30 s. Connecting
+  takes 10 s at most, so an unreachable server says so at once; finding
+  the car's entities, a minute at most (a request's own limit ends at the
+  WebSocket's upgrade). The dashboard's status is one command (below), so
+  an unreachable server is waited for once a reading, nothing to remember
+  between them. Quitting drops a command under way through
+  Home Assistant or Tesla rather than wait for it (only those: a key being
+  generated finishes), its internet link closed by a guard. The control
+  loop's own tasks (a connect, a login, a check, a forget, an app key's
+  download; tokio-util's `TaskTracker`) are waited for at quit: their
+  network waits end at once (`Core::until_quit`), before anything is
+  written, and their writes (the vault's, the config's) finish. Tesla's
+  token refresh and its save run as a task of their own
+  (`Core::unstoppable`), which a command cut short or quitting does not
+  drop: once Tesla answers, the old refresh token is spent, and only the
+  new one, saved, keeps the login. Quitting waits for it.
 - **Calls.** Each command is one or more REST service calls
   (`POST /api/services/lock/unlock` with `entity_id`), with the token as a
-  bearer. Home Assistant's errors are shown as it gives them.
+  bearer. Its arguments are read by the Bluetooth path's own parser
+  (`protocol_commands::parse`: a temperature in °F, `true` for on, ...)
+  and the plan made from those values. A status read asks for all the
+  states it may use at once (a dry run of its reader notes each one it
+  could ask for), not one after another; the reply is then built from
+  them, with no request of its own. Home Assistant's errors are shown
+  as it gives them. A call lost after it was sent (no answer in 90 s, a
+  dropped connection) may have been carried out: it says so and asks to
+  check the car.
+  So does a proxy's 502, 504 or Cloudflare's 524: its timeout (nginx's is
+  60 s) is under the call's, and Home Assistant may still be running it.
+  Home Assistant skips an entity it does not have, or cannot reach, and
+  still answers 200: each call's entity is read first, and one gone (404)
+  or `unavailable` is refused, not sent (`unknown` is fine: a button's
+  state, a sleeping car's). The answer must be the JSON list of states
+  changed; and a redirect is never followed (its own client): followed, a
+  POST becomes a GET of a captive portal or login page, whose 200 would
+  pass for done. Finding the car follows none either, as its WebSocket
+  sends the token in a message, which a redirect would carry to whoever
+  answers. Every request goes through one function (`ha::exchange`): a
+  redirect stops it, said with where it pointed, and an http address moved
+  to https on the same host says so, to connect with that; a service call's
+  answer lost once sent is said uncertain, a reading's a failure.
+- **Secrets kept** (`core/secret.rs`, the token and Tesla's refresh
+  token alike): Sailfish Secrets will not overwrite a secret, so a store
+  deletes the old one first. One the vault then refuses is kept in memory
+  and stored at its next use. Each is stored with what it is for
+  (`core/bound.rs`, `{"for": ..., "token": ...}`): Home Assistant's token
+  with the origin it was given for, Tesla's refresh token with the app
+  (client ID) that logged in. It is used only there: a connect or login
+  whose settings were not saved after it (the config's write failed), or a
+  command reading between its two writes, finds a token for something else
+  and refuses it ("connect again" / "log in again"), never sending it to
+  the server before. So the two writes need no order, no lock held across
+  them, and no rollback. A bare token, an earlier version's (whose
+  rollback kept it with its settings), is taken as the saved settings' and
+  stored bound at once. A read or save the vault refused (the unlock prompt dismissed) is not
+  tried again for 10 s, as the private key's (`KEY_PROMPT_PAUSE`): the
+  dashboard's next reading, or coming back to the app, would bring the
+  prompt straight back. A secret kept unsaved is used from memory
+  meanwhile.
 - **The token** is a long-lived access token, kept in Sailfish Secrets
   (`home_assistant_token`, next to the private key; `keyvault.c` takes the
   secret's name), never in the config or the UI. It is read from there once,
-  on the first command, which may show the unlock prompt.
+  on the first command, which may show the unlock prompt; behind an async
+  lock, so a second caller waits for it without holding up one of the
+  runtime's workers.
 - **Off and forget.** "Bluetooth only" keeps Home Assistant's address, the
   car's entities and the token (`remote.mode` beside `remote.home_assistant`
   in the config): someone saving mobile data turns it back on without
   connecting again. Only "Forget Home Assistant", behind a remorse timer,
   deletes the token from Sailfish Secrets (`electric_eel_vault_delete`) and
-  the settings.
+  the settings, and turns the mode off once that worked: Settings saves no
+  mode of its own for it, so a refused delete leaves the mode as it was.
+  A way chosen in Settings but not set up yet (not connected, not logged
+  in) saves nothing: Settings says it is not in effect, and which way
+  commands still go; the notes on a way kept go by the one in effect,
+  not by the one shown.
 
 ## Away from the car: Tesla's Fleet API
 
@@ -522,19 +813,51 @@ developer app at developer.tesla.com.
 
 - **Login.** OAuth's authorization code flow with PKCE, in a
   `Sailfish.WebView` page (`FleetLoginPage.qml`, Sailjail's `WebView`
-  permission). The page stops at the redirect address registered in the
+  permission), pushed once the page stack is not busy (pushed during
+  another page's transition, it would be lost). The page stops at the redirect address registered in the
   app and hands it back, so nothing need be served there; the core checks
-  the login's state and exchanges the code. That exchange is the only use of
+  the login's state and exchanges the code. The car check after it
+  (`has_car`) refuses the login only on a definite answer: lost to the
+  network or Tesla busy (429, 5xx), the login is kept, as its code is
+  spent. Every request to Tesla goes without following redirects. That exchange is the only use of
   the client secret (Tesla authenticates clients only by `client_secret_post`),
-  which is not kept: refreshing needs only the client ID.
+  which is not kept: refreshing needs only the client ID (the login's copy
+  is wiped; the request's JSON and the form sent are copies only freed).
+  Once the code is caught, and when the page closes, Tesla's web session
+  is cleared (the browser's own "clear cookies and site data",
+  `clear-private-data` to the web engine), so a forgotten login does not
+  come back by itself. A login left pending (its page's cancel lost to a
+  full queue) is wiped after 15 minutes, its client secret with it. A
+  login whose settings are not saved is never used with the app before
+  (its refresh token is bound to its client ID, `core/bound.rs`): log in
+  again is asked for. A code Tesla refuses says so, not that a login
+  expired. A login is said to have found the car only when the check did,
+  and refused only when it says the car is not on the account or the
+  account is in the other region: any other failure (the network, a 408,
+  a 429, a 5xx, an answer not understood) keeps the login (the code is
+  spent) and says the car was not checked; one whose refresh token the
+  vault refused says it is not stored yet.
 - **Tokens.** The refresh token is in Sailfish Secrets
   (`fleet_refresh_token`), the access token only in memory, refreshed 5
   minutes before it expires. Refresh tokens are single use: the new one is
-  saved before the access token is used, and refreshes are serialized (a
-  second at once would spend a spent token). One unused for 3 months
-  expires: Settings asks to log in again.
+  saved before the access token is used (at login too: one the vault
+  refuses is kept in memory, as below), and refreshes, logins and logouts
+  are serialized, a login holding the lock from its start (a second refresh would spend a spent token; a refresh must
+  not bring back a login forgotten or replaced meanwhile). Saving deletes
+  the old secret first (Sailfish Secrets will not overwrite one), so a
+  refresh token the vault did not take is kept in memory: it is the login,
+  used for the next refresh and saved again at the next use. A refresh
+  answered without a new refresh token keeps the one spent (OAuth lets
+  the server keep it valid), and an `expires_in` written otherwise than a
+  whole number (a fraction, a string) is read, or taken as 8 hours: the
+  tokens issued are never dropped for its form. An access
+  token Tesla refuses before it expires (401) is dropped, and the command
+  tried once more with a new one. One unused for 3 months expires: Settings
+  asks to log in again.
 - **The car.** A login checks the car is on the account with the list of
-  its cars, which never wakes a car.
+  its cars, and, the car not on it, with the car's own record (the list is
+  paged, 100 cars a page; not on the account, Tesla answers 404): neither
+  wakes a car.
 - **Signing.** Commands are signed with the phone key, as over Bluetooth:
   Tesla relays a command signed by any key the car knows (tested with a key
   Tesla never registered for the app), so the app's own key is not needed.
@@ -544,27 +867,74 @@ developer app at developer.tesla.com.
   (HMAC, 10 s latency). Rust carries each of its messages to
   `api/1/vehicles/{vin}/signed_command` and the car's answer back
   (`fleet::serve_link`); its requests come on their own channel, so the
-  radio's link never takes them. The vehicle session is ended before and
-  after, so neither link reuses the other's. Key management stays on
-  Bluetooth.
+  radio's link never takes them, and its operations go to the library
+  directly, not through the radio (whose Connect would look for the car over
+  Bluetooth). The session's car connection is the internet link's alone:
+  it is ended after each command (its car sessions kept in Go's cache,
+  below), and Bluetooth's never runs on this session (`Its own session`). A request lost after it was sent is uncertain,
+  not unsent: it may have run, so it is not repeated. Key management stays
+  on Bluetooth.
 - **Sessions.** Every message through Tesla is billed, and a fresh session
   costs a handshake before the command. The Go library keeps the car's
   sessions between internet links (vehicle-command's `cache`, in memory,
   never used by Bluetooth links), so a command is one `signed_command`. A
   stale one (the car slept, or Bluetooth used the key since) is refused
   with fresh session info, and vehicle-command retries, as its own tools
-  with a session cache do.
-- **Status.** The dashboard's four status reads come from one
-  `vehicle_data` (charge, climate and vehicle state), shared for 30
-  seconds and dropped by any command through Tesla; `fleet::status` turns
-  it into the car's own replies, as `ha::read` does. Its `vehicle_name`
+  with a session cache do. After an operation through Tesla failed (not
+  cancelled), its sessions are not kept (`tesla.go` `staleInternet`): one
+  the car keeps refusing would be saved again at each disconnect, and
+  every command fail, each billed; the next pays one handshake. The sessions are kept with wall-clock times
+  only (`tesla.go` `wallTimeOnly`): the car's clock is reckoned from them,
+  and Go's monotonic clock stops while the phone sleeps, so a session kept
+  with it would date its next messages behind the car's clock by the time
+  asleep, expired for the car (a retry, a second billed message). A command
+  through Tesla reads the VIN and key without the phone key's gate: a
+  phone key starting (a vault prompt) does not hold it up. Quitting waits
+  for its links' stopped servers, which hold the session too, before the
+  session is destroyed.
+- **Status.** The dashboard's status (one command, below) comes from one
+  `vehicle_data` (charge, climate and vehicle state); `fleet::status` turns
+  it into the car's own replies, as `ha::read_all` does. Diagnostics' single
+  reads are one `vehicle_data` each. Its `vehicle_name`
   names the car. The dashboard reads it on opening when the last reading
   is more than five minutes old, or on Refresh.
 - **Waking.** A command or status read first asks Tesla for the car's
   state (its record: never wakes it, and free, unlike a refused request).
   Asleep, it fails saying so: waking costs the most of Tesla's budget, so
-  only Wake does it (`wake_up`, then the state until online, up to a
-  minute).
+  only Wake does it. Wake checks the state first too, and is done at once
+  for a car already online; else `wake_up`, then the state until online, up to a
+  minute; a check lost to the network, timed out (408), refused for now (429) or failed
+  on Tesla's side meanwhile is asked again). A token refused while waiting
+  is replaced and the wait goes on: `wake_up`, billed, is sent once. A
+  car Tesla reports offline is woken all the same (Wake is the user's, and
+  it may come back); still offline at the end, the answer says so (no
+  connection to Tesla), not "try again in a minute".
+- **Destinations** shared from a map go through Tesla too when logged in
+  and away from the car (Home Assistant's integration has none to send),
+  and, as a command, when Bluetooth did not send one (`Way`, `Route`, as
+  commands: the queue that found the way passes it on, not decided again).
+- **The right car.** A command carries the VIN configured when it was asked
+  for (`Core::run_for`): one that waited while the VIN changed is refused,
+  and one through Tesla is signed for the car whose state it checked or
+  not at all.
+- **Time asleep counts.** The access token's expiry is on `CLOCK_BOOTTIME`
+  (`clock::BootInstant`): `Instant` stops while the phone sleeps, so a
+  token from before a night asleep would look fresh. Nothing else Tesla
+  answered is kept: the status is one request a reading.
+- **Its own session.** Signed commands through Tesla run on a Go session
+  of their own (`ProtocolClient::run_over_internet`, `Inner::internet`),
+  not the phone key's: the library's session holds one car connection at
+  a time, Bluetooth's or an internet link's, so sharing it meant holding
+  the radio's lock through each command, ending the phone key's car
+  connection first, and keeping the phone key's stops and recycles (a
+  resume, a phone-key restart, saving Settings) waiting for the command,
+  which they would otherwise cut. Apart, none of that is needed: those
+  stops never touch a command through Tesla. The session is kept between
+  commands (Go caches the car's sessions in it, sparing a billed
+  handshake), made again when the VIN or key changes, and ended at quit.
+- **Bluetooth first.** A command meant for Tesla whose phone key connected
+  while it got ready (its checks are requests to Tesla) goes over
+  Bluetooth instead.
 
 ## Links
 
@@ -579,7 +949,15 @@ the documentation does not say:
 - **Hosts, not paths.** `MimeType=x-url-handler/<host>` claims every link
   of that host (`libcontentaction`'s `actionsForUrl`), so only hosts that
   serve maps or Tesla are listed: not `www.google.com`, which would offer
-  ElectricEel for every Google link. `x-scheme-handler/geo` adds `geo:`
+  ElectricEel for every Google link, nor `maps.app.goo.gl`, whose short
+  links hold no place (the car would get the URL). A Google link shared
+  from elsewhere is Google's by its domain, in any country
+  (`google.it`, `maps.google.co.uk`; not `google.example.com`); its
+  directions' destination is read even with a slash after it. A link of the other map
+  hosts with no point nor address in it (an OpenStreetMap `/node/ID`, a
+  Waze `to=place.ID`) is refused (`share::opened_map_link`) rather than
+  sent to the car as an address; Apple's `coordinate=`/`address=` and
+  Waze's `to=ll.` are read. `x-scheme-handler/geo` adds `geo:`
   URIs. Other `tesla.com` pages are handed back with `Qt.openUrlExternally`,
   so the chooser shows once more: the sandbox does not let a Harbour app
   call the browser's D-Bus interface (Sailjail's permissions keep it for
@@ -599,6 +977,13 @@ the documentation does not say:
   With the app running, `invoker --single-instance` only raises its window,
   and the link is lost.
 - **A reboot** (or a lipstick restart) makes lipstick see a changed entry.
+- **One page at a time.** Links, and destinations other apps share, wait
+  in `harbour-electric-eel.qml` until the page stack is not busy: a page pushed during another's transition is
+  lost. `components/StackGate.qml` does the waiting, there and for the Tesla
+  login page, Settings' "What's new" and the one shown after an update
+  (`ChangelogLauncher.qml`). A link whose page is open already (the navigation page, an app
+  key's for the same domain) shows it again (`Links.showOpen`), not a
+  second one.
 
 The key an app publishes is at
 `https://<domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
@@ -620,9 +1005,10 @@ car.
 day the core asks GitHub's API for the latest release
 (`/repos/nappa85/ElectricEel/releases/latest`) and, when its tag is newer than
 this build, the UI posts a notification (`UpdateNotification.qml`) with three
-actions: open the release page, skip this version, don't check again. Nothing
-else goes over the internet: no identifier is sent, but GitHub sees the
-phone's IP address.
+actions: open the release page, skip this version, don't check again. No
+identifier is sent, but GitHub sees the phone's IP address. The app's other
+internet uses are the ones the user sets up or asks for: Home Assistant,
+Tesla's Fleet API, and an app's public key from a `tesla.com/_ak` link.
 
 - **Never wakes the phone.** The task looks again after each hour of the
   runtime's clock, which stops while the phone sleeps, and checks only when a
@@ -639,8 +1025,12 @@ phone's IP address.
   phone's build needs no C compiler (reqwest's default, aws-lc-rs, is a large
   C library), and it includes post-quantum key exchange. It needs the `aes`,
   `pmull`, `sha2` and `neon` CPU features on aarch64 and asserts them at first
-  use; a CPU without them skips the update check, with a log line, rather
-  than end the app. Certificates are checked against the phone's own store
+  use; graviola is asked first (`graviola::util::is_cpu_supported`, its own
+  list), and a CPU without them skips the update check, with a log line,
+  rather than end the app. An answer is read up to 1 MiB
+  (`http::MAX_ANSWER`; an app's key file, 8 KiB): Home Assistant's,
+  Tesla's and GitHub's are kilobytes, and more would fill the phone's
+  memory. Certificates are checked against the phone's own store
   (`rustls-platform-verifier`).
 - **The notification's actions** call back over the app's D-Bus name, as the
   status notification's do. They take no arguments and act only on the release
@@ -650,10 +1040,16 @@ phone's IP address.
 ## What's new
 
 `helper/src/changelog.rs`, `ChangelogPage.qml`. The changes shown are the
-RPM spec's `%changelog`, built into the core (`include_str!`), so the
-changelog is written once, in English, and the release job's check that its
-newest entry is the tagged version also covers what the app shows. The
-packager's name and address are not kept.
+RPM spec's `%changelog`, built into the core, so the changelog is written
+once, in English, and the release job's check that its newest entry is the
+tagged version also covers what the app shows. `build.rs` parses the
+`%changelog` (`src/changelog_parse.rs`, which the tests share) and builds
+in the finished entries, a static array of `Release` (version, its
+number, date and changes, without the packager's name and address):
+nothing is parsed or made at run time but the version the user last saw.
+The build fails on a changelog the app could not show (an entry without
+changes, a date or version it cannot read) or whose newest entry is not
+this version's.
 
 - **Once per version.** The config's `seen_version` is the version whose
   changes were shown. A new install starts at its own version, so it shows
@@ -664,7 +1060,9 @@ packager's name and address are not kept.
   `unseen`), then shows them the first time it is in the foreground (the
   phone key may start the app in the background), and marks them seen
   (`changelog_seen`). It shows them at most once per run: `changelog_pending`
-  turns false only with the next `config_loaded`.
+  turns false only with the next `config_loaded`. A request the queue
+  refused (`changelogFailed`) marks nothing and is made again the next time
+  the app is in front.
 - **Any time** from Settings → About, under the version: all versions.
 - **One version.** The core is linked into the app and built from the same
   checkout, so Settings shows a single version; `make-app-bundle.sh` refuses
@@ -680,7 +1078,12 @@ helper/src/bluez/                 org.bluez D-Bus transport (tests: a fake BlueZ
 helper/src/unlock.rs              asks for a locked key after the phone unlock
 helper/src/update.rs              the once-a-day update check (GitHub releases)
 helper/src/changelog.rs           "What's new", from the RPM spec's %changelog
+helper/src/core/remote.rs         the core's side of Home Assistant and Tesla
+helper/src/{ha,fleet,reply,http,appkey}.rs   Home Assistant, Tesla's Fleet API,
+                                  their status replies, HTTP client, app keys
 helper/src/vault.rs               private key storage (Sailfish Secrets / tests)
+helper/src/test_server.rs         tests' HTTP servers (the fakes of Tesla, Home
+                                  Assistant, GitHub and key hosts are handlers)
 app/src/keyvault.c                Sailfish Secrets C API client for vault.rs
 helper/src/cover_action.rs        cover quick-action allow-list
 helper/src/automagic.rs           Documents export of the embedded import preset

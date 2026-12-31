@@ -60,18 +60,27 @@ func cBytes(bytes []byte) C.ee_bytes {
 	return C.ee_bytes{data: (*C.uint8_t)(C.CBytes(bytes)), len: C.uint64_t(len(bytes))}
 }
 
-func (s *sink) deliver(kind uint32, id uint64, result library.Result) {
-	// Message and all referenced buffers are C allocated; Go retains none of
-	// these pointers after the callback. This also works with strict cgo checks.
+// send delivers one message of `kind`, its fields set by `fill`. The
+// message and the buffers it references are C allocated and freed once the
+// callback returned: Go retains none of these pointers after it, which also
+// works with strict cgo checks.
+func (s *sink) send(kind uint32, fill func(message *C.ee_message)) {
 	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
 	defer C.free(unsafe.Pointer(message))
 	message.size, message.kind = C.sizeof_ee_message, C.uint32_t(kind)
-	message.session, message.request = C.uint64_t(s.handle), C.uint64_t(id)
-	message.status = C.uint32_t(result.Status)
-	message.payload, message.error = cBytes(result.Payload), cBytes([]byte(result.Error))
+	message.session = C.uint64_t(s.handle)
+	fill(message)
 	defer C.free(unsafe.Pointer(message.payload.data))
 	defer C.free(unsafe.Pointer(message.error.data))
 	C.ee_deliver(s.callback, s.context, message)
+}
+
+func (s *sink) deliver(kind uint32, id uint64, result library.Result) {
+	s.send(kind, func(message *C.ee_message) {
+		message.request = C.uint64_t(id)
+		message.status = C.uint32_t(result.Status)
+		message.payload, message.error = cBytes(result.Payload), cBytes([]byte(result.Error))
+	})
 }
 
 func (s *sink) Complete(id uint64, result library.Result) { s.deliver(C.EE_COMPLETE, id, result) }
@@ -81,36 +90,27 @@ func (s *sink) Diagnostic(message string) {
 func (s *sink) Stopped() { s.deliver(C.EE_STOPPED, 0, library.Result{}) }
 
 func (s *sink) Observe(event library.Observation) {
-	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
-	defer C.free(unsafe.Pointer(message))
-	message.size, message.kind = C.sizeof_ee_message, C.EE_OBSERVATION
-	message.session = C.uint64_t(s.handle)
-	message.status, message.event = C.uint32_t(event.Status), C.uint32_t(event.Kind)
-	message.value = C.uint32_t(event.Value)
-	message.error = cBytes([]byte(event.Error))
-	defer C.free(unsafe.Pointer(message.error.data))
-	C.ee_deliver(s.callback, s.context, message)
+	s.send(C.EE_OBSERVATION, func(message *C.ee_message) {
+		message.status, message.event = C.uint32_t(event.Status), C.uint32_t(event.Kind)
+		message.value = C.uint32_t(event.Value)
+		message.error = cBytes([]byte(event.Error))
+	})
 }
 
 func (s *sink) LinkSend(link, id uint64, data []byte) {
-	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
-	defer C.free(unsafe.Pointer(message))
-	message.size, message.kind = C.sizeof_ee_message, C.EE_LINK_SEND
-	message.session, message.request = C.uint64_t(s.handle), C.uint64_t(id)
-	message.link, message.payload = C.uint64_t(link), cBytes(data)
-	defer C.free(unsafe.Pointer(message.payload.data))
-	C.ee_deliver(s.callback, s.context, message)
+	s.send(C.EE_LINK_SEND, func(message *C.ee_message) {
+		message.request = C.uint64_t(id)
+		message.link, message.payload = C.uint64_t(link), cBytes(data)
+	})
 }
 
 func (s *sink) LinkClose(link uint64, unusable bool) {
-	message := (*C.ee_message)(C.calloc(1, C.size_t(C.sizeof_ee_message)))
-	defer C.free(unsafe.Pointer(message))
-	message.size, message.kind = C.sizeof_ee_message, C.EE_LINK_CLOSE
-	message.session, message.link = C.uint64_t(s.handle), C.uint64_t(link)
-	if unusable {
-		message.value = 1
-	}
-	C.ee_deliver(s.callback, s.context, message)
+	s.send(C.EE_LINK_CLOSE, func(message *C.ee_message) {
+		message.link = C.uint64_t(link)
+		if unusable {
+			message.value = 1
+		}
+	})
 }
 
 func bytes(view C.ee_bytes, limit uint64) ([]byte, bool) {
@@ -123,8 +123,14 @@ func bytes(view C.ee_bytes, limit uint64) ([]byte, bool) {
 	return C.GoBytes(unsafe.Pointer(view.data), C.int(view.len)), true
 }
 
+// abiVersion is EE_ABI_VERSION from abi/tesla_ble.h: what
+// ee_abi_version answers and ee_session_create's config must carry. v5:
+// internet links (EE_INTERNET_LINK, carried over Tesla's Fleet API) and the
+// schedule-add operations' added argument.
+const abiVersion = C.EE_ABI_VERSION
+
 //export ee_abi_version
-func ee_abi_version() C.uint32_t { return 4 }
+func ee_abi_version() C.uint32_t { return abiVersion }
 
 //export ee_session_create
 func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsafe.Pointer, handle *C.uint64_t) (status C.uint32_t) {
@@ -133,7 +139,7 @@ func ee_session_create(config *C.ee_config, callback C.ee_callback, context unsa
 		return C.EE_INVALID
 	}
 	*handle = 0
-	if config == nil || config.size != C.sizeof_ee_config || config.version != 4 || callback == nil {
+	if config == nil || config.size != C.sizeof_ee_config || config.version != abiVersion || callback == nil {
 		return C.EE_INVALID
 	}
 	vin, ok := bytes(config.vin, 17)

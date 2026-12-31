@@ -110,6 +110,9 @@ type Result struct {
 	Status  Status
 	Payload []byte
 	Error   string
+	// The car authenticated the command and declined it (a
+	// protocol.NominalError): its session is good.
+	declined bool
 }
 
 type Backend interface {

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use tokio_stream::StreamExt;
+use futures_util::StreamExt;
 use zbus::{names::OwnedInterfaceName, OwnedObjectPath, OwnedVariant, Variant};
 
 use super::context::Context;

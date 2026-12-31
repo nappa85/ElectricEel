@@ -17,8 +17,8 @@ Docker with the Sailfish image. Re-run whenever `helper/` changes; nothing under
 | --- | --- |
 | Rust compiler, clippy, rustfmt, aarch64 target | `helper/rust-toolchain.toml` (rustup installs it on first use; `rust-version` in `helper/Cargo.toml` matches) |
 | Rust dependencies | `helper/Cargo.lock` (every cargo invocation uses `--locked`) |
-| Go | `helper/session/go.mod` (`go` directive; workflows use `go-version-file`) |
-| Sailfish SDK image | `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:…` in `.github/workflows/{ci,release}.yml`, `build.sh` and `helper/build-go-library-sdk.sh` (override with `SAILFISH_SDK_IMAGE`) |
+| Go | `helper/session/go.mod` (`go` directive; workflows use `go-version-file`, the build scripts `GOTOOLCHAIN` set to it, so a newer host Go is not used) |
+| Sailfish SDK image | `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:…` in `.github/workflows/ci.yml`, `build.sh` and `helper/build-go-library-sdk.sh` (override with `SAILFISH_SDK_IMAGE`) |
 | Quint (and the Apalache it downloads) | `@informalsystems/quint@0.35.1` in `.github/workflows/ci.yml` and `docs/verification.md` |
 | Miri (nightly toolchain) | `nightly-2026-12-24` in `.github/workflows/ci.yml` and `docs/verification.md` |
 | cargo-nextest (runs the Miri tests in parallel) | `cargo-nextest@0.9.154` in `.github/workflows/ci.yml` and `docs/verification.md` |
@@ -36,13 +36,17 @@ the `SailfishOS-5.2.0.15-aarch64` target. Host-container UID mismatch
 means bind-mounting does not work; copy in and out:
 
 `./build.sh` automates the steps below (and bumps a local RPM release
-counter). By hand:
+counter); the container, the build and the Harbour check are
+`tools/sdk-rpm.sh`, which CI runs too (the release publishes CI's RPM). By hand:
 
 ```sh
 image=coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:e5f7596d14502746b308c3dde36f65fc25d7f76c45a01acaed56a1f55b76f592
 docker pull "$image"
 
-docker create --name electric-eel-build "$image" sleep infinity
+# The seccomp profile is required: Docker's builtin one breaks the SDK's
+# sb2 (see tools/sdk-rpm.sh).
+docker create --name electric-eel-build \
+  --security-opt seccomp=tools/sailfish-sdk-seccomp.json "$image" sleep infinity
 docker start electric-eel-build
 
 docker cp app electric-eel-build:/home/mersdk/app
@@ -140,8 +144,9 @@ otherwise keep running the old QML.
 
 ## Release (GitHub CI)
 
-`.github/workflows/release.yml` builds the RPM and publishes it. Versions are
-committed, never stamped by CI. To release:
+`.github/workflows/release.yml` runs CI on the tagged commit and publishes
+the RPM CI built and tested there. Versions are committed, never stamped by
+CI. To release:
 
 1. Bump `VERSION` in `app/harbour-electric-eel.pro`, `version` in
    `helper/Cargo.toml` (then `cargo update --workspace --manifest-path
@@ -157,9 +162,13 @@ git push origin v<version>
 The build job fails unless the tag (leading `v` stripped) equals all of these
 committed versions, so the version on the Settings page always matches the
 release (`helper/make-app-bundle.sh` also refuses a local build whose `.pro`
-and `Cargo.toml` versions differ). It runs with read-only repository access, rebuilds the
-bundle (staticlib + `libteslable.so`) on the runner, Harbour-checks the RPM and
-uploads it with `SHA256SUMS` as a workflow artifact. A separate publish job,
-the only one with `contents: write`, attaches those files to the tag's GitHub
-release. A manual `workflow_dispatch` run builds the committed version and
-only uploads the artifact.
+and `Cargo.toml` versions differ). CI's RPM job, called with `release: true`,
+builds the bundle (staticlib + `libteslable.so`) and the RPM without any cache
+another workflow could write, Harbour-checks and tests it, and keeps it; the
+release's build job, with read-only repository access, checks its version and
+architecture and uploads it with `SHA256SUMS` as a workflow artifact: the RPM
+published is the one tested. A separate publish job, the only one with
+`contents: write`, attaches those files to the tag's GitHub release with
+GitHub's own CLI (`gh release create --verify-tag`), no third-party action
+holding the token. A manual `workflow_dispatch` run checks the committed
+version and only uploads the artifact.

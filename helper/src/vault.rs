@@ -8,6 +8,12 @@ use std::ffi::CStr;
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
+/// The longest a vault read, store or delete takes, all its D-Bus calls
+/// together, the user at the unlock prompt included (`keyvault.c`
+/// `VAULT_INTERACTIVE_TIMEOUT_SECONDS`, one deadline for the session).
+#[cfg(feature = "runtime")]
+pub(crate) const PROMPT_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Storage for a secret: the PEM-encoded private key, or another by name.
 pub(crate) trait KeyVault: Send + Sync {
     /// The stored key, `Ok(None)` when nothing is stored, or an error when the
@@ -149,14 +155,20 @@ mod sailfish {
 
 /// Test stand-in: a file, so a reopened core finds what it stored, with
 /// switches to simulate an unavailable daemon. A locked vault opens only for
-/// an interactive read, like the real collection after a boot.
+/// an interactive read, like the real collection after a boot. Its secrets
+/// (`secret`) share its collection: locked, unavailable and prompting
+/// together.
 #[cfg(test)]
 pub(crate) struct TestVault {
     path: std::path::PathBuf,
-    pub(crate) fail_load: std::sync::atomic::AtomicBool,
+    pub(crate) fail_load: Arc<std::sync::atomic::AtomicBool>,
     pub(crate) fail_store: std::sync::atomic::AtomicBool,
-    pub(crate) locked: std::sync::atomic::AtomicBool,
+    pub(crate) locked: Arc<std::sync::atomic::AtomicBool>,
     pub(crate) quiet_loads: std::sync::atomic::AtomicUsize,
+    /// Interactive loads: the system prompts shown.
+    pub(crate) prompts: Arc<std::sync::atomic::AtomicUsize>,
+    /// While set, an interactive load waits: its prompt is on screen.
+    pub(crate) hold_prompt: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[cfg(test)]
@@ -168,10 +180,12 @@ impl TestVault {
     fn named(dir: &std::path::Path, file: &str) -> Self {
         Self {
             path: dir.join(file),
-            fail_load: false.into(),
+            fail_load: Arc::default(),
             fail_store: false.into(),
-            locked: false.into(),
+            locked: Arc::default(),
             quiet_loads: 0.into(),
+            prompts: Arc::default(),
+            hold_prompt: Arc::default(),
         }
     }
 
@@ -184,7 +198,12 @@ impl TestVault {
 impl KeyVault for TestVault {
     fn load(&self, interactive: bool) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
         use std::sync::atomic::Ordering;
-        if !interactive {
+        if interactive {
+            self.prompts.fetch_add(1, Ordering::SeqCst);
+            while self.hold_prompt.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        } else {
             self.quiet_loads.fetch_add(1, Ordering::SeqCst);
         }
         if self.fail_load.load(Ordering::SeqCst) {
@@ -219,9 +238,12 @@ impl KeyVault for TestVault {
             .path
             .parent()
             .unwrap_or_else(|| std::path::Path::new("."));
-        Arc::new(Self::named(
-            dir,
-            &format!("test-vault-{}", name.to_string_lossy()),
-        ))
+        Arc::new(Self {
+            fail_load: Arc::clone(&self.fail_load),
+            locked: Arc::clone(&self.locked),
+            prompts: Arc::clone(&self.prompts),
+            hold_prompt: Arc::clone(&self.hold_prompt),
+            ..Self::named(dir, &format!("test-vault-{}", name.to_string_lossy()))
+        })
     }
 }

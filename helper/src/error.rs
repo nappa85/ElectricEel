@@ -27,6 +27,11 @@ pub(crate) enum OperationError {
     /// Key generation was refused or failed (holds the reason).
     #[error("{0}")]
     KeygenFailed(String),
+    /// The stored key can't be used (unreadable, or not the public key on
+    /// file): only replacing it (`force`) recovers. Said to the UI, which
+    /// offers Replace Key for this failure alone.
+    #[error("{0}")]
+    KeyUnusable(String),
     /// The `SetConfig` payload failed validation.
     #[error("{0}")]
     Config(#[from] ConfigError),

@@ -1,0 +1,41 @@
+name: Advisories
+
+# The dependencies against RustSec's and Go's vulnerability databases: on
+# every CI run (ci.yml calls this), and weekly, as a new advisory comes
+# without a push.
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: Known vulnerabilities in dependencies (cargo audit, govulncheck)
+    # The app carries tokens over the network now: its dependencies are
+    # checked against RustSec's and Go's vulnerability databases.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned Rust toolchain (helper/rust-toolchain.toml)
+        working-directory: helper
+        run: rustup toolchain install
+      - name: Rust dependencies (cargo audit)
+        working-directory: helper
+        run: |
+          cargo install --locked cargo-audit@0.23.0
+          cargo audit
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: helper/session/go.mod
+          cache-dependency-path: |
+            helper/session/go.sum
+            helper/session/thirdparty/vehicle-command/go.sum
+      - name: Go dependencies (govulncheck)
+        working-directory: helper/session
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

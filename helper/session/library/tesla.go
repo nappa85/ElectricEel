@@ -48,6 +48,10 @@ type Tesla struct {
 	// command. A stale one (the car slept, or Bluetooth used the key since)
 	// is refused with fresh session info, and vehicle-command retries.
 	internetSessions *cache.SessionCache
+	// staleInternet: an operation over an internet link failed. Its
+	// sessions are not kept: one the car keeps refusing would otherwise be
+	// saved again at each disconnect, and every command fail, each billed.
+	staleInternet bool
 }
 
 // sessionReady tells the authentication responder that the current link's
@@ -118,7 +122,7 @@ func classify(err error) Result {
 		// The vehicle rejected this key: re-pairing is needed.
 		status = AuthenticationFailed
 	}
-	return Result{Status: status, Error: err.Error()}
+	return Result{Status: status, Error: err.Error(), declined: protocol.IsNominalError(err)}
 }
 
 func (t *Tesla) disconnect() {
@@ -128,8 +132,9 @@ func (t *Tesla) disconnect() {
 		t.observerCancel = nil
 	}
 	if t.car != nil {
-		if t.conn != nil && t.conn.internet() {
+		if t.conn != nil && t.conn.internet() && !t.staleInternet {
 			_ = t.car.UpdateCachedSessions(t.internetSessions)
+			wallTimeOnly(t.internetSessions, t.vin)
 		}
 		t.car.Disconnect()
 		t.car = nil
@@ -139,6 +144,23 @@ func (t *Tesla) disconnect() {
 		t.conn.Close()
 		t.conn = nil
 	}
+	t.staleInternet = false
+}
+
+// wallTimeOnly drops the monotonic reading from the cached sessions' times.
+// The car's clock is reckoned from them at the next link (signer's timeZero,
+// then each message's expiry): with Go's monotonic clock, which stops while
+// the phone sleeps, a cached session would date its messages behind the
+// car's clock by the time asleep, and the car would refuse them as expired.
+func wallTimeOnly(sessions *cache.SessionCache, vin string) {
+	entries, ok := sessions.GetEntry(vin)
+	if !ok {
+		return
+	}
+	for i := range entries {
+		entries[i].CreatedAt = entries[i].CreatedAt.Round(0)
+	}
+	_ = sessions.Update(vin, entries)
 }
 
 func (t *Tesla) Close() {
@@ -222,6 +244,36 @@ func (t *Tesla) connect(ctx context.Context, domain uint32) error {
 }
 
 func (t *Tesla) Execute(ctx context.Context, req Request) Result {
+	internet := t.onInternet()
+	result := t.execute(ctx, req)
+	if internet && dropsInternetSessions(result) {
+		t.staleInternet = true
+		t.internetSessions = cache.New(1)
+	}
+	return result
+}
+
+// dropsInternetSessions reports whether a result through Tesla's servers
+// leaves the sessions unfit to keep: failed (not cancelled), the next link
+// makes them anew, a handshake, rather than keep a refused one. A command
+// the car declined (`declined`) answered on a good session: kept, or the
+// next command would pay another, billed, handshake.
+func dropsInternetSessions(result Result) bool {
+	return result.Status != OK && result.Status != Cancelled && !result.declined
+}
+
+// onInternet reports whether operations go over an internet link: the
+// current one, or the one opened for the next.
+func (t *Tesla) onInternet() bool {
+	if t.conn != nil {
+		return t.conn.internet()
+	}
+	t.linkMu.Lock()
+	defer t.linkMu.Unlock()
+	return t.link != nil && t.link.internet()
+}
+
+func (t *Tesla) execute(ctx context.Context, req Request) Result {
 	if err := ctx.Err(); err != nil {
 		return classify(err)
 	}

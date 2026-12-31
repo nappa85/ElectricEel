@@ -82,13 +82,6 @@ impl Session {
         }
     }
 
-    /// The protocol session, for a link the radio does not carry (an
-    /// internet link, `fleet::serve_link`).
-    #[cfg(feature = "runtime")]
-    pub(crate) fn protocol(&self) -> Arc<tesla_ble::Session> {
-        Arc::clone(&self.protocol)
-    }
-
     /// Links the radio reported lost (`ObservationKind::Disconnected`).
     #[cfg(test)]
     pub(crate) fn link_losses(&self) -> u64 {

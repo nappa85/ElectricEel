@@ -11,6 +11,10 @@
 
 mod backoff;
 mod ble;
+// Shared with `build.rs` (through `#[path]`): the library reads versions
+// with it, its tests the spec.
+#[cfg_attr(not(test), allow(dead_code))]
+mod changelog_parse;
 mod clock;
 pub mod commands;
 pub mod config;
@@ -54,6 +58,8 @@ mod http;
 #[cfg(feature = "runtime")]
 mod notification;
 #[cfg(feature = "runtime")]
+mod reply;
+#[cfg(feature = "runtime")]
 pub mod runtime;
 #[cfg(feature = "runtime")]
 mod suspendlog;
@@ -65,5 +71,5 @@ mod app;
 #[cfg(any(feature = "app-entry", test))]
 mod crashlog;
 
-#[cfg(test)]
-mod review_round3_tests;
+#[cfg(all(test, feature = "runtime"))]
+mod test_server;

@@ -3,7 +3,8 @@
 Public header: `helper/session/abi/tesla_ble.h`.
 
 The production Harbour application uses the private Go library through the Rust
-wrapper. ABI v4 covers operations, the link, observations and diagnostics. The
+wrapper. ABI v5 covers operations, the link (Bluetooth's, or an internet link
+carried over Tesla's servers), observations and diagnostics. The
 library has no Bluetooth of its own: Rust owns the radio. The former standalone
 daemon and its legacy transport have been removed.
 
@@ -58,6 +59,32 @@ prefix and splits them into blocks, and puts the car's notifications together.
   from the callback on.
 - Calls and callbacks for another link than the current one are ignored, so late
   ones are harmless.
+
+## Internet links
+
+A link whose id has `EE_INTERNET_LINK` (bit 63) set is carried over Tesla's
+Fleet API instead of Bluetooth, for commands out of range. The same calls and
+callbacks serve it: Rust posts each `EE_LINK_SEND` payload to
+`api/1/vehicles/{vin}/signed_command` and hands the car's answer back with
+`ee_link_receive` (`helper/src/fleet.rs` `serve_link`). Its ids are numbered
+apart from the radio's.
+
+- **Authentication.** On an internet link Go authenticates as
+  vehicle-command's internet connector does (HMAC, a longer allowed
+  latency), not as over Bluetooth (GCM).
+- **Its own session.** Rust runs internet links on a session of their own
+  (`ProtocolClient::run_over_internet`), never the phone key's: on the
+  phone key's, the radio's link would take its requests. On that session
+  the requests of internet links come on their own channel
+  (`Session::internet_events`).
+- **Sends.** `EE_NOT_SENT` when the request never left the phone,
+  `EE_SEND_UNCERTAIN` when it may have reached Tesla (a lost answer): the
+  operation then reports `EE_UNCERTAIN` and is not repeated.
+- **The car's sessions** are kept between internet links, in memory
+  (vehicle-command's cache, with wall-clock times: Go's monotonic clock
+  stops while the phone sleeps), so a command is one billed message. After
+  an operation on an internet link failed (not cancelled), they are
+  dropped: the next link makes them anew.
 
 Rust's `protocol_client.rs` owns the controller/retry/idle tasks and pairing
 orchestration. `phone_key.rs` holds pure proximity/inside policy;

@@ -1,11 +1,11 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../js/CommandCatalog.js" as Catalog
-import "../js/CommandText.js" as CommandText
 import "../js/VehicleState.js" as VState
 import "../js/PhoneKeyState.js" as PhoneKey
 import "../js/CoverActions.js" as CoverActions
 import "../js/TapConfirm.js" as TapConfirm
+import "../components"
 
 CoverBackground {
     id: cover
@@ -17,9 +17,8 @@ CoverBackground {
     readonly property string configError: teslaClient ? teslaClient.configError : ""
     readonly property string leftAction: CoverActions.action(teslaClient ? teslaClient.coverLeftAction : "", 0).id
     readonly property string rightAction: CoverActions.action(teslaClient ? teslaClient.coverRightAction : "", 1).id
-    property bool commandBusy: false
-    property string pendingCmd: ""
-    property string pendingAction: ""
+    // A command runs: one at a time (`commands`).
+    readonly property bool commandBusy: !commands.idle
     // Last cover command failure, shown until the next command.
     property string commandFailure: ""
     // Action armed by a first tap; a second tap on it runs it.
@@ -57,44 +56,32 @@ CoverBackground {
     function runCoverCommand(cmd) {
         if (!cover.canCommand || cover.commandBusy)
             return
-        cover.commandBusy = true
         cover.commandFailure = ""
-        cover.pendingAction = cmd
-        cover.pendingCmd = teslaClient.newRequestId("cover:" + cmd, cover.vin)
         // State-changing actions ask Rust for the dashboard's settled refresh.
-        teslaClient.runCommand(cover.pendingCmd, cmd, [], Catalog.refreshesStatus(cmd))
+        commands.run(cmd, cmd, [], { refresh: Catalog.refreshesStatus(cmd) })
+    }
+
+    CommandRunner {
+        id: commands
+        client: cover.teslaClient
+        prefix: "cover"
+        onFinished: {
+            if (!ok)
+                cover.commandFailure = CoverActions.action(what, 0).title + ": " + error
+        }
     }
 
     // A pending reply belongs to the previous car.
     onVinChanged: {
         cover.armedAction = ""
-        cover.pendingCmd = ""
-        cover.commandBusy = false
         cover.commandFailure = ""
     }
 
-    Connections {
-        target: teslaClient
-        onCommandFinished: {
-            if (requestId !== cover.pendingCmd)
-                return
-            cover.commandBusy = false
-            cover.pendingCmd = ""
-            if (!ok)
-                cover.commandFailure = CoverActions.action(cover.pendingAction, 0).title + ": "
-                    + CommandText.failure(stdErr, exitCode)
-        }
-        onCommandError: {
-            if (requestId !== cover.pendingCmd)
-                return
-            cover.commandBusy = false
-            cover.pendingCmd = ""
-            cover.commandFailure = CoverActions.action(cover.pendingAction, 0).title + ": " + message
-        }
-    }
-
+    // One list enabled at a time (Silica shows that one): the commands,
+    // or, the configuration not read, its retry. A cover takes no other
+    // input: a MouseArea on it is never tapped.
     CoverActionList {
-        enabled: cover.canCommand && !cover.commandBusy
+        enabled: cover.canCommand && !cover.commandBusy && cover.configError.length === 0
 
         CoverAction {
             iconSource: Qt.resolvedUrl(CoverActions.action(cover.leftAction, 0).icon)
@@ -104,6 +91,15 @@ CoverBackground {
         CoverAction {
             iconSource: Qt.resolvedUrl(CoverActions.action(cover.rightAction, 1).icon)
             onTriggered: cover.tapCoverAction(cover.rightAction)
+        }
+    }
+
+    CoverActionList {
+        enabled: cover.configError.length > 0
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-refresh"
+            onTriggered: teslaClient.refreshConfig()
         }
     }
 
@@ -144,6 +140,8 @@ CoverBackground {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeExtraSmall
             color: "#FF453A"
+            // Home Assistant's or Tesla's error text: never markup.
+            textFormat: Text.PlainText
             text: cover.commandFailure
         }
 
@@ -154,11 +152,9 @@ CoverBackground {
             height: visible ? implicitHeight : 0
             wrapMode: Text.Wrap
             font.pixelSize: Theme.fontSizeExtraSmall
-            text: cover.configError + "\n" + qsTranslate("ConfigErrorBanner", "Retry")
-            MouseArea {
-                anchors.fill: parent
-                onClicked: teslaClient.refreshConfig()
-            }
+            textFormat: Text.PlainText
+            // Retried by the cover's action.
+            text: cover.configError
         }
 
         // Status badge: filled glyphs on a dark disc so they read against
